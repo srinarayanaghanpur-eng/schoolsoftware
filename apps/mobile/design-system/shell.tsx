@@ -70,9 +70,9 @@ export function AppHeader({
           onPress={toggle}
           hitSlop={8}
           style={{
-            width: 44,
-            height: 44,
-            borderRadius: 12,
+            width: 48,
+            height: 48,
+            borderRadius: 14,
             borderWidth: 1,
             borderColor: t.line,
             backgroundColor: t.card,
@@ -80,7 +80,7 @@ export function AppHeader({
             justifyContent: "center"
           }}
         >
-          <Icon name={dark ? "light-mode" : "dark-mode"} size={20} tint={t.ink} />
+          <Icon name={dark ? "light-mode" : "dark-mode"} size={24} tint={t.ink} />
         </Pressable>
       </View>
     </View>

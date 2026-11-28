@@ -337,7 +337,7 @@ export default function Login() {
               hitSlop={12}
               style={[styles.toggle, { backgroundColor: th.tile, borderColor: th.tileBorder }]}
             >
-              <MaterialIcon name={dark ? "light-mode" : "dark-mode"} size={16} color={dark ? "#F2F4FF" : "#1B2250"} />
+              <MaterialIcon name={dark ? "light-mode" : "dark-mode"} size={24} color={dark ? "#F2F4FF" : "#1B2250"} />
             </Pressable>
           </View>
 
@@ -565,9 +565,9 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 16, justifyContent: "center", paddingBottom: 24 },
   toggleRow: { flexDirection: "row", justifyContent: "flex-end" },
   toggle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
