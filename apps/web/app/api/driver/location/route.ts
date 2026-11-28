@@ -41,25 +41,20 @@ export async function POST(req: Request) {
 
     // Only accept fixes while a trip is actually running. Without this guard a
     // leftover app session can keep writing positions (and stale markers on the
-    // admin map) long after the journey ended.
-    const tripId = typeof body.tripId === "string" && body.tripId ? body.tripId : "";
-    let tripActive = false;
-    if (tripId) {
-      const tripSnap = await adminDb().collection("transport_trips").doc(tripId).get();
-      const trip = tripSnap.data() as { driverUid?: string; status?: string } | undefined;
-      tripActive = tripSnap.exists && trip?.driverUid === token.uid && trip?.status === "active";
-    } else {
-      const active = await adminDb()
-        .collection("transport_trips")
-        .where("driverUid", "==", token.uid)
-        .where("status", "==", "active")
-        .limit(1)
-        .get();
-      tripActive = !active.empty;
-    }
-    if (!tripActive) {
+    // admin map) long after the journey ended. Resolve the current active trip
+    // on the server instead of trusting the id the phone sends: an app session
+    // that resumed an old trip may still post a finished trip id, and rejecting
+    // those would drop every fix and leave the live map empty.
+    const active = await adminDb()
+      .collection("transport_trips")
+      .where("driverUid", "==", token.uid)
+      .where("status", "==", "active")
+      .limit(1)
+      .get();
+    if (active.empty) {
       return json({ ok: false, error: "No active trip" }, { status: 409 });
     }
+    const tripId = active.docs[0].id;
 
     const ref = adminDb().collection(COLLECTION).doc(driver.id);
     const updatedAtMs = Date.now();
@@ -71,7 +66,7 @@ export async function POST(req: Request) {
         driverName: driver.name ?? "",
         vehicleId: driver.vehicleId ?? "",
         routeId: driver.routeId ?? "",
-        tripId: tripId || null,
+        tripId,
         latitude,
         longitude,
         accuracy: toFiniteNumber(body.accuracy),
