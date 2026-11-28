@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import type { AttendanceRecord, AttendanceSource, AttendanceStatus, Holiday, Teacher } from "@sri-narayana/shared";
+import { mobileCache } from "@/lib/cache/mobileCache";
 import { db } from "@/lib/firebase";
 import { useMobileSession } from "@/lib/mobileSession";
 
@@ -132,6 +133,18 @@ async function resolveTeacherId(user: User): Promise<string | null> {
   return teacherSnapshot.empty ? null : teacherSnapshot.docs[0].id;
 }
 
+type CachedTeacherData = {
+  teacher: Teacher;
+  records: AttendanceRecord[];
+  holidays: Holiday[];
+};
+
+const TEACHER_DATA_CACHE_TTL_MINUTES = 3;
+
+function teacherDataCacheKey(id: string) {
+  return `teacher-attendance-data:${id}`;
+}
+
 const TeacherDataContext = createContext<TeacherAttendanceState | null>(null);
 
 /**
@@ -174,6 +187,16 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
         return;
       }
 
+      const initialCacheKey = teacherDataCacheKey(liveTeacherId ?? liveUser.uid);
+      const initialCached = await mobileCache.get<CachedTeacherData>(initialCacheKey);
+      if (disposed || currentRunId !== runId) return;
+      if (initialCached?.teacher) {
+        setTeacher(initialCached.teacher);
+        setRecords(initialCached.records);
+        setHolidays(initialCached.holidays);
+        setLoading(false);
+      }
+
       setLoading(true);
       try {
         const teacherId = liveTeacherId ?? (await resolveTeacherId(liveUser));
@@ -181,6 +204,17 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
           throw new Error("Teacher profile not found.");
         }
         if (disposed || currentRunId !== runId) return;
+
+        if (teacherDataCacheKey(teacherId) !== initialCacheKey) {
+          const resolvedCached = await mobileCache.get<CachedTeacherData>(teacherDataCacheKey(teacherId));
+          if (disposed || currentRunId !== runId) return;
+          if (resolvedCached?.teacher) {
+            setTeacher(resolvedCached.teacher);
+            setRecords(resolvedCached.records);
+            setHolidays(resolvedCached.holidays);
+            setLoading(false);
+          }
+        }
 
         const [teacherSnapshot, recordsSnapshot, holidaysSnapshot] = await Promise.all([
           getDoc(doc(db, "teachers", teacherId)),
@@ -196,22 +230,32 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
         ]);
         if (disposed || currentRunId !== runId) return;
 
-        if (!teacherSnapshot.exists()) {
+        const nextTeacher = teacherSnapshot.exists()
+          ? normalizeTeacher(teacherSnapshot.id, asRecord(teacherSnapshot.data()))
+          : null;
+        const nextRecords = recordsSnapshot.docs.map((item: QueryDocumentSnapshot) =>
+          normalizeAttendanceRecord(asRecord(item.data()))
+        );
+        const nextHolidays = holidaysSnapshot.docs.map((item: QueryDocumentSnapshot) =>
+          normalizeHoliday(item.id, asRecord(item.data()))
+        );
+
+        if (!nextTeacher) {
           setTeacher(null);
           setError("Teacher profile not found.");
         } else {
-          setTeacher(normalizeTeacher(teacherSnapshot.id, asRecord(teacherSnapshot.data())));
+          setTeacher(nextTeacher);
         }
-        setRecords(
-          recordsSnapshot.docs.map((item: QueryDocumentSnapshot) =>
-            normalizeAttendanceRecord(asRecord(item.data()))
-          )
-        );
-        setHolidays(
-          holidaysSnapshot.docs.map((item: QueryDocumentSnapshot) =>
-            normalizeHoliday(item.id, asRecord(item.data()))
-          )
-        );
+        setRecords(nextRecords);
+        setHolidays(nextHolidays);
+
+        if (nextTeacher) {
+          void mobileCache.set<CachedTeacherData>(
+            teacherDataCacheKey(teacherId),
+            { teacher: nextTeacher, records: nextRecords, holidays: nextHolidays },
+            TEACHER_DATA_CACHE_TTL_MINUTES
+          ).catch(() => undefined);
+        }
       } catch (err) {
         if (!disposed && currentRunId === runId) {
           setError(err instanceof Error ? err.message : "Unable to load attendance data.");

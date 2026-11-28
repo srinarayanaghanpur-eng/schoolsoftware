@@ -53,7 +53,7 @@ function AppBootstrap({ fontsReady }: { fontsReady: boolean }) {
     const showTimer = setTimeout(() => {
       void SplashScreen.hideAsync().catch(() => undefined);
     }, 80);
-    const minTimer = setTimeout(() => setMinElapsed(true), 2400);
+    const minTimer = setTimeout(() => setMinElapsed(true), 250);
     return () => {
       clearTimeout(showTimer);
       clearTimeout(minTimer);

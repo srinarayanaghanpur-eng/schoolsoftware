@@ -85,7 +85,15 @@ export async function resolveDriverAssignment(uid: string): Promise<DriverAssign
     throw new DriverAssignmentError("Driver is not linked to a vehicle", 403);
   }
 
-  const vehicleSnap = await adminDb().collection("vehicles").doc(driver.vehicleId).get();
+  // These three reads are independent once the driver is known. Running them
+  // together keeps the driver app's "start trip" latency low on mobile data.
+  const [vehicleSnap, userSnap, linkedRoute] = await Promise.all([
+    adminDb().collection("vehicles").doc(driver.vehicleId).get(),
+    adminDb().collection("users").doc(uid).get().catch(() => null),
+    driver.routeId
+      ? adminDb().collection("transport_routes").doc(driver.routeId).get()
+      : Promise.resolve(null)
+  ]);
   if (!vehicleSnap.exists) {
     throw new DriverAssignmentError("Assigned vehicle not found", 404);
   }
@@ -93,7 +101,6 @@ export async function resolveDriverAssignment(uid: string): Promise<DriverAssign
 
   // Driver records imported from staff often lack employee ID and phone.
   // The admin users record and vehicle are the source of truth for those.
-  const userSnap = await adminDb().collection("users").doc(uid).get().catch(() => null);
   const user = userSnap?.exists ? userSnap.data() ?? {} : {};
   const driverWithDetails: DriverRecord = {
     ...driver,
@@ -110,9 +117,6 @@ export async function resolveDriverAssignment(uid: string): Promise<DriverAssign
       ""
   };
 
-  const linkedRoute = driver.routeId
-    ? await adminDb().collection("transport_routes").doc(driver.routeId).get()
-    : null;
   const routeDoc = linkedRoute?.exists
     ? linkedRoute
     : (

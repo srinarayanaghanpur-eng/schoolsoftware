@@ -163,6 +163,7 @@ function DriverHome() {
       return;
     }
     setStartOpen(false);
+    toast.show(`Starting ${mode === "morning" ? "morning pickup" : "evening drop"}…`);
     const ok = await startJourney(mode);
     toast.show(
       ok
@@ -172,8 +173,9 @@ function DriverHome() {
   }
 
   async function confirmEnd() {
-    const ok = await endJourney();
     setEndOpen(false);
+    toast.show("Ending journey…");
+    const ok = await endJourney();
     toast.show(ok ? "Journey ended" : "Could not end trip. Try again.");
   }
 

@@ -487,6 +487,16 @@ export default function Login() {
               </LinearGradient>
             </Pressable>
 
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Request a new user account"
+              onPress={() => router.push("/new-user" as never)}
+              style={styles.newUserRow}
+            >
+              <MaterialIcon name="person-add" size={15} color={th.text} />
+              <Text style={[styles.newUserText, { color: th.text }]}>New user? Request an account</Text>
+            </Pressable>
+
             {/* school identity */}
             <View style={styles.identity}>
               <Text style={[styles.identityName, { color: th.text }]}>NARAYANAOS</Text>
@@ -639,6 +649,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
+  newUserRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 10
+  },
+  newUserText: { fontSize: 13, fontWeight: "700" },
   motto: { fontSize: 8, letterSpacing: 2, textTransform: "uppercase", textAlign: "center" },
   identity: { alignItems: "center", gap: 2, marginTop: 6 },
   identityName: { fontSize: 15, fontWeight: "800", letterSpacing: 3 },

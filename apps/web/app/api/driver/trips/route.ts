@@ -40,19 +40,24 @@ export async function POST(req: Request) {
 
   try {
     const parsed = transportTripCreateSchema.parse(await req.json());
-    const { driver, vehicle, route, mode } = await resolveDriverAssignment(token.uid);
-
-    const active = await adminDb()
-      .collection(COLLECTION)
-      .where("driverUid", "==", token.uid)
-      .where("status", "==", "active")
-      .limit(1)
-      .get();
+    // Resolve the assignment and check for an open trip in parallel — both
+    // only need the driver uid and they are independent Firestore reads.
+    const [assignment, active] = await Promise.all([
+      resolveDriverAssignment(token.uid),
+      adminDb()
+        .collection(COLLECTION)
+        .where("driverUid", "==", token.uid)
+        .where("status", "==", "active")
+        .limit(1)
+        .get()
+    ]);
+    const { driver, vehicle, route, mode } = assignment;
     if (!active.empty) {
-      return json(
-        { ok: false, error: "An active trip already exists. End it before starting another." },
-        { status: 409 }
-      );
+      // Starting is idempotent: if a trip is already open (for example a
+      // previous start response was lost on a weak network), return that trip
+      // so the driver app can resume it instead of getting stuck on a 409.
+      const activeTrip = serializeDoc(active.docs[0]);
+      return json({ ok: true, id: activeTrip.id, trip: activeTrip, resumed: true });
     }
 
     const date = parsed.date?.trim() || toDateKey(new Date());

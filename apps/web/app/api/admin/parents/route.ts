@@ -4,6 +4,10 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, requirePermission, resolveRole, json } from "@/lib/apiUtils";
 import { employeeIdToInternalEmail } from "@sri-narayana/shared";
 import { writeAuditLog } from "@/lib/auditLog";
+import { getCached, invalidateServerCache, setCached } from "@/lib/serverCache";
+
+const PARENTS_CACHE = "admin:parents:list";
+const PARENTS_CACHE_TTL_MS = 60_000;
 
 export async function GET(req: Request) {
   try {
@@ -13,6 +17,10 @@ export async function GET(req: Request) {
     }
 
     const url = new URL(req.url);
+    const cacheKey = url.search || "all";
+    const cachedPayload = getCached<Record<string, unknown>>(PARENTS_CACHE, cacheKey);
+    if (cachedPayload) return json(cachedPayload);
+
     const search = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
     const statusFilter = url.searchParams.get("status")?.trim() ?? "";
     const classId = url.searchParams.get("classId")?.trim() ?? url.searchParams.get("class")?.trim() ?? "";
@@ -108,7 +116,9 @@ export async function GET(req: Request) {
       });
     }
 
-    return json({ ok: true, parents, linkCounts, nextCursor, hasMore });
+    const payload = { ok: true, parents, linkCounts, nextCursor, hasMore };
+    setCached(PARENTS_CACHE, cacheKey, payload, PARENTS_CACHE_TTL_MS);
+    return json(payload);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load parents";
     return json({ ok: false, error: message }, { status: 400 });
@@ -193,6 +203,7 @@ export async function POST(req: Request) {
       actorRole: (await resolveRole(decodedToken)) ?? "unknown",
       newValues: { displayName: parsed.fullName.trim(), phone: parsed.phone.trim(), loginId }
     });
+    invalidateServerCache(PARENTS_CACHE);
 
     return json({
       ok: true,

@@ -4,8 +4,12 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, json } from "@/lib/apiUtils";
 import { logFirestoreAggregateRead } from "@/lib/firestoreReadLogger";
 import { firestoreErrorResponse, firestoreQuotaResponse, isFirestoreQuotaPaused } from "@/lib/firebaseErrors";
+import { getCached, setCached } from "@/lib/serverCache";
 
 export const dynamic = "force-dynamic";
+
+const DASHBOARD_CACHE = "admin:reports:dashboard-stats";
+const DASHBOARD_CACHE_TTL_MS = 60_000;
 
 /**
  * GET /api/admin/reports/dashboard-stats
@@ -19,6 +23,9 @@ export async function GET(request: NextRequest) {
     if (isFirestoreQuotaPaused()) {
       return firestoreQuotaResponse();
     }
+
+    const cachedPayload = getCached<Record<string, unknown>>(DASHBOARD_CACHE, "default");
+    if (cachedPayload) return json(cachedPayload);
 
     const db = adminDb();
     const now = new Date();
@@ -111,7 +118,7 @@ export async function GET(request: NextRequest) {
       approvedConcessionsSnap === null ||
       pendingConcessionsCountSnap === null;
 
-    return json({
+    const payload = {
       success: true,
       degraded,
       data: {
@@ -129,7 +136,9 @@ export async function GET(request: NextRequest) {
         monthlyCollection,
         averageConcession
       }
-    });
+    };
+    setCached(DASHBOARD_CACHE, "default", payload, DASHBOARD_CACHE_TTL_MS);
+    return json(payload);
   } catch (error) {
     console.error('Error getting dashboard stats:', error);
     return firestoreErrorResponse(error, 'Failed to get stats');

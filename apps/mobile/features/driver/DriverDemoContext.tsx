@@ -457,9 +457,17 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
     try {
       const trip = await request;
       if (keepAlive.current) {
-        setJourney((current) =>
-          current.status === "active" ? { ...current, tripId: trip.id || null } : current
-        );
+        // The API may have resumed an already-open trip (lost response / app
+        // restart). Adopt its real start time and direction instead of only
+        // storing the id, otherwise the timer and mode can disagree with the
+        // trip the server is actually tracking.
+        if (trip.id) {
+          applyActiveTrip({ ...trip, status: "active" });
+        } else {
+          setJourney((current) =>
+            current.status === "active" ? { ...current, tripId: null } : current
+          );
+        }
       }
       return true;
     } catch (err) {

@@ -60,14 +60,13 @@ async function hit(params: {
           count: count,
           resetAt,
           expiresAt: resetAt,
-          updatedAt: FieldValue.serverTimestamp()
+          updatedAt: FieldValue.serverTimestamp(),
+          // One write per hit: stamp creation metadata on the first hit in the
+          // same transaction instead of issuing a second write.
+          ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp() })
         },
         { merge: true }
       );
-      if (!snap.exists) {
-        // First hit in this window: also stamp creation metadata.
-        transaction.set(ref, { createdAt: FieldValue.serverTimestamp() }, { merge: true });
-      }
     });
 
     return { allowed, remaining: Math.max(0, params.maxRequests - count), resetAt };

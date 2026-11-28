@@ -1,7 +1,9 @@
 import { FieldValue } from "firebase-admin/firestore";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { isValidRole } from "@sri-narayana/shared";
+import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 import { writeAuditLog } from "@/lib/auditLog";
+import { buildTeacherAuthProfile, makeTeacherDocumentId } from "@/lib/teacherAdmin";
 import type { ApprovalRequest, ApprovalStatus } from "@sri-narayana/shared";
 
 type CreateApprovalParams = {
@@ -122,6 +124,118 @@ export async function reviewApprovalRequest(params: ReviewApprovalParams): Promi
   await applyApprovalEffect(reviewed, params.status);
 }
 
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+async function applyNewUserEffect(requestId: string, status: ApprovalStatus): Promise<void> {
+  const db = adminDb();
+  const requestRef = db.collection("new_user_requests").doc(requestId);
+  const snapshot = await requestRef.get();
+  if (!snapshot.exists) {
+    throw new Error("New-user request details not found");
+  }
+
+  const request = snapshot.data() as Record<string, unknown>;
+  const authUid = text(request.authUid);
+  if (!authUid) {
+    throw new Error("New-user request has no pending login account");
+  }
+
+  const now = new Date().toISOString();
+
+  if (status === "rejected") {
+    await adminAuth().deleteUser(authUid).catch(() => undefined);
+    await requestRef.set(
+      { status: "rejected", rejectedAt: now, updatedAt: now },
+      { merge: true }
+    );
+    return;
+  }
+
+  if (status !== "approved") return;
+
+  const role = request.role;
+  if (!isValidRole(role) || role === "super_admin" || role === "admin") {
+    throw new Error("New-user request has an invalid role");
+  }
+
+  const fullName = text(request.fullName);
+  const loginId = text(request.loginId);
+  const internalEmail = text(request.internalEmail);
+  const phone = text(request.phone);
+  const email = text(request.email);
+  const subject = text(request.subject) || "Not assigned";
+  const address = text(request.address);
+  const teacherId = role === "teacher" ? makeTeacherDocumentId(loginId) : "";
+
+  const batch = db.batch();
+  const userRef = db.collection("users").doc(authUid);
+  batch.set(
+    userRef,
+    removeUndefinedFields({
+      uid: authUid,
+      role,
+      employeeId: loginId,
+      internalEmail,
+      displayName: fullName,
+      phone,
+      email,
+      status: "active",
+      teacherId,
+      studentIds: role === "parent" ? [] : undefined,
+      source: "self_registration",
+      approvedAt: now,
+      createdAt: now,
+      updatedAt: now
+    }),
+    { merge: true }
+  );
+
+  if (role === "teacher") {
+    const teacherRef = db.collection("teachers").doc(teacherId);
+    const teacherProfile = buildTeacherAuthProfile({
+      fullName,
+      employeeId: loginId,
+      subject,
+      phone,
+      baseSalary: 0,
+      status: "active"
+    });
+    batch.set(
+      teacherRef,
+      removeUndefinedFields({
+        ...teacherProfile,
+        id: teacherId,
+        uid: authUid,
+        email,
+        address,
+        profilePhotoUrl: "",
+        source: "self_registration",
+        createdAt: now,
+        updatedAt: now
+      }),
+      { merge: true }
+    );
+  }
+
+  batch.set(
+    requestRef,
+    { status: "approved", approvedAt: now, updatedAt: now },
+    { merge: true }
+  );
+
+  await batch.commit();
+
+  await adminAuth().updateUser(authUid, { disabled: false, displayName: fullName });
+  await adminAuth().setCustomUserClaims(authUid, {
+    role,
+    employeeId: loginId,
+    status: "active",
+    ...(teacherId ? { teacherId } : {})
+  });
+}
+
 /**
  * Performs the concrete action tied to an approval request after it is decided.
  * Only handles request types whose effect isn't already applied elsewhere.
@@ -130,6 +244,10 @@ async function applyApprovalEffect(request: ApprovalRequest, status: ApprovalSta
   const db = adminDb();
 
   switch (request.requestType) {
+    case "new_user": {
+      await applyNewUserEffect(request.entityId, status);
+      break;
+    }
     case "admission": {
       // Activate (or reject) the student admission.
       await db.collection("students").doc(request.entityId).set(

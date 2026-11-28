@@ -9,6 +9,7 @@ import { destinationForRole, resolveAuthSessionUser } from "@/lib/authSession";
 import { clearServerSession, establishServerSession } from "@/lib/sessionCookieClient";
 import type { Role } from "@sri-narayana/shared";
 import { employeeIdToInternalEmail, normalizeEmployeeId } from "@sri-narayana/shared/utils/employeeAuth";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -22,6 +23,7 @@ import {
   LockKeyhole,
   LogIn,
   RefreshCw,
+  UserPlus,
   UserRound,
   UsersRound,
   WalletCards
@@ -980,6 +982,13 @@ function DesktopLoginExperience() {
               <LogIn className="h-6 w-6 transition group-hover:translate-x-0.5" />
               {loading ? "Signing in..." : "Login"}
             </button>
+            <Link
+              href="/new-user"
+              className="mt-3 flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-[#3033a1] transition hover:bg-[#eef0ff] dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+            >
+              <UserPlus className="h-4 w-4" />
+              New user? Request an account
+            </Link>
             <p className="mt-5 text-center text-xs font-medium text-stone-500 dark:text-[#8b94b8]">{FOOTER_LINE}</p>
           </form>
         </div>
@@ -1168,6 +1177,14 @@ function MobileLoginExperience() {
             <LogIn className="h-4 w-4" />
             {loading ? "Signing in..." : "Login"}
           </button>
+
+          <Link
+            href="/new-user"
+            className="mt-3 flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-[#3033a1] transition hover:bg-[#eef0ff] dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            New user? Request an account
+          </Link>
 
         </form>
 

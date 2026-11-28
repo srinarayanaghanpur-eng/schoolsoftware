@@ -2,6 +2,9 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { Holiday, Role } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireRole, serializeDoc, errorMessage, json } from "@/lib/apiUtils";
+import { cached, invalidateServerCache } from "@/lib/serverCache";
+
+const HOLIDAY_CACHE = "admin:holidays:management";
 
 const MANAGEMENT_ROLES: Role[] = ["super_admin", "principal", "settings_manager"];
 
@@ -34,28 +37,50 @@ export async function GET(req: Request) {
     const month = url.searchParams.get("month") ?? "";
     const branchId = url.searchParams.get("branchId") ?? "";
 
-    // Only the equality filter is sent to Firestore. Date range + ordering are
-    // applied in memory so this endpoint never depends on a composite index
-    // (holidays is a small collection and this avoids the FAILED_PRECONDITION
-    // "query requires an index" failure on fresh projects).
-    const snapshot = await adminDb().collection("holidays").where("type", "==", "management_declared").get();
-    let holidays = snapshot.docs.map((doc) => serializeDoc<Holiday>(doc));
+    const range = year && month && isValidDateKey(`${year}-${month.padStart(2, "0")}-01`)
+      ? monthRange(year, month)
+      : null;
+    const cacheKey = url.search || "all";
 
-    if (year && month && isValidDateKey(`${year}-${month.padStart(2, "0")}-01`)) {
-      const { start, end } = monthRange(year, month);
-      holidays = holidays.filter((h) => h.date >= start && h.date <= end);
-    }
+    const payload = await cached(HOLIDAY_CACHE, cacheKey, 5 * 60_000, async () => {
+      // Push the month range to Firestore when possible. If the composite
+      // (type + date) index is missing, fall back to the equality-only query
+      // and filter in memory rather than failing the page.
+      let query: FirebaseFirestore.Query = adminDb()
+        .collection("holidays")
+        .where("type", "==", "management_declared");
+      if (range) {
+        query = query.where("date", ">=", range.start).where("date", "<=", range.end);
+      }
 
-    holidays.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+      let snapshot: FirebaseFirestore.QuerySnapshot;
+      try {
+        snapshot = await query.limit(500).get();
+      } catch (error: unknown) {
+        const code = (error as { code?: number })?.code;
+        if (code === 9 || /FAILED_PRECONDITION|requires an index/i.test(error instanceof Error ? error.message : String(error))) {
+          snapshot = await adminDb()
+            .collection("holidays")
+            .where("type", "==", "management_declared")
+            .limit(500)
+            .get();
+        } else {
+          throw error;
+        }
+      }
 
-    if (branchId) {
-      return json({
-        ok: true,
-        holidays: holidays.filter((h) => !h.branchId || h.branchId === branchId || h.appliesToAllBranches)
-      });
-    }
+      let holidays = snapshot.docs.map((doc) => serializeDoc<Holiday>(doc));
+      if (range) {
+        holidays = holidays.filter((h) => h.date >= range.start && h.date <= range.end);
+      }
+      holidays.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+      if (branchId) {
+        holidays = holidays.filter((h) => !h.branchId || h.branchId === branchId || h.appliesToAllBranches);
+      }
+      return { ok: true, holidays };
+    });
 
-    return json({ ok: true, holidays });
+    return json(payload);
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load holidays") }, { status: 400 });
   }
@@ -106,6 +131,7 @@ export async function POST(req: Request) {
         cancelledByUserId: FieldValue.delete(),
         cancelledAt: FieldValue.delete()
       }, { merge: true });
+      invalidateServerCache(HOLIDAY_CACHE);
       return json({ ok: true, holiday: { id: docRef.id, date, reason }, message: "Holiday reactivated." });
     }
 
@@ -132,6 +158,7 @@ export async function POST(req: Request) {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     });
+    invalidateServerCache(HOLIDAY_CACHE);
 
     return json({ ok: true, holiday: { id: docRef.id, date, reason }, message: "Holiday declared." });
   } catch (error) {
@@ -173,6 +200,7 @@ export async function PATCH(req: Request) {
     }
 
     await docRef.set(updates, { merge: true });
+    invalidateServerCache(HOLIDAY_CACHE);
 
     return json({ ok: true, message: "Holiday updated." });
   } catch (error) {
@@ -208,6 +236,7 @@ export async function DELETE(req: Request) {
       cancelledAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
+    invalidateServerCache(HOLIDAY_CACHE);
 
     return json({ ok: true, message: "Holiday cancelled." });
   } catch (error) {
