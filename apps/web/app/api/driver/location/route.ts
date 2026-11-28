@@ -39,6 +39,28 @@ export async function POST(req: Request) {
       return json({ ok: false, error: "Driver account is inactive" }, { status: 403 });
     }
 
+    // Only accept fixes while a trip is actually running. Without this guard a
+    // leftover app session can keep writing positions (and stale markers on the
+    // admin map) long after the journey ended.
+    const tripId = typeof body.tripId === "string" && body.tripId ? body.tripId : "";
+    let tripActive = false;
+    if (tripId) {
+      const tripSnap = await adminDb().collection("transport_trips").doc(tripId).get();
+      const trip = tripSnap.data() as { driverUid?: string; status?: string } | undefined;
+      tripActive = tripSnap.exists && trip?.driverUid === token.uid && trip?.status === "active";
+    } else {
+      const active = await adminDb()
+        .collection("transport_trips")
+        .where("driverUid", "==", token.uid)
+        .where("status", "==", "active")
+        .limit(1)
+        .get();
+      tripActive = !active.empty;
+    }
+    if (!tripActive) {
+      return json({ ok: false, error: "No active trip" }, { status: 409 });
+    }
+
     const ref = adminDb().collection(COLLECTION).doc(driver.id);
     const updatedAtMs = Date.now();
 
@@ -49,7 +71,7 @@ export async function POST(req: Request) {
         driverName: driver.name ?? "",
         vehicleId: driver.vehicleId ?? "",
         routeId: driver.routeId ?? "",
-        tripId: typeof body.tripId === "string" && body.tripId ? body.tripId : null,
+        tripId: tripId || null,
         latitude,
         longitude,
         accuracy: toFiniteNumber(body.accuracy),

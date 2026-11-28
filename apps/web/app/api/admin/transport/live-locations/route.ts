@@ -78,8 +78,13 @@ export async function GET(req: Request) {
   const token = await requirePermission(req, "transport.view");
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
+  const now = Date.now();
+  // Only read positions seen inside the online window. Stale documents from
+  // finished trips are ignored entirely, so idle polls cost zero document
+  // reads and the map never shows a bus that is no longer running.
   const snap = await adminDb()
     .collection(COLLECTION)
+    .where("updatedAtMs", ">=", now - ONLINE_WINDOW_MS)
     .orderBy("updatedAtMs", "desc")
     .limit(MAX_DOCS)
     .get();
@@ -96,7 +101,6 @@ export async function GET(req: Request) {
     "name"
   );
 
-  const now = Date.now();
   const result = locations.map((location) => {
     const lastSeenMs = timestampMs(location.updatedAtMs) ?? timestampMs(location.updatedAt);
     return {

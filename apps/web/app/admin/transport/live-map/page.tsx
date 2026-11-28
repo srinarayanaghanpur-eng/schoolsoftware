@@ -292,7 +292,7 @@ export default function LiveMapPage() {
           <p className="font-bold text-foreground">Testing checklist</p>
           <ol className="mt-1 list-decimal space-y-0.5 pl-4">
             <li>Driver app: allow location, start a journey, keep the screen awake for ~20 s.</li>
-            <li>This page: press Refresh (it also polls every 10 s automatically).</li>
+            <li>This page: press Refresh (it also polls every 30 s automatically).</li>
             <li>No driver handy? Switch to Demo above to see moving buses.</li>
           </ol>
         </div>

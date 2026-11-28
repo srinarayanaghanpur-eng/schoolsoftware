@@ -5,6 +5,7 @@ import { errorMessage, json, requireDriver, serializeDoc } from "@/lib/apiUtils"
 type TripRecord = {
   id: string;
   driverUid?: string;
+  driverId?: string;
   status?: string;
 };
 
@@ -44,6 +45,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ tripId:
           completedAt: FieldValue.serverTimestamp()
         });
       }
+    }
+    // Drop the last known position so the admin live map stops showing this
+    // driver immediately instead of keeping a stale marker until the window
+    // expires.
+    if (trip.driverId) {
+      batch.delete(adminDb().collection("driver_locations").doc(trip.driverId));
     }
     await batch.commit();
 
