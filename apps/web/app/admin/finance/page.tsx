@@ -3,6 +3,7 @@
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { formatLabel, hasPermission } from "@sri-narayana/shared";
+import { auth } from "@sri-narayana/shared/firebase/client";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -95,6 +96,32 @@ function rangeForMode(mode: RangeMode) {
   };
 }
 
+/**
+ * The finance dashboard scans the whole fee-summary collection (~440 docs), so
+ * it must not re-read on every visit. Keep the last payload per user + range in
+ * sessionStorage and serve it on mount/navigation; only the explicit Refresh
+ * button bypasses this cache. Keys include the uid, so a different account in
+ * the same tab never sees another user's figures.
+ */
+const DASHBOARD_CACHE_PREFIX = "finance-dashboard:";
+
+function readDashboardCache(key: string): FinanceDashboardPayload | null {
+  try {
+    const raw = window.sessionStorage.getItem(DASHBOARD_CACHE_PREFIX + key);
+    return raw ? (JSON.parse(raw) as FinanceDashboardPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDashboardCache(key: string, payload: FinanceDashboardPayload) {
+  try {
+    window.sessionStorage.setItem(DASHBOARD_CACHE_PREFIX + key, JSON.stringify(payload));
+  } catch {
+    // sessionStorage full/blocked — the page still works, it just re-reads.
+  }
+}
+
 export default function FinanceDashboardPage() {
   const { role } = useAdminSession();
   const [rangeMode, setRangeMode] = useState<RangeMode>("month");
@@ -108,12 +135,23 @@ export default function FinanceDashboardPage() {
   const kpis = data?.kpis;
 
   const loadDashboard = useCallback(async (forceRefresh = false) => {
+    const cacheKey = `${auth.currentUser?.uid ?? "anon"}|${range.from}|${range.to}`;
+    if (!forceRefresh) {
+      const cached = readDashboardCache(cacheKey);
+      if (cached) {
+        setData(cached);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {
       const result = await adminApiRequest<FinanceDashboardPayload>(
         `/api/admin/finance/dashboard?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}${forceRefresh ? "&refresh=1" : ""}`
       );
+      writeDashboardCache(cacheKey, result);
       setData(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load finance data. Please try again.");
