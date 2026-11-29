@@ -5,21 +5,41 @@ import { adminDb } from "@/lib/firebaseAdmin";
 /**
  * Firestore-backed fixed-window rate limiter.
  *
- * The previous implementation kept counters in a module-level Map, which is
- * useless on Vercel serverless: every lambda instance (and cold start) has its
- * own empty Map, so limits effectively never trigger. Counters now live in the
- * `rate_limits` collection and are advanced with a transaction, so all
- * instances share one view.
+ * Two layers:
+ *  1. A per-instance in-memory window. It is authoritative for this lambda
+ *     instance, so a burst is cut off locally without touching Firestore once
+ *     the limit is reached.
+ *  2. A Firestore counter in the `rate_limits` collection that all instances
+ *     share, advanced with a plain read + merge write (no transaction).
  *
- * Each check costs 1 read + 1 write — wire it into low-QPS, high-risk
- * endpoints (auth-ish, device ingest, public submit), not into hot listing
- * routes.
+ * The old implementation used `runTransaction`, which turned any burst into a
+ * cross-transaction contention storm: tens of thousands of ABORTED commits and
+ * Rollbacks per day (the Nov 26 Firestore spike). A non-transactional
+ * read/increment is slightly lossy under exact concurrency but is effectively
+ * free of contention and is the right trade-off for rate limiting.
+ *
+ * Each accepted check costs 1 read + 1 write; rejected bursts cost nothing
+ * beyond the in-memory lookup. Wire it into low-QPS, high-risk endpoints
+ * (auth-ish, device ingest, public submit), not into hot listing routes.
  *
  * Firestore errors fail OPEN (allowed: true) with a warning: a datastore
  * hiccup must not lock staff/devices out of the school system. Set a TTL
  * policy on `rate_limits.expiresAt` in the Firebase console so old windows
  * are auto-deleted.
  */
+
+type LocalWindow = { count: number; resetAt: number };
+
+const localWindows = new Map<string, LocalWindow>();
+const MAX_LOCAL_WINDOWS = 5000;
+
+function pruneLocalWindows(now: number): void {
+  if (localWindows.size <= MAX_LOCAL_WINDOWS) return;
+  for (const [key, window] of localWindows) {
+    if (window.resetAt <= now) localWindows.delete(key);
+  }
+  if (localWindows.size > MAX_LOCAL_WINDOWS) localWindows.clear();
+}
 
 function sanitize(key: string): string {
   return key.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 400);
@@ -38,38 +58,42 @@ async function hit(params: {
   const start = windowStart(params.windowMs);
   const resetAt = new Date(start + params.windowMs);
   const id = `${sanitize(params.key)}__${start}`;
+  const now = Date.now();
+
+  const local = localWindows.get(id);
+  if (local && local.resetAt > now) {
+    if (local.count >= params.maxRequests) {
+      return { allowed: false, remaining: 0, resetAt };
+    }
+    local.count += 1;
+  } else {
+    localWindows.set(id, { count: 1, resetAt: resetAt.getTime() });
+  }
+  pruneLocalWindows(now);
 
   try {
     const db = adminDb();
     const ref = db.collection("rate_limits").doc(id);
+    const snap = await ref.get();
+    const current = snap.exists ? Number(snap.data()?.count ?? 0) : 0;
+    if (current >= params.maxRequests) {
+      return { allowed: false, remaining: 0, resetAt };
+    }
+    const count = current + 1;
+    await ref.set(
+      {
+        count,
+        resetAt,
+        expiresAt: resetAt,
+        updatedAt: FieldValue.serverTimestamp(),
+        // One write per hit: stamp creation metadata on the first hit instead
+        // of issuing a second write.
+        ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp() })
+      },
+      { merge: true }
+    );
 
-    let allowed = true;
-    let count = 0;
-    await db.runTransaction(async (transaction) => {
-      const snap = await transaction.get(ref);
-      const current = snap.exists ? Number(snap.data()?.count ?? 0) : 0;
-      if (current >= params.maxRequests) {
-        allowed = false;
-        count = current;
-        return;
-      }
-      count = current + 1;
-      transaction.set(
-        ref,
-        {
-          count: count,
-          resetAt,
-          expiresAt: resetAt,
-          updatedAt: FieldValue.serverTimestamp(),
-          // One write per hit: stamp creation metadata on the first hit in the
-          // same transaction instead of issuing a second write.
-          ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp() })
-        },
-        { merge: true }
-      );
-    });
-
-    return { allowed, remaining: Math.max(0, params.maxRequests - count), resetAt };
+    return { allowed: true, remaining: Math.max(0, params.maxRequests - count), resetAt };
   } catch (error) {
     console.error("[rateLimiter] Firestore check failed — failing open:", error);
     return { allowed: true, remaining: params.maxRequests, resetAt };

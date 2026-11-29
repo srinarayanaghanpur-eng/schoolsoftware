@@ -39,6 +39,17 @@ export async function POST(req: Request) {
   const existing = await ref.get();
   const previous = existing.exists ? (existing.data() as Record<string, unknown>) : null;
 
+  // Repeat registrations from the same device are the common case (every app
+  // launch). Skip the write and the per-user cap query entirely when nothing
+  // changed — this is what turned push/register into a Firestore write storm.
+  const unchanged =
+    previous !== null &&
+    previous.uid === auth.uid &&
+    previous.token === parsed.data.token &&
+    previous.role === role &&
+    (previous.platform ?? "") === (parsed.data.platform ?? "");
+  if (unchanged) return json({ ok: true, unchanged: true });
+
   // uid ALWAYS comes from the verified ID token, never from the client.
   await ref.set({
     uid: auth.uid,
@@ -49,6 +60,11 @@ export async function POST(req: Request) {
     updatedAt: now,
     lastSuccessAt: previous?.lastSuccessAt ?? null
   });
+
+  // An existing token that already belongs to this user needs no cap pass;
+  // only a brand-new token (or one handed over from another account) can push
+  // the user past MAX_TOKENS_PER_USER.
+  if (previous && previous.uid === auth.uid) return json({ ok: true });
 
   // Cap at 5 tokens per user, evicting the oldest. In-memory sort avoids a
   // composite index; the set is tiny by construction.

@@ -18,6 +18,14 @@ import { auth } from "./firebase";
 import { API_BASE_URL, API_REQUESTS_AVAILABLE } from "./api";
 
 const STORED_TOKEN_KEY = "@push:expo_token";
+const REGISTERED_AT_KEY = "@push:registered_at";
+const REGISTERED_UID_KEY = "@push:registered_uid";
+
+/** Skip a repeat server registration for the same device + user within 12h. */
+const REGISTER_SKIP_MS = 12 * 60 * 60 * 1000;
+
+/** Collapse concurrent callers (token listener + session bootstrap) into one. */
+let inFlightRegistration: Promise<TokenResult> | null = null;
 
 /** Built-in system notification sound — no bundled audio asset required. */
 const DEFAULT_NOTIFICATION_SOUND = "default" as const;
@@ -154,7 +162,15 @@ async function authedPost(path: string, body: Record<string, unknown>): Promise<
  * Fails gracefully on simulators, without an EAS projectId, when permission
  * is denied, or when offline — the caller decides whether to surface that.
  */
-export async function ensurePushRegistration(): Promise<TokenResult> {
+export function ensurePushRegistration(): Promise<TokenResult> {
+  if (inFlightRegistration) return inFlightRegistration;
+  inFlightRegistration = doEnsurePushRegistration().finally(() => {
+    inFlightRegistration = null;
+  });
+  return inFlightRegistration;
+}
+
+async function doEnsurePushRegistration(): Promise<TokenResult> {
   try {
     if (!Device.isDevice) return { ok: false, reason: "simulator" };
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
@@ -170,9 +186,29 @@ export async function ensurePushRegistration(): Promise<TokenResult> {
     if (!granted) return { ok: false, reason: "denied" };
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
     if (!token) return { ok: false, reason: "failed" };
+
+    const user = auth.currentUser;
+    const [storedToken, storedAt, storedUid] = await Promise.all([
+      AsyncStorage.getItem(STORED_TOKEN_KEY).catch(() => null),
+      AsyncStorage.getItem(REGISTERED_AT_KEY).catch(() => null),
+      AsyncStorage.getItem(REGISTERED_UID_KEY).catch(() => null)
+    ]);
+    if (
+      user &&
+      storedToken === token &&
+      storedUid === user.uid &&
+      Date.now() - Number(storedAt ?? 0) < REGISTER_SKIP_MS
+    ) {
+      return { ok: true, token };
+    }
+
     const registered = await registerTokenWithServer(token);
     if (!registered) return { ok: false, reason: "failed" };
-    await AsyncStorage.setItem(STORED_TOKEN_KEY, token).catch(() => undefined);
+    await AsyncStorage.multiSet([
+      [STORED_TOKEN_KEY, token],
+      [REGISTERED_AT_KEY, String(Date.now())],
+      [REGISTERED_UID_KEY, user?.uid ?? ""]
+    ]).catch(() => undefined);
     return { ok: true, token };
   } catch {
     return { ok: false, reason: "failed" };
@@ -194,6 +230,10 @@ export async function unregisterPushToken(): Promise<void> {
       await authedPost("/api/push/unregister", { token });
     }
   } finally {
-    await AsyncStorage.removeItem(STORED_TOKEN_KEY).catch(() => undefined);
+    await AsyncStorage.multiRemove([
+      STORED_TOKEN_KEY,
+      REGISTERED_AT_KEY,
+      REGISTERED_UID_KEY
+    ]).catch(() => undefined);
   }
 }
