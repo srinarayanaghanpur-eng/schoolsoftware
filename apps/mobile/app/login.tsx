@@ -334,10 +334,10 @@ export default function Login() {
               accessibilityRole="button"
               accessibilityLabel={dark ? "Switch to light mode" : "Switch to dark mode"}
               onPress={toggle}
-              hitSlop={12}
+              hitSlop={14}
               style={[styles.toggle, { backgroundColor: th.tile, borderColor: th.tileBorder }]}
             >
-              <MaterialIcon name={dark ? "light-mode" : "dark-mode"} size={24} color={dark ? "#F2F4FF" : "#1B2250"} />
+              <MaterialIcon name={dark ? "light-mode" : "dark-mode"} size={30} color={dark ? "#F2F4FF" : "#1B2250"} />
             </Pressable>
           </View>
 
@@ -565,9 +565,9 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, gap: 16, justifyContent: "center", paddingBottom: 24 },
   toggleRow: { flexDirection: "row", justifyContent: "flex-end" },
   toggle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
