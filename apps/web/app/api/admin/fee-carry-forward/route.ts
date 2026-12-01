@@ -94,12 +94,15 @@ export async function POST(req: Request) {
     const ids = Array.from(new Set(parsed.studentIds));
     const sourceRefs = ids.map((id) => db.collection(SUMMARIES).doc(summaryId(id, parsed.sourceAcademicYearId)));
     const targetRefs = ids.map((id) => db.collection(SUMMARIES).doc(summaryId(id, parsed.targetAcademicYearId)));
+    const studentRefs = ids.map((id) => db.collection("students").doc(id));
 
     const sourceDocs: FirebaseFirestore.DocumentSnapshot[] = [];
     const targetDocs: FirebaseFirestore.DocumentSnapshot[] = [];
+    const studentDocs: FirebaseFirestore.DocumentSnapshot[] = [];
     for (let i = 0; i < ids.length; i += 100) {
       sourceDocs.push(...(await db.getAll(...sourceRefs.slice(i, i + 100))));
       targetDocs.push(...(await db.getAll(...targetRefs.slice(i, i + 100))));
+      studentDocs.push(...(await db.getAll(...studentRefs.slice(i, i + 100))));
     }
 
     const now = FieldValue.serverTimestamp();
@@ -155,6 +158,33 @@ export async function POST(req: Request) {
         carriedForwardAt: now,
         updatedAt: now
       });
+
+      const studentDoc = studentDocs[index];
+      if (studentDoc?.exists) {
+        const s = studentDoc.data() || {};
+        const prevCarried = Math.max(0, Number(s.feeBalanceCarriedForward) || 0);
+        const sDue = Math.max(0, Number(s.totalFeesDue) || 0);
+        const sPayable = Math.max(0, Number(s.committedPayableFee ?? s.totalFeeAmount ?? 0) || 0);
+        const sOriginal = Math.max(0, Number(s.originalFeeAmount ?? s.annualEnrollmentFee ?? sPayable) || 0);
+        // Only add `carried` to the student record if the student is currently in
+        // the target year and didn't already carry forward from this source year.
+        const alreadyInTarget = String(s.academicYearId || "") === parsed.targetAcademicYearId;
+        const alreadyCarried = String(s.carriedFromAcademicYearId || "") === parsed.sourceAcademicYearId;
+        if (alreadyInTarget && !alreadyCarried) {
+          const updatedPayable = sPayable + carried;
+          const updatedDue = sDue + carried;
+          batch.update(studentDoc.ref, {
+            originalFeeAmount: sOriginal + carried,
+            committedPayableFee: updatedPayable,
+            totalFeeAmount: updatedPayable,
+            totalFeesDue: updatedDue,
+            feeBalanceCarriedForward: prevCarried + carried,
+            carriedFromAcademicYearId: parsed.sourceAcademicYearId,
+            feeStatus: updatedDue > 0 ? (Number(s.totalFeesPaid || 0) > 0 ? "partial" : "pending") : "paid",
+            updatedAt: now
+          });
+        }
+      }
       applied += 1;
       totalCarried += carried;
     });

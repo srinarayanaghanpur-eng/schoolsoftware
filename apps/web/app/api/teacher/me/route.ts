@@ -3,6 +3,7 @@ import { filterActiveHolidays, findHolidayForDate, toDateKey, type AttendanceRec
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAuthenticated, resolveRole, serializeDoc, startTimer } from "@/lib/apiUtils";
 import { getSchoolSettings } from "@/lib/firestoreServer";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
   const totalTimer = startTimer();
@@ -14,6 +15,8 @@ export async function GET(req: Request) {
     if (!decodedToken || role !== "teacher") {
       return NextResponse.json({ ok: false, error: "Teacher access required" }, { status: 403 });
     }
+    const disabled = await requirePortalFeature((c) => c.portals.teacherPortal, "Teacher portal is disabled.");
+    if (disabled) return disabled;
 
     const db = adminDb();
     const userSnapshot = await db.collection("users").doc(decodedToken.uid).get();

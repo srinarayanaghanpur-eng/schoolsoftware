@@ -83,9 +83,16 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
     eyebrow: "Configuration",
     items: [
       {
+        label: "Portal & Feature Switches",
+        href: "/admin/portal",
+        description: "Turn Parent Portal, Teacher Portal, Driver tracking, and portal tabs on or off.",
+        icon: SlidersHorizontal,
+        module: "settings"
+      },
+      {
         label: "Module Settings",
         href: "/admin/masters/module-toggles",
-        description: "Turn optional modules on or off for this school.",
+        description: "Master list of school modules and custom toggle records.",
         icon: SlidersHorizontal,
         module: "settings"
       },
@@ -313,10 +320,9 @@ export default function SettingsPage() {
             <AppLockSettings />
             <div className="card space-y-3 p-4 xl:col-span-2">
               <h2 className="font-semibold">Attendance and salary rules</h2>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                <input className="field" type="time" defaultValue={DEFAULT_SETTINGS.schoolStartTime} />
-                <input className="field" defaultValue={DEFAULT_SETTINGS.graceMinutes} />
-              </div>
+              <p className="text-xs font-medium text-muted-foreground">
+                School start time ({DEFAULT_SETTINGS.schoolStartTime} default) and grace period ({DEFAULT_SETTINGS.graceMinutes} min default) are configured and saved in the Campus GPS &amp; Geofence card above.
+              </p>
               <p className="rounded-xl bg-[#f6f8ff] px-4 py-3 text-sm font-medium text-[#4d5096]">
                 Late rule (automatic): every 3 late check-ins deduct one full day at that staff member&apos;s own daily
                 rate — e.g. daily rate ₹400 with 3 lates deducts ₹400. There is no fixed-amount late deduction.

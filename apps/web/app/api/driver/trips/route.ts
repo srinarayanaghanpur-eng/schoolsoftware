@@ -3,6 +3,7 @@ import { toDateKey, transportTripCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, json, requireDriver, serializeDoc } from "@/lib/apiUtils";
 import { DriverAssignmentError, resolveDriverAssignment } from "@/lib/driverAdmin";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 const COLLECTION = "transport_trips";
 
@@ -18,6 +19,8 @@ function startedAtValue(value: unknown): number {
 export async function GET(req: Request) {
   const token = await requireDriver(req);
   if (!token) return json({ ok: false, error: "Driver access required" }, { status: 403 });
+  const disabled = await requirePortalFeature((c) => c.portals.driverPortal && c.modules.transport, "Driver portal is disabled.");
+  if (disabled) return disabled;
 
   const activeOnly = new URL(req.url).searchParams.get("active") === "1";
   let query = adminDb()
@@ -37,6 +40,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const token = await requireDriver(req);
   if (!token) return json({ ok: false, error: "Driver access required" }, { status: 403 });
+  const disabled = await requirePortalFeature((c) => c.portals.driverPortal && c.modules.transport, "Driver portal is disabled.");
+  if (disabled) return disabled;
 
   try {
     const parsed = transportTripCreateSchema.parse(await req.json());

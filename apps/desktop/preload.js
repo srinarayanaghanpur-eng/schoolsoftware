@@ -26,6 +26,12 @@ const narayana = {
       return () => ipcRenderer.removeListener("notify:navigate", listener);
     },
   },
+  messaging: {
+    open: () => ipcRenderer.invoke("messaging:open"),
+  },
+  auth: {
+    syncToken: (token) => ipcRenderer.invoke("auth:syncToken", token),
+  },
 };
 
 contextBridge.exposeInMainWorld("narayana", narayana);

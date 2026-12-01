@@ -85,6 +85,7 @@ async function sendWhatsApp(settings: CommunicationSettings, to: string, message
     throw new Error("WhatsApp Cloud API token / phone number ID is not configured");
   }
 
+  const sanitizedTemplateParam = message.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
   const body = settings.whatsappTemplateName
     ? {
         messaging_product: "whatsapp",
@@ -93,7 +94,7 @@ async function sendWhatsApp(settings: CommunicationSettings, to: string, message
         template: {
           name: settings.whatsappTemplateName,
           language: { code: settings.whatsappLanguage || "en" },
-          components: [{ type: "body", parameters: [{ type: "text", text: message }] }]
+          components: [{ type: "body", parameters: [{ type: "text", text: sanitizedTemplateParam }] }]
         }
       }
     : {
@@ -147,29 +148,36 @@ export async function POST(req: Request) {
       return json({ ok: false, error: "WhatsApp auto-send is disabled in Communication → Gateway." }, { status: 400 });
     }
 
-    const results: RecipientResult[] = [];
-    for (const recipient of parsed.recipients) {
-      const name = recipient.name || "";
-      try {
-        if (parsed.channel === "sms") {
-          const phone = normalizePhone(recipient.phone);
-          if (phone.length < 10) throw new Error("Invalid phone number");
-          await sendSms(settings, phone.length === 10 ? `91${phone}` : phone, parsed.message);
-          results.push({ phone: maskPhone(recipient.phone), name, ok: true });
-        } else {
-          const phone = toWhatsAppNumber(recipient.phone);
-          if (phone.length < 10) throw new Error("Invalid phone number");
-          await sendWhatsApp(settings, phone, parsed.message);
-          results.push({ phone: maskPhone(recipient.phone), name, ok: true });
-        }
-      } catch (error) {
-        results.push({
-          phone: maskPhone(recipient.phone),
-          name,
-          ok: false,
-          error: errorMessage(error, "Send failed")
-        });
-      }
+    const results: RecipientResult[] = new Array(parsed.recipients.length);
+    const CONCURRENCY = 5;
+    for (let start = 0; start < parsed.recipients.length; start += CONCURRENCY) {
+      const chunk = parsed.recipients.slice(start, start + CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (recipient, offset) => {
+          const index = start + offset;
+          const name = recipient.name || "";
+          try {
+            if (parsed.channel === "sms") {
+              const phone = normalizePhone(recipient.phone);
+              if (phone.length < 10) throw new Error("Invalid phone number");
+              await sendSms(settings, phone.length === 10 ? `91${phone}` : phone, parsed.message);
+              results[index] = { phone: maskPhone(recipient.phone), name, ok: true };
+            } else {
+              const phone = toWhatsAppNumber(recipient.phone);
+              if (phone.length < 10) throw new Error("Invalid phone number");
+              await sendWhatsApp(settings, phone, parsed.message);
+              results[index] = { phone: maskPhone(recipient.phone), name, ok: true };
+            }
+          } catch (error) {
+            results[index] = {
+              phone: maskPhone(recipient.phone),
+              name,
+              ok: false,
+              error: errorMessage(error, "Send failed")
+            };
+          }
+        })
+      );
     }
 
     const sent = results.filter((item) => item.ok).length;

@@ -143,7 +143,7 @@ export async function POST(req: Request) {
     const attendancePromise = db.collection("attendance").where("month", "==", month).limit(5000).get()
       .then((snapshot) => ({ snapshot }))
       .catch(() => ({ snapshot: null }));
-    const [teachersSnapshot, attendanceRead, holidaysSnapshot, leaveSnapshot, settings] = await Promise.all([
+    const [teachersSnapshot, attendanceRead, holidaysSnapshot, leaveSnapshot, existingReportsSnap, advancesSnap, settings] = await Promise.all([
       db
         .collection("teachers")
         .where("status", "==", "active") // Filter at DB level (~90% faster than after fetch)
@@ -161,6 +161,8 @@ export async function POST(req: Request) {
         .orderBy("startDate", "desc")
         .limit(500)
         .get(),
+      db.collection("salary_reports").where("month", "==", month).limit(1000).get(),
+      db.collection("salary_advances").where("recovered", "==", false).limit(1000).get(),
       getSchoolSettings()
     ]);
     const dbMs = dbTimer();
@@ -216,9 +218,38 @@ export async function POST(req: Request) {
       recordsByTeacherId.get(record.teacherId)!.push(record);
     });
 
+    const existingByTeacherId = new Map<string, SalaryReport>();
+    existingReportsSnap.docs.forEach((doc) => {
+      const report = serializeDoc<SalaryReport>(doc);
+      if (report.teacherId) existingByTeacherId.set(report.teacherId, report);
+    });
+
+    const advancesByTeacherId = new Map<string, { total: number; ids: string[] }>();
+    advancesSnap.docs.forEach((doc) => {
+      const data = doc.data() as Record<string, unknown>;
+      const tId = String(data.teacherId || "");
+      const advDate = String(data.date || "").slice(0, 10);
+      const amount = Number(data.amount || 0);
+      if (!tId || !Number.isFinite(amount) || amount <= 0) return;
+      if (advDate && advDate > monthEnd) return;
+      const entry = advancesByTeacherId.get(tId) ?? { total: 0, ids: [] };
+      entry.total += amount;
+      entry.ids.push(doc.id);
+      advancesByTeacherId.set(tId, entry);
+    });
+
     const batch = db.batch();
+    let skippedPaid = 0;
     const reports = teachers.map((teacher) => {
+      const existing = existingByTeacherId.get(teacher.id);
+      if (existing?.paid) {
+        skippedPaid += 1;
+        return normalizeSalaryReport(existing);
+      }
+
       const previousDoc = db.collection("salary_reports").doc(salaryDocId(month, teacher.id));
+      const adv = advancesByTeacherId.get(teacher.id);
+      const advanceDeduction = adv ? Math.round(adv.total * 100) / 100 : 0;
       const calculated = calculateMonthlySalary({
         teacher,
         records: recordsByTeacherId.get(teacher.id) || [], // O(1) lookup vs O(n) filter
@@ -226,10 +257,22 @@ export async function POST(req: Request) {
         leaveRequests: leaveByTeacherId.get(teacher.id) || [],
         month,
         settings,
+        manualDeduction: advanceDeduction,
+        bonus: typeof existing?.bonus === "number" ? existing.bonus : undefined,
         payrollFinalized
       });
       const report = normalizeSalaryReport(calculated);
-      batch.set(previousDoc, { ...withoutUndefined(report), updatedAt: FieldValue.serverTimestamp(), generatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      batch.set(
+        previousDoc,
+        {
+          ...withoutUndefined(report),
+          advanceDeduction,
+          advanceIds: adv?.ids ?? [],
+          updatedAt: FieldValue.serverTimestamp(),
+          generatedAt: FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
       
       // ========== SYNC CL VALUES BACK TO TEACHER DOCUMENT ==========
       // Update teacher's CL balance and tracking fields after salary calculation
@@ -246,13 +289,18 @@ export async function POST(req: Request) {
     });
 
     const batchTimer = startTimer();
-    await batch.commit();
+    if (reports.length > skippedPaid) {
+      await batch.commit();
+    }
     const batchMs = batchTimer();
 
     const totalMs = totalTimer();
-    if (process.env.NODE_ENV === "development") console.log(`[API] /api/admin/salary POST - DB: ${dbMs}ms, Batch: ${batchMs}ms, Total: ${totalMs}ms, Reports: ${reports.length}`);
+    if (process.env.NODE_ENV === "development") console.log(`[API] /api/admin/salary POST - DB: ${dbMs}ms, Batch: ${batchMs}ms, Total: ${totalMs}ms, Reports: ${reports.length}, SkippedPaid: ${skippedPaid}`);
 
-    return json({ ok: true, reports, attendanceAvailable: true, message: `Generated salary for ${reports.length} teacher(s).`, _metrics: { dbMs, batchMs, totalMs } });
+    const msg = skippedPaid > 0
+      ? `Generated salary for ${reports.length - skippedPaid} teacher(s); ${skippedPaid} already-paid report(s) locked.`
+      : `Generated salary for ${reports.length} teacher(s).`;
+    return json({ ok: true, reports, skippedPaid, attendanceAvailable: true, message: msg, _metrics: { dbMs, batchMs, totalMs } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to generate salary";
     return json({ ok: false, error: message }, { status: 400 });
@@ -289,7 +337,9 @@ export async function PATCH(req: Request) {
       }
     }
 
-    await reportRef.set(
+    const patchBatch = db.batch();
+    patchBatch.set(
+      reportRef,
       {
         paid,
         paidAt: paid ? new Date().toISOString() : "",
@@ -297,6 +347,23 @@ export async function PATCH(req: Request) {
       },
       { merge: true }
     );
+    if (paid) {
+      const advIds = Array.isArray((prevSnap.data() as { advanceIds?: unknown })?.advanceIds)
+        ? ((prevSnap.data() as { advanceIds: unknown[] }).advanceIds).map(String).filter(Boolean)
+        : [];
+      for (const advId of advIds) {
+        patchBatch.set(
+          db.collection("salary_advances").doc(advId),
+          {
+            recovered: true,
+            recoveredMonth: month,
+            recoveredAt: new Date().toISOString()
+          },
+          { merge: true }
+        );
+      }
+    }
+    await patchBatch.commit();
 
     // Payroll state change — must be attributable.
     try {

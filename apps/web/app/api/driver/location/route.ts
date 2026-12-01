@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, json, requireDriver } from "@/lib/apiUtils";
 import { loadDriverByUid } from "@/lib/driverAdmin";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 /**
  * Latest known position for a driver's bus.
@@ -22,6 +23,8 @@ function toFiniteNumber(value: unknown): number | null {
 export async function POST(req: Request) {
   const token = await requireDriver(req, { recordActivity: false });
   if (!token) return json({ ok: false, error: "Driver access required" }, { status: 403 });
+  const disabled = await requirePortalFeature((c) => c.portals.driverPortal && c.modules.transport, "Driver tracking is disabled.");
+  if (disabled) return disabled;
 
   try {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;

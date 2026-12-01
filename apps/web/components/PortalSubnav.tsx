@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, IndianRupee, BookOpenCheck, Circle, Megaphone,
   MessageSquare, UserCircle, CalendarDays, Bus, Download, GraduationCap,
-  Images, CalendarCheck,
+  Images, CalendarCheck, FileText,
 } from "lucide-react";
 
 const TABS = [
@@ -13,8 +13,8 @@ const TABS = [
   { href: "/portal/homework", label: "Homework", icon: BookOpenCheck },
   { href: "/portal/fees", label: "Fees", icon: IndianRupee },
   { href: "/portal/exams", label: "Exams", icon: GraduationCap },
+  { href: "/portal/online-exams", label: "Online Tests", icon: FileText },
   { href: "/portal/notices", label: "Notices", icon: Megaphone },
-  { href: "/portal/exams", label: "Exams", icon: GraduationCap },
   { href: "/portal/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/portal/gallery", label: "Gallery", icon: Images },
   { href: "/portal/ptm", label: "PTM", icon: CalendarCheck },

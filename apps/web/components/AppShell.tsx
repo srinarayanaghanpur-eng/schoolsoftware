@@ -5,6 +5,7 @@ import {
   BellRing,
   BookOpenCheck,
   Bus,
+  CalendarCheck,
   CalendarDays,
   CalendarRange,
   ChevronDown,
@@ -15,6 +16,7 @@ import {
   Download,
   FileText,
   GraduationCap,
+  Images,
   IndianRupee,
   LayoutDashboard,
   LogOut,
@@ -61,9 +63,11 @@ import { SectionTabs } from "@/components/SectionTabs";
 import { API_STATUS_EVENT } from "@/lib/adminApiClient";
 import { refreshClaims } from "@/lib/authClaims";
 import { isDesktopApp, onDesktopNotificationNavigate, showDesktopNotification } from "@/lib/desktopBridge";
+import { isAdminHrefEnabled, isPortalPathEnabled } from "@/lib/portalConfig";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
 import { lazyLoad } from "@/lib/lazyLoad";
 import { adminNavigationGroups, type NavigationGroup, type NavigationItem } from "@/lib/navigation";
+import { usePortalConfig } from "@/lib/usePortalConfig";
 
 type NavChild = { href: string; label: string; module?: Module };
 type NavItem = {
@@ -140,6 +144,8 @@ const portalNav: NavItem[] = [
   { href: "/portal/online-exams", label: "Online Tests", module: "portal", icon: FileText },
   { href: "/portal/notices", label: "Notices", module: "portal", icon: Megaphone },
   { href: "/portal/calendar", label: "Calendar", module: "portal", icon: CalendarDays },
+  { href: "/portal/gallery", label: "Gallery", module: "portal", icon: Images },
+  { href: "/portal/ptm", label: "PTM", module: "portal", icon: CalendarCheck },
   { href: "/portal/transport", label: "Transport", module: "portal", icon: Bus },
   { href: "/portal/downloads", label: "Downloads", module: "portal", icon: Download },
   { href: "/portal/contact", label: "Contact", module: "portal", icon: MessageSquare },
@@ -602,7 +608,7 @@ function AcademicYearBadge() {
   );
 }
 
-function AccessDeniedState({ module }: { module?: Module }) {
+function AccessDeniedState({ module, disabledByAdmin = false }: { module?: Module; disabledByAdmin?: boolean }) {
   return (
     <section className="p-4 md:p-7">
       <div className="card flex max-w-2xl items-start gap-4 p-5">
@@ -610,9 +616,13 @@ function AccessDeniedState({ module }: { module?: Module }) {
           <ShieldAlert size={22} />
         </span>
         <div>
-          <h2 className="text-lg font-extrabold text-foreground">Access denied</h2>
+          <h2 className="text-lg font-extrabold text-foreground">
+            {disabledByAdmin ? "Feature disabled" : "Access denied"}
+          </h2>
           <p className="mt-1 text-sm font-medium text-muted-foreground">
-            Your role does not have permission to open {module ? module.replace("_", " ") : "this page"}.
+            {disabledByAdmin
+              ? "This portal or module has been turned off by the school administration."
+              : `Your role does not have permission to open ${module ? module.replace("_", " ") : "this page"}.`}
           </p>
         </div>
       </div>
@@ -750,6 +760,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const { status: authStatus, profile, role, permissions: rolePermissions, signOutAndClear } = useAuth();
+  const { config: portalConfig } = usePortalConfig(authStatus === "authenticated");
   const sessionLoading = authStatus === "checking";
   const [signingOut, setSigningOut] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
@@ -1039,9 +1050,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const allowedAdminItem = useMemo(
     () => (item: NavigationItem) => {
       if (item.module && (!role || !canAccessModuleFromList(role, rolePermissions, item.module))) return false;
+      if (!isAdminHrefEnabled(item.href, portalConfig)) return false;
       return isRoleAllowedForPath(item.href, role);
     },
-    [role, rolePermissions]
+    [portalConfig, role, rolePermissions]
   );
   const visibleAdminGroups = useMemo<NavigationGroup[]>(() => {
     if (isPortalRole) return [];
@@ -1054,7 +1066,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .filter((group) => group.items.length > 0);
   }, [allowedAdminItem, isPortalRole]);
   const mainNav = useMemo<NavItem[]>(() => {
-    if (isPortalRole) return navForRole(portalNav, role, rolePermissions);
+    if (isPortalRole) {
+      return navForRole(portalNav, role, rolePermissions).filter((item) =>
+        isPortalPathEnabled(item.href, portalConfig)
+      );
+    }
     return visibleAdminGroups.map((group) => {
       const first = group.items[0];
       return {
@@ -1066,7 +1082,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         badge: group.id === "admin" ? pendingApprovals : undefined
       };
     });
-  }, [role, rolePermissions, isPortalRole, visibleAdminGroups, pendingApprovals]);
+  }, [role, rolePermissions, isPortalRole, portalConfig, visibleAdminGroups, pendingApprovals]);
   const contextualSubnav = useMemo(() => {
     if (isPortalRole) return null;
     const group = adminNavigationGroups.find((candidate) =>
@@ -1087,16 +1103,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const source = isPortalRole ? portalMobileTabs : adminMobileTabs;
     const allowed = source.filter((item) => {
       if (item.module && (!role || !canAccessModuleFromList(role, rolePermissions, item.module))) return false;
+      if (isPortalRole ? !isPortalPathEnabled(item.href, portalConfig) : !isAdminHrefEnabled(item.href, portalConfig)) {
+        return false;
+      }
       return isRoleAllowedForPath(item.href, role);
     });
     return [...allowed, { href: "", label: "More", short: "More", icon: Menu, module: undefined, action: "more" as const }];
-  }, [role, rolePermissions, isPortalRole]);
+  }, [role, rolePermissions, isPortalRole, portalConfig]);
   const shortcutItems = useMemo<ShortcutItem[]>(() => {
     const result: ShortcutItem[] = [];
     const seen = new Set<string>();
     const add = (href: string, label: string, group: string, module?: Module) => {
       if (!href || !label) return;
       if (module && (!role || !canAccessModuleFromList(role, rolePermissions, module))) return;
+      if (isPortalRole ? !isPortalPathEnabled(href, portalConfig) : !isAdminHrefEnabled(href, portalConfig)) return;
       if (!isRoleAllowedForPath(href, role)) return;
       const key = `${href}::${label}`;
       if (seen.has(key)) return;
@@ -1117,8 +1137,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       add(href, label, "All pages", moduleForPath(href));
     });
     return result;
-  }, [role, rolePermissions, isPortalRole, visibleAdminGroups]);
+  }, [role, rolePermissions, isPortalRole, portalConfig, visibleAdminGroups]);
   const currentModule = moduleForPath(pathname);
+  const featureDisabled =
+    !sessionLoading &&
+    !signingOut &&
+    !(isPortalRole ? isPortalPathEnabled(pathname, portalConfig) : isAdminHrefEnabled(pathname, portalConfig));
   // Denied if EITHER the module RBAC matrix OR the central route table blocks the
   // current path. The route table covers the sensitive sub-areas (finance,
   // settings, users, roles) that the coarse module check alone would let through.
@@ -1448,7 +1472,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="page-enter min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[76px] outline-none md:pb-0 print:overflow-visible print:pb-0 print:opacity-100"
         >
           <ErrorBoundary resetKey={pathname}>
-            {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : routeDenied ? <AccessDeniedState module={currentModule} /> : (<>{!contextualSubnav && <SectionTabs />}{children}</>)}
+            {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin /> : routeDenied ? <AccessDeniedState module={currentModule} /> : (<>{!contextualSubnav && <SectionTabs />}{children}</>)}
           </ErrorBoundary>
           {isPortalRole && !sessionLoading && !signingOut && (
             <footer className="mt-6 border-t border-border bg-card/60 px-4 py-6 text-center md:px-7">

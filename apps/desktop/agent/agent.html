@@ -7,17 +7,18 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bulk SMS Agent</title>
+    <title>Bulk Messaging Agent</title>
     <link rel="stylesheet" href="agent.css" />
   </head>
   <body>
     <header class="topbar">
       <div>
-        <h1>Bulk SMS Agent</h1>
-        <p>Desktop-only campaign runner. Reads ERP data; sends through your local SMS gateway.</p>
+        <h1>Bulk Messaging Agent</h1>
+        <p>Desktop-only campaign runner. Reads ERP data; sends via your local SMS gateway or linked WhatsApp Web.</p>
       </div>
       <div class="top-actions">
         <span id="erpPill" class="pill pill-warn">ERP: checking...</span>
+        <span id="waPill" class="pill">WhatsApp: disconnected</span>
         <button id="openErpBtn" class="btn btn-ghost" type="button">Open ERP</button>
         <button id="refreshBtn" class="btn btn-ghost" type="button">Refresh</button>
       </div>
@@ -81,13 +82,22 @@
               <h2>2. Message</h2>
               <span class="muted">Placeholders: {{parentName}}, {{studentName}}, {{children}}, {{className}}, {{section}}, {{dueAmount}}, {{totalDue}}, {{admissionNumber}}, {{schoolName}}</span>
             </div>
-            <label>
-              Campaign name
-              <input id="campaignName" placeholder="Fee reminder - October" />
-            </label>
-            <label>
-              SMS template
-              <textarea id="templateInput" rows="9"></textarea>
+            <div class="form-grid">
+              <label>
+                Channel
+                <select id="campaignChannel">
+                  <option value="sms">SMS Gateway (local/HTTP)</option>
+                  <option value="whatsapp">WhatsApp Web (QR linked)</option>
+                </select>
+              </label>
+              <label>
+                Campaign name
+                <input id="campaignName" placeholder="Fee reminder - October" />
+              </label>
+            </div>
+            <label class="mt-sm">
+              Message template
+              <textarea id="templateInput" rows="8"></textarea>
             </label>
             <div class="row gap wrap">
               <button class="btn btn-ghost placeholder" data-placeholder="{{parentName}}" type="button">parentName</button>
@@ -100,7 +110,7 @@
               <pre id="messagePreview">Select students to preview.</pre>
             </div>
             <div class="row gap">
-              <button id="createCampaignBtn" class="btn btn-primary" type="button">Create SMS campaign</button>
+              <button id="createCampaignBtn" class="btn btn-primary" type="button">Create campaign</button>
               <span id="selectionCount" class="muted">0 selected</span>
             </div>
           </div>
@@ -141,6 +151,7 @@
             <button id="pauseBtn" class="btn btn-warn" type="button">Pause</button>
             <button id="resumeBtn" class="btn btn-primary" type="button">Resume</button>
             <button id="retryBtn" class="btn btn-ghost" type="button">Retry failed</button>
+            <button id="syncLogBtn" class="btn btn-ghost" type="button">Sync to ERP logs</button>
             <span id="capText" class="muted"></span>
           </div>
           <p id="pauseReason" class="hint"></p>
@@ -329,11 +340,39 @@
         </div>
 
         <div class="card mt">
-          <div class="card-head"><h2>Test gateway</h2></div>
+          <div class="card-head">
+            <h2>WhatsApp Web (QR pairing)</h2>
+            <span id="waStatusBadge" class="pill">disconnected</span>
+          </div>
+          <div class="grid two">
+            <div>
+              <p class="hint" id="waMetaText">
+                Connect your school WhatsApp number once via QR scan to send bulk WhatsApp reminders directly from this PC.
+              </p>
+              <div class="row gap wrap mt-sm">
+                <button id="waConnectBtn" class="btn btn-primary" type="button">Connect / Get QR</button>
+                <button id="waResetBtn" class="btn btn-ghost" type="button">Reset QR session</button>
+                <button id="waLogoutBtn" class="btn btn-warn" type="button">Disconnect</button>
+              </div>
+              <p id="waErrorText" class="hint error-text hidden"></p>
+            </div>
+            <div class="wa-qr-box">
+              <img id="waQrImg" class="wa-qr-img hidden" alt="WhatsApp QR code" />
+              <span id="waQrPlaceholder" class="muted">Click "Connect / Get QR" to generate pairing QR.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt">
+          <div class="card-head"><h2>Test gateway / WhatsApp</h2></div>
           <div class="row gap wrap">
+            <select id="testChannel" style="width:160px">
+              <option value="sms">SMS Gateway</option>
+              <option value="whatsapp">WhatsApp Web</option>
+            </select>
             <input id="testTo" placeholder="Test mobile number, e.g. 9876543210" />
-            <input id="testMessage" class="grow" value="Sri Narayana ERP SMS gateway test" />
-            <button id="testGatewayBtn" class="btn btn-primary" type="button">Send test SMS</button>
+            <input id="testMessage" class="grow" value="Sri Narayana ERP messaging test" />
+            <button id="testGatewayBtn" class="btn btn-primary" type="button">Send test</button>
           </div>
           <pre id="testResult" class="result">No test sent.</pre>
         </div>

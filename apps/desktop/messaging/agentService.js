@@ -5,6 +5,7 @@ const { ErpClient } = require("./erpClient");
 const { CampaignRunner } = require("./campaignRunner");
 const { buildRecipients, DEFAULT_TEMPLATE, normalizePhone } = require("./recipients");
 const { sendSms } = require("./smsGateway");
+const { WhatsAppService } = require("./whatsappService");
 
 function finiteNumber(value, fallback) {
   const number = Number(value);
@@ -41,7 +42,7 @@ const SETTING_KEYS = new Set([
 ]);
 
 class AgentService {
-  constructor({ userDataDir, safeStorage, getOrigin, getToken, focusErp }) {
+  constructor({ userDataDir, safeStorage, getOrigin, getToken, focusErp, whatsapp = null }) {
     this.getOrigin = getOrigin;
     this.getToken = getToken;
     this.focusErp = focusErp;
@@ -50,6 +51,7 @@ class AgentService {
     this.store = new QueueStore(path.join(base, "queue.json"));
     this.secrets = new SecureStore(path.join(base, "secrets.json"), safeStorage);
     this.erp = new ErpClient({ getOrigin, getToken });
+    this.whatsapp = whatsapp || new WhatsAppService({ authDir: path.join(base, "wa-auth") });
     this.runner = null;
   }
 
@@ -59,13 +61,19 @@ class AgentService {
     this.store.recoverInterrupted();
     this.runner = new CampaignRunner({
       store: this.store,
-      sender: async ({ row, settings }) => {
+      sender: async ({ row, settings, campaign }) => {
+        if (campaign?.channel === "whatsapp") {
+          return this.whatsapp.sendText(row.phone, row.message);
+        }
         const authToken = this.secrets.get("smsGatewayToken");
         return sendSms({
           settings: { ...settings, authToken },
           to: row.phone,
           message: row.message
         });
+      },
+      onFinished: async (campaignId) => {
+        await this.syncCampaign(campaignId).catch(() => undefined);
       }
     });
   }
@@ -85,7 +93,8 @@ class AgentService {
       erpTokenAvailable: Boolean(this.getToken()),
       sentToday: this.store.sentTodayCount(),
       campaigns: this.store.listCampaigns(),
-      settings: this.publicSettings()
+      settings: this.publicSettings(),
+      whatsapp: this.whatsapp.state()
     };
   }
 
@@ -135,8 +144,10 @@ class AgentService {
     if (students.length === 0) throw new Error("Select at least one student");
     const settings = this.store.getSettings();
     const template = String(payload.template || settings.template || DEFAULT_TEMPLATE);
-    const channel = String(payload.channel || "sms");
-    if (channel !== "sms") throw new Error("Only SMS is enabled in this build");
+    const channel = String(payload.channel || "sms").toLowerCase();
+    if (channel !== "sms" && channel !== "whatsapp") {
+      throw new Error("Channel must be sms or whatsapp");
+    }
 
     const built = buildRecipients(students, {
       max: 500,
@@ -188,15 +199,72 @@ class AgentService {
     return this.runner.retryFailed(String(campaignId || ""));
   }
 
-  async testGateway({ to, message }) {
+  async testGateway({ channel = "sms", to, message }) {
+    const rawTo = String(to || "").trim();
+    const normalizedTo = normalizePhone(rawTo) || rawTo;
+    if (String(channel).toLowerCase() === "whatsapp") {
+      return this.whatsapp.sendText(
+        normalizedTo,
+        String(message || "Sri Narayana ERP WhatsApp test")
+      );
+    }
     const settings = this.store.getSettings();
     const authToken = this.secrets.get("smsGatewayToken");
-    const rawTo = String(to || "").trim();
     return sendSms({
       settings: { ...settings, authToken },
-      to: normalizePhone(rawTo) || rawTo,
+      to: normalizedTo,
       message: String(message || "Sri Narayana ERP SMS gateway test")
     });
+  }
+
+  whatsappState() {
+    return this.whatsapp.state();
+  }
+
+  async whatsappStart() {
+    return this.whatsapp.start();
+  }
+
+  async whatsappLogout() {
+    return this.whatsapp.logout();
+  }
+
+  async whatsappReset() {
+    return this.whatsapp.reset();
+  }
+
+  async syncCampaign(campaignId) {
+    const id = String(campaignId || "");
+    const campaign = this.store.getCampaign(id);
+    if (!campaign) throw new Error("Campaign not found");
+    if (!this.getToken()) throw new Error("ERP session not connected");
+
+    const rows = this.store.listRecipients(id, { limit: 500 });
+    const attempted = rows.filter((row) => row.status === "sent" || row.status === "failed");
+    if (attempted.length === 0) {
+      return { skipped: true, reason: "No sent or failed recipients yet" };
+    }
+
+    const sent = attempted.filter((row) => row.status === "sent").length;
+    const failed = attempted.filter((row) => row.status === "failed").length;
+    const res = await this.erp.syncCampaignLog({
+      campaignId: campaign.id,
+      campaignName: campaign.name || "",
+      channel: campaign.channel === "whatsapp" ? "whatsapp" : "sms",
+      message: campaign.template || `${campaign.name || "Campaign"} (${attempted.length} recipients)`,
+      total: attempted.length,
+      sent,
+      failed,
+      results: attempted.map((row) => ({
+        phone: row.phone,
+        name: row.parentName || row.studentName || "",
+        ok: row.status === "sent",
+        error: row.lastError || ""
+      }))
+    });
+
+    this.store.updateCampaign(id, { syncedAt: new Date().toISOString() });
+    return res;
   }
 
   state(campaignId) {
@@ -207,7 +275,8 @@ class AgentService {
       recipients: campaign ? this.store.listRecipients(campaign.id, { limit: 500 }) : [],
       sentToday: this.store.sentTodayCount(),
       settings: this.publicSettings(),
-      erpTokenAvailable: Boolean(this.getToken())
+      erpTokenAvailable: Boolean(this.getToken()),
+      whatsapp: this.whatsapp.state()
     };
   }
 
@@ -217,6 +286,7 @@ class AgentService {
 
   stopAll() {
     if (this.runner) this.runner.stopAll();
+    if (this.whatsapp) this.whatsapp.stop();
   }
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAuthenticated, resolveRole, serializeDoc } from "@/lib/apiUtils";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
     if (!decodedToken || role !== "teacher") {
       return NextResponse.json({ ok: false, error: "Teacher access required" }, { status: 403 });
     }
+    const disabled = await requirePortalFeature((c) => c.portals.teacherPortal && c.teacherTabs.assignments);
+    if (disabled) return disabled;
 
     const db = adminDb();
     const userSnapshot = await db.collection("users").doc(decodedToken.uid).get();

@@ -9,6 +9,7 @@ const state = {
   recipients: [],
   sentToday: 0,
   erpTokenAvailable: false,
+  whatsapp: null,
   lastQueueRender: 0,
   busy: false
 };
@@ -118,6 +119,54 @@ function setErpStatus(available) {
   pill.className = `pill ${available ? "pill-ok" : "pill-warn"}`;
 }
 
+function renderWhatsApp(wa) {
+  state.whatsapp = wa || null;
+  const status = String(wa?.status || "disconnected");
+  const connected = Boolean(wa?.connected);
+  const pill = $("waPill");
+  if (pill) {
+    pill.textContent = connected
+      ? `WhatsApp: ${wa.me || "connected"}`
+      : `WhatsApp: ${status}`;
+    pill.className = `pill ${
+      connected ? "pill-ok" : status === "qr" || status === "connecting" || status === "reconnecting" ? "pill-warn" : status === "logged_out" ? "pill-bad" : ""
+    }`;
+  }
+  const badge = $("waStatusBadge");
+  if (badge) {
+    badge.textContent = connected ? `connected (${wa.me || "ready"})` : status;
+    badge.className = `pill ${connected ? "pill-ok" : status === "logged_out" ? "pill-bad" : status === "qr" ? "pill-warn" : ""}`;
+  }
+  const qrImg = $("waQrImg");
+  const qrPlaceholder = $("waQrPlaceholder");
+  if (qrImg && qrPlaceholder) {
+    if (wa?.qrDataUrl) {
+      qrImg.src = wa.qrDataUrl;
+      qrImg.classList.remove("hidden");
+      qrPlaceholder.classList.add("hidden");
+    } else {
+      qrImg.removeAttribute("src");
+      qrImg.classList.add("hidden");
+      qrPlaceholder.classList.remove("hidden");
+      qrPlaceholder.textContent = connected
+        ? `Linked to WhatsApp (${wa.me || "active session"}).`
+        : status === "connecting" || status === "reconnecting"
+          ? "Connecting to WhatsApp Web..."
+          : 'Click "Connect / Get QR" to generate pairing QR.';
+    }
+  }
+  const errNode = $("waErrorText");
+  if (errNode) {
+    if (wa?.error) {
+      errNode.textContent = wa.error;
+      errNode.classList.remove("hidden");
+    } else {
+      errNode.textContent = "";
+      errNode.classList.add("hidden");
+    }
+  }
+}
+
 async function call(method, ...args) {
   if (!window.agent || typeof window.agent[method] !== "function") {
     throw new Error("Desktop bridge is unavailable. Reopen the app.");
@@ -217,7 +266,8 @@ function renderCampaign(campaign) {
   state.campaign = campaign;
   if (!campaign) return;
   $("campaignPanel").classList.remove("hidden");
-  $("campaignTitle").textContent = campaign.name || "Campaign";
+  const chLabel = campaign.channel === "whatsapp" ? "WhatsApp" : "SMS";
+  $("campaignTitle").textContent = `${campaign.name || "Campaign"} (${chLabel})`;
   const status = campaign.status || "ready";
   $("campaignStatus").textContent = status;
   $("campaignStatus").className = `pill ${
@@ -405,6 +455,7 @@ async function loadCampaigns() {
   state.bootstrap = boot;
   state.sentToday = boot.sentToday;
   setErpStatus(boot.erpTokenAvailable);
+  renderWhatsApp(boot.whatsapp);
   fillSettings(boot.settings);
   if (!state.campaignId && boot.campaigns.length) {
     state.campaignId = boot.campaigns[0].id;
@@ -419,6 +470,7 @@ async function refreshCampaign() {
   const data = await call("state", state.campaignId);
   state.sentToday = data.sentToday;
   setErpStatus(data.erpTokenAvailable);
+  if (data.whatsapp) renderWhatsApp(data.whatsapp);
   renderCampaign(data.campaign);
   state.recipients = data.recipients || [];
   renderQueue(true);
@@ -466,9 +518,10 @@ async function createCampaign() {
   state.busy = true;
   setNotice("Creating campaign...");
   try {
+    const channel = $("campaignChannel").value === "whatsapp" ? "whatsapp" : "sms";
     const result = await call("createCampaign", {
-      name: $("campaignName").value.trim() || `SMS campaign ${new Date().toLocaleDateString()}`,
-      channel: "sms",
+      name: $("campaignName").value.trim() || `${channel === "whatsapp" ? "WhatsApp" : "SMS"} campaign ${new Date().toLocaleDateString()}`,
+      channel,
       template: $("templateInput").value,
       filters: {
         academicYearId: $("yearSelect").value,
@@ -532,15 +585,24 @@ async function testGateway() {
   state.busy = true;
   $("testResult").textContent = "Sending test...";
   try {
-    const token = $("authToken").value.trim();
-    const saved = await call("saveSettings", settingsFromForm(), token || undefined);
-    fillSettings(saved);
+    const channel = $("testChannel").value === "whatsapp" ? "whatsapp" : "sms";
+    if (channel === "sms") {
+      const token = $("authToken").value.trim();
+      const saved = await call("saveSettings", settingsFromForm(), token || undefined);
+      fillSettings(saved);
+    }
     const result = await call("testGateway", {
+      channel,
       to: $("testTo").value.trim(),
       message: $("testMessage").value.trim()
     });
     $("testResult").textContent = JSON.stringify(result, null, 2);
-    setNotice(result.ok ? "Test SMS accepted by the gateway." : result.error, result.ok ? "ok" : "error");
+    setNotice(
+      result.ok
+        ? `Test ${channel === "whatsapp" ? "WhatsApp message" : "SMS"} accepted.`
+        : result.error,
+      result.ok ? "ok" : "error"
+    );
   } catch (error) {
     $("testResult").textContent = error.message;
     setNotice(error.message, "error");
@@ -626,6 +688,42 @@ function bindEvents() {
   $("retryBtn").addEventListener("click", () =>
     withBusy(() => call("retryFailed", state.campaignId), "Retrying failed messages...")
   );
+  $("syncLogBtn").addEventListener("click", async () => {
+    if (!state.campaignId) return;
+    try {
+      const res = await call("syncCampaign", state.campaignId);
+      setNotice(res?.skipped ? res.reason : "Synced campaign log to ERP.", res?.skipped ? "" : "ok");
+    } catch (error) {
+      setNotice(error.message, "error");
+    }
+  });
+  $("waConnectBtn").addEventListener("click", async () => {
+    try {
+      const wa = await call("waStart");
+      renderWhatsApp(wa);
+      setNotice("WhatsApp connecting — scan the QR code if shown.", "");
+    } catch (error) {
+      setNotice(error.message, "error");
+    }
+  });
+  $("waResetBtn").addEventListener("click", async () => {
+    try {
+      const wa = await call("waReset");
+      renderWhatsApp(wa);
+      setNotice("WhatsApp session reset. Scan the new QR code.", "");
+    } catch (error) {
+      setNotice(error.message, "error");
+    }
+  });
+  $("waLogoutBtn").addEventListener("click", async () => {
+    try {
+      const wa = await call("waLogout");
+      renderWhatsApp(wa);
+      setNotice("WhatsApp disconnected.", "ok");
+    } catch (error) {
+      setNotice(error.message, "error");
+    }
+  });
   $("queueFilter").addEventListener("change", () => renderQueue(true));
   $("exportBtn").addEventListener("click", exportCsv);
   $("saveSettingsBtn").addEventListener("click", saveSettings);
@@ -667,6 +765,7 @@ async function init() {
     const boot = await call("bootstrap");
     state.bootstrap = boot;
     setErpStatus(boot.erpTokenAvailable);
+    renderWhatsApp(boot.whatsapp);
     fillSettings(boot.settings);
     $("templateInput").value = boot.settings.template || boot.settings.defaultTemplate;
     await loadYears();
@@ -682,14 +781,20 @@ async function init() {
   }
 
   setInterval(async () => {
-    if (!state.campaignId || state.busy) return;
+    if (state.busy) return;
     try {
-      const data = await call("state", state.campaignId);
-      state.sentToday = data.sentToday;
-      setErpStatus(data.erpTokenAvailable);
-      renderCampaign(data.campaign);
-      state.recipients = data.recipients || [];
-      renderQueue();
+      if (state.campaignId) {
+        const data = await call("state", state.campaignId);
+        state.sentToday = data.sentToday;
+        setErpStatus(data.erpTokenAvailable);
+        if (data.whatsapp) renderWhatsApp(data.whatsapp);
+        renderCampaign(data.campaign);
+        state.recipients = data.recipients || [];
+        renderQueue();
+      } else {
+        const wa = await call("waState");
+        renderWhatsApp(wa);
+      }
     } catch {
       // Polling errors are shown only when the operator acts.
     }

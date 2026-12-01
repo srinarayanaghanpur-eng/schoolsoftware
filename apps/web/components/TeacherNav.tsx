@@ -4,6 +4,8 @@ import clsx from "clsx";
 import { BookOpen, ClipboardCheck, LayoutDashboard, NotebookPen, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isPortalPathEnabled } from "@/lib/portalConfig";
+import { usePortalConfig } from "@/lib/usePortalConfig";
 
 const links = [
   { href: "/teacher/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -16,10 +18,12 @@ const links = [
 
 export function TeacherNav() {
   const pathname = usePathname();
+  const { config } = usePortalConfig();
+  const visibleLinks = links.filter((link) => isPortalPathEnabled(link.href, config));
 
   return (
     <nav className="flex min-w-0 items-center gap-1 overflow-x-auto">
-      {links.map((link) => {
+      {visibleLinks.map((link) => {
         const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
         const Icon = link.icon;
         return (

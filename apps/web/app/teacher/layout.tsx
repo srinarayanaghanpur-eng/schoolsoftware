@@ -1,6 +1,7 @@
 import { AuthGate } from "@/components/AuthGate";
 import { DarkModeToggle } from "@/components/DarkModeToggle";
 import { TeacherNav } from "@/components/TeacherNav";
+import { TeacherPortalGuard } from "@/components/TeacherPortalGuard";
 
 export default function TeacherLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -17,7 +18,9 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
             </div>
           </div>
         </div>
-        <div className="page-enter">{children}</div>
+        <div className="page-enter">
+          <TeacherPortalGuard>{children}</TeacherPortalGuard>
+        </div>
         <footer className="mt-6 border-t border-border px-4 py-4 text-center">
           <p className="text-xs font-medium text-muted-foreground">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
         </footer>

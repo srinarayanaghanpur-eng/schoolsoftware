@@ -442,7 +442,8 @@ service cloud.firestore {
 
     // Finance/accounting: sensitive — admin/accountant via admin SDK (API enforces role).
     match /expenses/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
     }
     // Change approvals: server-only (API enforces approver roles). No client access.
     match /approvals/{approvalId} {
@@ -458,19 +459,21 @@ service cloud.firestore {
       allow write: if false;
     }
     match /incomes/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
     }
     match /salary_advances/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
     }
-    match /vendors/{id} { allow read, write: if isAdmin(); }
-    match /purchases/{id} { allow read, write: if isAdmin(); }
-    match /bank_accounts/{id} { allow read, write: if isAdmin(); }
-    match /bank_transactions/{id} { allow read, write: if isAdmin(); }
-    match /invoices/{id} { allow read, write: if isAdmin(); }
-    match /fee_reminders/{id} { allow read, write: if isAdmin(); }
-    // Reminder provider keys (smsApiKey, whatsappApiKey) live here — admin only.
-    match /fee_reminder_settings/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /vendors/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /purchases/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /bank_accounts/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /bank_transactions/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /invoices/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /fee_reminders/{id} { allow read: if isAdmin(); allow write: if false; }
+    // Reminder provider keys (smsApiKey, whatsappApiKey) live here — server-only.
+    match /fee_reminder_settings/{id} { allow read, write: if false; }
     match /fee_reminder_queue/{id} { allow read: if isAdmin() || isAccountant(); allow write: if false; }
     match /fee_reminder_logs/{id} { allow read: if isAdmin() || isAccountant(); allow write: if false; }
     match /student_reminder_consent/{id} { allow read: if isAdmin() || isAccountant(); allow write: if isAdmin(); }
@@ -483,9 +486,9 @@ service cloud.firestore {
     // Phase 4: transport, library, hostel, inventory. Reads are staff-only;
     // writes via admin SDK (API enforces per-role permissions). Parent portal
     // reads go through /api/portal/* with a server-side student-link check.
-    match /vehicles/{id} { allow read: if isAdmin() || isPrincipal(); allow write: if isAdmin(); }
-    match /transport_routes/{id} { allow read: if isAdmin() || isPrincipal(); allow write: if isAdmin(); }
-    match /transport_assignments/{id} { allow read: if isAdmin(); allow write: if isAdmin(); }
+    match /vehicles/{id} { allow read: if isAdmin() || isPrincipal(); allow write: if false; }
+    match /transport_routes/{id} { allow read: if isAdmin() || isPrincipal(); allow write: if false; }
+    match /transport_assignments/{id} { allow read: if isAdmin(); allow write: if false; }
 
     // Driver portal collections. Drivers may read only their own driver profile,
     // trips and trip stops; every write goes through the Admin SDK (driver /
@@ -506,13 +509,13 @@ service cloud.firestore {
       allow read: if isAdminOrPrincipal();
       allow write: if false;
     }
-    match /books/{id} { allow read: if isStaff(); allow write: if isAdmin(); }
-    match /library_issues/{id} { allow read: if isAdmin(); allow write: if isAdmin(); }
-    match /hostel_rooms/{id} { allow read: if isStaff(); allow write: if isAdmin(); }
-    match /hostel_allotments/{id} { allow read: if isAdmin(); allow write: if isAdmin(); }
-    match /inventory_items/{id} { allow read: if isStaff(); allow write: if isAdmin(); }
-    match /inventory_sales/{id} { allow read: if isStaff(); allow write: if isAdmin(); }
-    match /inventory_movements/{id} { allow read: if isAdmin(); allow write: if isAdmin(); }
+    match /books/{id} { allow read: if isStaff(); allow write: if false; }
+    match /library_issues/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /hostel_rooms/{id} { allow read: if isStaff(); allow write: if false; }
+    match /hostel_allotments/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /inventory_items/{id} { allow read: if isStaff(); allow write: if false; }
+    match /inventory_sales/{id} { allow read: if isStaff(); allow write: if false; }
+    match /inventory_movements/{id} { allow read: if isAdmin(); allow write: if false; }
 
     // Bus EMI / Vehicle Finance — admin/accountant only. All writes go via the
     // admin SDK (API routes enforce bus_finance.* permissions); delete is
@@ -620,17 +623,18 @@ service cloud.firestore {
     // link IDs are random and cannot be securely checked in rules alone.
     match /students/{studentId} {
       allow read: if isAdmin() || isOwnTeacherId(resource.data.teacherId);
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     match /parent_student_links/{linkId} {
       allow read: if isAdmin() || isOwnLink(resource.data.parentUid);
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     match /parent_messages/{msgId} {
       allow read: if isAdmin() || isOwnMessage(resource.data.parentUid);
       allow create: if signedIn()
+        && effectiveRole() == "parent"
         && request.resource.data.parentUid == request.auth.uid
         && request.resource.data.keys().hasAll(['parentUid', 'message']);
       allow update: if isAdmin();
@@ -638,7 +642,7 @@ service cloud.firestore {
 
     match /approval_requests/{reqId} {
       allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     // Fixed parent-link check: link docs use random IDs with {parentUid, studentId}
@@ -665,8 +669,8 @@ service cloud.firestore {
       allow read: if isAdmin() || isActiveTeacher();
       allow create: if signedIn()
         && (
-          request.resource.data.parentUid == request.auth.uid
-          || request.resource.data.teacherId == effectiveTeacherId()
+          (effectiveRole() == "parent" && request.resource.data.parentUid == request.auth.uid)
+          || (isActiveTeacher() && request.resource.data.teacherId == effectiveTeacherId())
         );
       allow update: if isAdmin() || isActiveTeacher();
     }

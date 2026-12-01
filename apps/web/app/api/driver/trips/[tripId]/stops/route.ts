@@ -75,7 +75,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tripId:
     totalAlighted += parsed.alighted;
 
     const capacity = Number(vehicle.capacity) || 0;
-    if (totalBoarded + totalAlighted > capacity) {
+    if (capacity > 0 && (totalBoarded > capacity || totalAlighted > capacity)) {
       return json(
         { ok: false, error: `Counts exceed vehicle capacity (${capacity})` },
         { status: 400 }

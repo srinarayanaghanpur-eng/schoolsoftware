@@ -108,6 +108,7 @@ const masterNavItems: NavigationItem[] = [
 
 const adminSettingsItems: NavigationItem[] = [
   { href: "/admin/settings", label: "Settings Manager", icon: Settings, module: "settings" },
+  { href: "/admin/portal", label: "Portal & Module Switches", icon: ShieldCheck, module: "settings" },
   { href: "/admin/settings/activity-logs", label: "Activity Log", icon: ScrollText, module: "settings" },
   { href: "/admin/users", label: "Users & Roles", icon: UserCog, module: "users" },
   { href: "/admin/approvals", label: "Approvals", icon: ShieldCheck, module: "settings" },
@@ -330,6 +331,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
     icon: Settings,
     activePrefixes: [
       "/admin/settings",
+      "/admin/portal",
       "/admin/users",
       "/admin/approvals",
       "/admin/biometric",
@@ -338,6 +340,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
     ],
     matchPrefixes: [
       "/admin/settings",
+      "/admin/portal",
       "/admin/users",
       "/admin/approvals",
       "/admin/biometric",

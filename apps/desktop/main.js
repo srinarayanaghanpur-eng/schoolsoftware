@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray } = require("electron");
 const { fork } = require("child_process");
 const fs = require("fs");
 const net = require("net");
@@ -24,6 +24,8 @@ let mainWindow = null;
 let serverPort = DEFAULT_PORT;
 let serverProcess = null;
 let agentWindow = null;
+let tray = null;
+let trayNotifiedOnce = false;
 let messagingService = null;
 let capturedBearerToken = "";
 let capturedBearerAt = 0;
@@ -315,6 +317,9 @@ function loadErrorPage(title, message) {
         <main>
           <h1>${safeTitle}</h1>
           <p>${safeMessage}</p>
+          <p style="margin-top: 22px;">
+            <a href="${escapeHtml(getAppUrl())}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#4f7cff;color:#fff;font-weight:700;text-decoration:none;">Retry</a>
+          </p>
         </main>
       </body>
     </html>
@@ -451,13 +456,58 @@ async function startServer() {
   await waitForPort(serverPort, HOST);
 }
 
+function getWindowStatePath() {
+  try {
+    return path.join(app.getPath("userData"), "window-state.json");
+  } catch {
+    return "";
+  }
+}
+
+function loadWindowState() {
+  const defaults = { width: 1400, height: 900, isMaximized: false };
+  const filePath = getWindowStatePath();
+  if (!filePath || !fs.existsSync(filePath)) return defaults;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const width = Math.max(1024, Number(parsed.width) || 1400);
+    const height = Math.max(700, Number(parsed.height) || 900);
+    const state = { width, height, isMaximized: Boolean(parsed.isMaximized) };
+    if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+      const display = screen.getDisplayMatching({ x: parsed.x, y: parsed.y, width, height });
+      const area = display?.workArea;
+      if (area && parsed.x >= area.x - 100 && parsed.y >= area.y - 40 && parsed.x < area.x + area.width && parsed.y < area.y + area.height) {
+        state.x = parsed.x;
+        state.y = parsed.y;
+      }
+    }
+    return state;
+  } catch {
+    return defaults;
+  }
+}
+
+function saveWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  const filePath = getWindowStatePath();
+  if (!filePath) return;
+  try {
+    const isMaximized = win.isMaximized();
+    const bounds = isMaximized ? win.getNormalBounds() : win.getBounds();
+    fs.writeFileSync(filePath, JSON.stringify({ ...bounds, isMaximized }, null, 2), "utf8");
+  } catch {
+    // Best effort only.
+  }
+}
+
 function createWindow() {
   const icon = getIconPath();
+  const savedState = loadWindowState();
 
   mainWindow = new BrowserWindow({
     autoHideMenuBar: true,
     backgroundColor: "#0f172a",
-    height: 900,
+    height: savedState.height,
     icon,
     minHeight: 700,
     minWidth: 1024,
@@ -468,8 +518,16 @@ function createWindow() {
       nodeIntegration: false,
       preload: path.join(__dirname, "preload.js"),
     },
-    width: 1400,
+    width: savedState.width,
+    ...(savedState.x !== undefined && savedState.y !== undefined ? { x: savedState.x, y: savedState.y } : {}),
   });
+
+  if (savedState.isMaximized) {
+    mainWindow.maximize();
+  }
+
+  mainWindow.on("resize", () => saveWindowState(mainWindow));
+  mainWindow.on("move", () => saveWindowState(mainWindow));
 
   loadSplashPage();
 
@@ -503,10 +561,29 @@ function createWindow() {
     void shell.openExternal(url);
   });
 
+  mainWindow.on("close", (event) => {
+    saveWindowState(mainWindow);
+    if (!isQuitting && tray) {
+      event.preventDefault();
+      mainWindow.hide();
+      if (!trayNotifiedOnce && Notification.isSupported()) {
+        trayNotifiedOnce = true;
+        new Notification({
+          title: "Sri Narayana ERP",
+          body: "Still running in the system tray for notifications and bulk messaging.",
+          icon: getIconPath(),
+          silent: true,
+        }).show();
+      }
+    }
+  });
+
   mainWindow.on("closed", () => {
     mainWindow = null;
-    if (agentWindow && !agentWindow.isDestroyed()) agentWindow.close();
-    stopServer();
+    if (isQuitting) {
+      if (agentWindow && !agentWindow.isDestroyed()) agentWindow.close();
+      stopServer();
+    }
   });
 }
 
@@ -550,8 +627,42 @@ function currentErpToken() {
   return capturedBearerToken;
 }
 
+function createTray() {
+  if (tray) return;
+  const iconPath = getIconPath();
+  if (!iconPath) return;
+  try {
+    const icon = nativeImage.createFromPath(iconPath);
+    if (icon.isEmpty()) return;
+    tray = new Tray(icon.resize({ width: 16, height: 16 }));
+    tray.setToolTip("Sri Narayana High School ERP");
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Open ERP", click: () => focusMainWindow() },
+        { label: "Bulk Messaging Agent (SMS / WhatsApp)", click: () => openMessagingAgent() },
+        { type: "separator" },
+        {
+          label: "Quit Sri Narayana ERP",
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          }
+        }
+      ])
+    );
+    tray.on("click", () => focusMainWindow());
+    tray.on("double-click", () => focusMainWindow());
+  } catch (error) {
+    console.warn("[desktop] Tray initialization failed:", error);
+  }
+}
+
 function focusMainWindow() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    loadAppUrl();
+    return;
+  }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -645,19 +756,33 @@ function registerMessagingIpc() {
   handle("agent:retry-failed", (payload) => messagingService.retryFailed(payload));
   handle("agent:state", (payload) => messagingService.state(payload));
   handle("agent:export-campaign", (payload) => messagingService.exportCampaign(payload));
+  handle("agent:sync-campaign", (payload) => messagingService.syncCampaign(payload));
+  handle("agent:wa-state", () => messagingService.whatsappState());
+  handle("agent:wa-start", () => messagingService.whatsappStart());
+  handle("agent:wa-logout", () => messagingService.whatsappLogout());
+  handle("agent:wa-reset", () => messagingService.whatsappReset());
 }
 
 function installApplicationMenu() {
   const template = [
     {
       label: "File",
-      submenu: [{ role: "quit" }]
+      submenu: [
+        {
+          label: "Quit",
+          accelerator: "CmdOrCtrl+Q",
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          }
+        }
+      ]
     },
     {
       label: "Tools",
       submenu: [
         {
-          label: "Bulk Messaging Agent",
+          label: "Bulk Messaging Agent (SMS / WhatsApp)",
           accelerator: "CmdOrCtrl+Shift+M",
           click: () => openMessagingAgent()
         },
@@ -763,17 +888,33 @@ function registerIpcHandlers() {
       };
     }
   });
+
+  ipcMain.handle("messaging:open", (event) => {
+    if (!isTrustedSender(event)) return { ok: false, error: "Untrusted sender" };
+    openMessagingAgent();
+    return { ok: true };
+  });
+
+  ipcMain.handle("auth:syncToken", (event, token) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const clean = typeof token === "string" ? token.trim() : "";
+    if (clean) {
+      capturedBearerToken = clean;
+      capturedBearerAt = Date.now();
+    } else {
+      capturedBearerToken = "";
+      capturedBearerAt = 0;
+    }
+    return { ok: true };
+  });
 }
 
 app.on("second-instance", () => {
-  if (!mainWindow) return;
-
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  focusMainWindow();
 });
 
 app.on("window-all-closed", () => {
+  if (tray && !isQuitting) return;
   isQuitting = true;
   messagingService?.stopAll();
   stopServer();
@@ -802,6 +943,7 @@ app.whenReady().then(async () => {
       return isAllowedAppUrl(requestingOrigin || webContents.getURL());
     });
     registerIpcHandlers();
+    createTray();
     createWindow();
 
     try {

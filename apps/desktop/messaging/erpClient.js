@@ -13,7 +13,7 @@ class ErpClient {
     this.fetchImpl = fetchImpl;
   }
 
-  async request(pathWithQuery) {
+  async request(pathWithQuery, options = {}) {
     const origin = String(this.getOrigin() || "").replace(/\/$/, "");
     if (!origin) throw new ErpError("ERP_NOT_CONFIGURED", "ERP URL is not configured");
 
@@ -27,14 +27,23 @@ class ErpClient {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
+    const method = String(options.method || "GET").toUpperCase();
+    const headers = {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "x-erp-desktop": "1"
+    };
+    let body;
+    if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+    }
 
     try {
       const response = await this.fetchImpl(`${origin}${pathWithQuery}`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`
-        },
+        method,
+        headers,
+        body,
         signal: controller.signal
       });
 
@@ -118,6 +127,17 @@ class ErpClient {
       students,
       truncated: students.length >= max
     };
+  }
+
+  async syncCampaignLog(payload) {
+    const result = await this.request("/api/admin/communications/logs", {
+      method: "POST",
+      body: payload
+    });
+    if (!result?.ok) {
+      throw new ErpError("ERP_BAD_RESPONSE", result?.error || "Could not sync campaign log to ERP");
+    }
+    return result;
   }
 }
 

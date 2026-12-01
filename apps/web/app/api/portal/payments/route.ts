@@ -6,6 +6,7 @@ import {
   resolveLinkedStudentId,
   verifyStudentLinked
 } from "@/lib/portalHelpers";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
   const access = await authorizePortalRequest(req);
@@ -15,6 +16,8 @@ export async function GET(req: Request) {
       { status: access.status }
     );
   }
+  const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.fees);
+  if (disabled) return disabled;
   const { token } = access;
 
   const db = adminDb();

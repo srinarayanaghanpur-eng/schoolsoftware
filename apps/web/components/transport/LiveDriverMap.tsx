@@ -64,8 +64,14 @@ function markerHtml(driver: LiveMapDriver, selected = false): string {
   const label = escapeHtml(driver.driverName?.split(" ")[0] || driver.vehicleRegNo || "Bus");
   const selectedRing = selected ? "0 0 0 5px rgba(48,51,161,.9)," : "";
   const scale = selected ? "scale(1.12)" : "scale(1)";
+  const heading = typeof driver.heading === "number" && Number.isFinite(driver.heading) ? Math.round(driver.heading) : null;
+  const headingArrow =
+    heading !== null
+      ? `<div style="position:absolute;top:-7px;left:50%;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid ${color};transform:translateX(-50%) rotate(${heading}deg);transform-origin:50% 24px"></div>`
+      : "";
   return `
-    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;transform:${scale};transition:transform .15s ease">
+    <div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;transform:${scale};transition:transform .15s ease">
+      ${headingArrow}
       <div style="width:34px;height:34px;border-radius:9999px;background:${color};box-shadow:${selectedRing}0 0 0 6px ${ring},0 6px 14px rgba(15,23,42,.35);display:grid;place-items:center;font-size:17px;line-height:1">🚌</div>
       <div style="max-width:96px;padding:2px 7px;border-radius:9999px;background:${selected ? "rgba(48,51,161,.95)" : "rgba(15,23,42,.82)"};color:#fff;font:600 10px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</div>
     </div>`;

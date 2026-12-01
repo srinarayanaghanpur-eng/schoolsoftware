@@ -6,6 +6,7 @@ import { auth, isFirebaseConfigured } from "@sri-narayana/shared/firebase/client
 import type { Permission, Role } from "@sri-narayana/shared";
 import { clearAdminApiCacheForSignOut } from "@/lib/adminApiClient";
 import { clearAuthStorage, markLogoutRedirect } from "@/lib/authStorage";
+import { syncDesktopAuthToken } from "@/lib/desktopBridge";
 import { clearPayrollSessionId } from "@/lib/payrollSessionClient";
 import { resolveAuthSessionUser, type AuthProfile } from "@/lib/authSession";
 import { clearServerSession, establishServerSession } from "@/lib/sessionCookieClient";
@@ -87,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (!user) {
+      void syncDesktopAuthToken("");
       const forcedError = forcedErrorRef.current;
       setState({
         status: forcedError ? "error" : "unauthenticated",
@@ -120,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Keep the httpOnly cookie fresh for server components (dashboard,
       // biometric page) on hard navigations and long-lived sessions.
       void establishServerSession();
+      void user.getIdToken().then((token) => syncDesktopAuthToken(token)).catch(() => undefined);
     } catch (error) {
       const message = messageFromError(error);
       forcedErrorRef.current = message;

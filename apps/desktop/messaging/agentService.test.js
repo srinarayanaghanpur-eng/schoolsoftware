@@ -64,3 +64,49 @@ test("builds a grouped campaign and reports duplicate/skipped counts", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("supports WhatsApp channel routing through WhatsAppService", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "narayana-wa-"));
+  const sentMessages = [];
+  const fakeWa = {
+    state: () => ({ status: "connected", connected: true, qrDataUrl: "", me: "919999999999", error: "", hasAuth: true }),
+    start: async () => fakeWa.state(),
+    logout: async () => fakeWa.state(),
+    reset: async () => fakeWa.state(),
+    stop: () => undefined,
+    sendText: async (phone, message) => {
+      sentMessages.push({ phone, message });
+      return { ok: true, retryable: false, messageId: "wa-1", error: "" };
+    }
+  };
+  const instance = new AgentService({
+    userDataDir: dir,
+    safeStorage: null,
+    getOrigin: () => "http://127.0.0.1:3456",
+    getToken: () => "",
+    focusErp: () => undefined,
+    whatsapp: fakeWa
+  });
+  instance.init();
+  try {
+    const testResult = await instance.testGateway({
+      channel: "whatsapp",
+      to: "9876543210",
+      message: "Hello WA"
+    });
+    assert.equal(testResult.ok, true);
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].phone, "919876543210");
+
+    const created = instance.createCampaign({
+      name: "WA Campaign",
+      channel: "whatsapp",
+      template: "Hi {{parentName}}",
+      students: [{ id: "s1", studentName: "A", parentName: "P", parentMobile: "9876543210" }]
+    });
+    assert.equal(created.campaign.channel, "whatsapp");
+  } finally {
+    instance.stopAll();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

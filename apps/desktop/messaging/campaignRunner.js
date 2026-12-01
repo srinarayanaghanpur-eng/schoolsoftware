@@ -8,9 +8,10 @@ function finiteNumber(value, fallback) {
 }
 
 class CampaignRunner {
-  constructor({ store, sender }) {
+  constructor({ store, sender, onFinished = null }) {
     this.store = store;
     this.sender = sender;
+    this.onFinished = typeof onFinished === "function" ? onFinished : null;
     this.activeCampaignId = "";
     this.running = false;
     this.loopPromise = null;
@@ -81,6 +82,7 @@ class CampaignRunner {
   }
 
   async loop(campaignId) {
+    const campaign = this.store.getCampaign(campaignId);
     const settings = this.store.getSettings();
     const dailyCap = Math.max(1, finiteNumber(settings.dailyCap, 100));
     const batchSize = Math.max(1, finiteNumber(settings.batchSize, 20));
@@ -129,7 +131,7 @@ class CampaignRunner {
           lastError: ""
         });
 
-        const result = await this.sendWithRetry(row, settings);
+        const result = await this.sendWithRetry(row, settings, campaign);
         if (!this.isRunning(campaignId)) {
           if (result.ok) {
             this.store.updateRecipient(row.id, {
@@ -175,17 +177,20 @@ class CampaignRunner {
         this.running = false;
         this.activeCampaignId = "";
       }
+      if (this.onFinished) {
+        Promise.resolve(this.onFinished(campaignId)).catch(() => undefined);
+      }
     }
   }
 
-  async sendWithRetry(row, settings) {
+  async sendWithRetry(row, settings, campaign) {
     const maxAttempts = Math.max(1, finiteNumber(settings.maxAttempts, 3));
     let attempt = 0;
     let last = { ok: false, retryable: false, error: "Send failed", messageId: "" };
 
     while (attempt < maxAttempts) {
       attempt += 1;
-      last = await this.sender({ row, settings });
+      last = await this.sender({ row, settings, campaign });
       if (last.ok) return last;
       if (!last.retryable || attempt >= maxAttempts) return last;
       await sleep(Math.min(10000, 1500 * attempt));

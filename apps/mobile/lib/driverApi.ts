@@ -69,10 +69,23 @@ export async function getDriverTrips(limit = 20): Promise<DriverTrip[]> {
   return result.trips ?? [];
 }
 
+export type DriverTripStopRecord = {
+  id?: string;
+  stopIndex: number;
+  stopName: string;
+  boarded?: number;
+  alighted?: number;
+};
+
 /** Latest active duty for this driver, if the app was closed or restarted. */
 export async function getActiveDriverTrip(): Promise<DriverTrip | null> {
   const result = await request<{ ok: boolean; trips: DriverTrip[] }>("/api/driver/trips?active=1");
   return result.trips?.[0] ?? null;
+}
+
+export async function getDriverTripDetail(tripId: string): Promise<{ trip: DriverTrip; stops: DriverTripStopRecord[] }> {
+  const result = await request<{ ok: boolean; trip: DriverTrip; stops: DriverTripStopRecord[] }>(`/api/driver/trips/${tripId}`);
+  return { trip: result.trip, stops: result.stops ?? [] };
 }
 
 export async function startDriverTrip(direction: DriverDirection): Promise<DriverTrip> {

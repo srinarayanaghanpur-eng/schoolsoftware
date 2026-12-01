@@ -51,11 +51,17 @@ export async function PATCH(
 ) {
   const db = adminDb();
   try {
-    const auth = await requirePermission(request, "fees.edit");
-    if (!auth) return json({ success: false, error: "Unauthorized" }, { status: 401 });
-
     const body = await request.json();
     const { status, approvalNotes, concessionAmount, validUpto } = body;
+    const isDecision = status === "approved" || status === "rejected";
+    const auth = await requirePermission(request, isDecision ? "fees.approve" : "fees.edit");
+    if (!auth) {
+      return json(
+        { success: false, error: isDecision ? "Concession approval requires fees.approve permission." : "Access denied" },
+        { status: 403 }
+      );
+    }
+
     const actorId = auth.uid;
 
     const docRef = db.collection('concessions').doc(params.id);

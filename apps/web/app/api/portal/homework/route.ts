@@ -3,6 +3,7 @@ import { hasPermission, type Role } from "@sri-narayana/shared";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { resolveRole } from "@/lib/apiUtils";
 import { getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
   const token = await verifyBearerToken(req);
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
   if (!hasPermission(role, "portal.view")) {
     return NextResponse.json({ ok: false, error: "Access denied" }, { status: 403 });
   }
+  const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.homework);
+  if (disabled) return disabled;
 
   const { searchParams } = new URL(req.url);
   const studentId = searchParams.get("studentId");
@@ -25,6 +28,8 @@ export async function GET(req: Request) {
   if (!studentSnap.exists) return NextResponse.json({ ok: false, error: "Student not found" }, { status: 404 });
   const student = studentSnap.data() as Record<string, unknown>;
   const className = String(student.class || "");
+  const studentSection = String(student.section || "").trim().toLowerCase();
+  const studentYearId = String(student.academicYearId || "").trim();
 
   let homeworkSnap;
   try {
@@ -42,6 +47,18 @@ export async function GET(req: Request) {
   }
 
   const homework = [...homeworkSnap.docs]
+    .filter((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const hwSection = String(data.section ?? data.sectionName ?? "").trim().toLowerCase();
+      if (studentSection && hwSection && hwSection !== "all" && hwSection !== studentSection) {
+        return false;
+      }
+      const hwYearId = String(data.academicYearId ?? "").trim();
+      if (studentYearId && hwYearId && hwYearId !== studentYearId) {
+        return false;
+      }
+      return true;
+    })
     .sort((a, b) => {
       const left = (a.data().createdAt as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? 0;
       const right = (b.data().createdAt as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? 0;

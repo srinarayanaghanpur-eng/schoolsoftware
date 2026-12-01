@@ -32,9 +32,15 @@ export async function GET(req: Request) {
 
     const snap = await query.limit(400).get();
     const recipients: StudentRow[] = snap.docs
+      .filter((doc) => {
+        const status = String((doc.data() as Record<string, unknown>).status ?? "active").toLowerCase();
+        return status === "active";
+      })
       .map((doc) => {
         const data = doc.data() as Record<string, unknown>;
-        const phone = String(data.phone || data.fatherPhone || data.motherPhone || "");
+        const phone = String(
+          data.parentMobile || data.phone || data.fatherPhone || data.motherPhone || data.guardianPhone || ""
+        );
         return {
           studentId: doc.id,
           studentName: String(data.studentName || data.name || ""),
@@ -44,7 +50,7 @@ export async function GET(req: Request) {
           phone
         };
       })
-      .filter((row) => row.studentName && normalizePhone(row.phone).length >= 10 && row.admissionNumber !== undefined)
+      .filter((row) => Boolean(row.studentName) && normalizePhone(row.phone).length >= 10)
       .sort((a, b) => a.studentName.localeCompare(b.studentName));
 
     return json({ ok: true, recipients });

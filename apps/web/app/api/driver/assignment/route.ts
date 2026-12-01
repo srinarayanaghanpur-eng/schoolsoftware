@@ -1,4 +1,5 @@
 import { errorMessage, json, requireDriver } from "@/lib/apiUtils";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 import {
   DriverAssignmentError,
   loadBaseline,
@@ -9,6 +10,8 @@ import {
 export async function GET(req: Request) {
   const token = await requireDriver(req);
   if (!token) return json({ ok: false, error: "Driver access required" }, { status: 403 });
+  const disabled = await requirePortalFeature((c) => c.portals.driverPortal && c.modules.transport, "Driver portal is disabled.");
+  if (disabled) return disabled;
 
   try {
     const { driver, vehicle, route, mode } = await resolveDriverAssignment(token.uid);

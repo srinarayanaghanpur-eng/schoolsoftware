@@ -18,10 +18,12 @@ import React, {
 } from "react";
 import { AppState, Linking, Platform } from "react-native";
 import * as Location from "expo-location";
+import * as TaskManager from "expo-task-manager";
 import {
   completeDriverTrip,
   getActiveDriverTrip,
   getDriverAssignment,
+  getDriverTripDetail,
   saveDriverStop,
   sendDriverLocation,
   startDriverTrip,
@@ -30,6 +32,46 @@ import {
   type DriverTripMode
 } from "@/lib/driverApi";
 import { mobileCache } from "@/lib/cache/mobileCache";
+
+const DRIVER_LOCATION_TASK = "narayana-driver-bus-location";
+let lastBackgroundPingAt = 0;
+let activeBackgroundTripId: string | null = null;
+
+if (Platform.OS !== "web" && !TaskManager.isTaskDefined(DRIVER_LOCATION_TASK)) {
+  TaskManager.defineTask(DRIVER_LOCATION_TASK, async ({ data, error }) => {
+    if (error || !data) return;
+    const locations = (data as { locations?: Location.LocationObject[] }).locations;
+    const latest = Array.isArray(locations) && locations.length > 0 ? locations[locations.length - 1] : null;
+    if (!latest?.coords) return;
+    const nowMs = Date.now();
+    if (nowMs - lastBackgroundPingAt < 25000) return;
+    try {
+      await sendDriverLocation({
+        latitude: latest.coords.latitude,
+        longitude: latest.coords.longitude,
+        accuracy: latest.coords.accuracy ?? null,
+        speed: latest.coords.speed ?? null,
+        heading: latest.coords.heading ?? null,
+        tripId: activeBackgroundTripId
+      });
+      lastBackgroundPingAt = Date.now();
+    } catch {
+      // Retry on next location fix since lastBackgroundPingAt was not updated.
+    }
+  });
+}
+
+function haversineKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
+  const R = 6371;
+  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
+  const dLng = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos((a.latitude * Math.PI) / 180) * Math.cos((b.latitude * Math.PI) / 180) * sinLng * sinLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
 
 export type JourneyMode = "morning" | "evening";
 export type JourneyStatus = "idle" | "active" | "completed";
@@ -193,14 +235,18 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
   const [journey, setJourney] = useState<DriverJourney>(INITIAL_JOURNEY);
   const [location, setLocation] = useState<DriverLocationState>(INITIAL_LOCATION);
   const [now, setNow] = useState(Date.now());
+  const [trackedKm, setTrackedKm] = useState(0);
   const keepAlive = useRef(true);
   const tripIdRef = useRef<string | null>(null);
   const lastLocationSentAt = useRef(0);
+  const sendingLocationRef = useRef(false);
+  const lastCoordRef = useRef<{ latitude: number; longitude: number } | null>(null);
   const startPromiseRef = useRef<Promise<DriverTrip> | null>(null);
 
   useEffect(() => {
     tripIdRef.current = journey.tripId;
-  }, [journey.tripId]);
+    activeBackgroundTripId = journey.status === "active" ? journey.tripId : null;
+  }, [journey.status, journey.tripId]);
 
   useEffect(() => {
     if (journey.status !== "active") return;
@@ -225,7 +271,7 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
     if (!trip?.id) return;
     const next = tripToJourney(trip);
     setJourney((current) => {
-      if (current.status === "active" && current.tripId) return current;
+      if (current.status === "active" && current.tripId === trip.id) return current;
       return {
         ...next,
         nextStopIndex: current.nextStopIndex,
@@ -233,6 +279,28 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
       };
     });
     setNow(Date.now());
+    void getDriverTripDetail(trip.id)
+      .then(({ stops: savedStops }) => {
+        if (!keepAlive.current || !savedStops.length) return;
+        const restoredCounts: Record<string, number> = {};
+        let maxIdx = -1;
+        for (const item of savedStops) {
+          const idx = Number(item.stopIndex);
+          if (!Number.isFinite(idx) || idx < 0) continue;
+          const countVal = trip.direction === "drop" ? Number(item.alighted ?? 0) : Number(item.boarded ?? 0);
+          restoredCounts[String(idx)] = countVal;
+          if (idx > maxIdx) maxIdx = idx;
+        }
+        setJourney((current) => {
+          if (current.tripId !== trip.id) return current;
+          return {
+            ...current,
+            counts: { ...restoredCounts, ...current.counts },
+            nextStopIndex: Math.max(current.nextStopIndex, maxIdx + 1)
+          };
+        });
+      })
+      .catch(() => undefined);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -370,7 +438,16 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   useEffect(() => {
-    if (journey.status !== "active") return;
+    if (journey.status !== "active") {
+      if (Platform.OS !== "web") {
+        void Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK)
+          .then((started) => {
+            if (started) return Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
+          })
+          .catch(() => undefined);
+      }
+      return;
+    }
     let subscription: Location.LocationSubscription | null = null;
     let cancelled = false;
 
@@ -382,20 +459,29 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
         const publish = (position: Location.LocationObject) => {
           if (!keepAlive.current) return;
           const { latitude, longitude, accuracy, speed, heading } = position.coords;
+          const prevCoord = lastCoordRef.current;
+          const nextCoord = { latitude, longitude };
+          if (prevCoord && (accuracy == null || accuracy <= 60)) {
+            const delta = haversineKm(prevCoord, nextCoord);
+            if (delta >= 0.015 && delta <= 5) {
+              setTrackedKm((km) => Math.round((km + delta) * 100) / 100);
+            }
+          }
+          lastCoordRef.current = nextCoord;
+
           setLocation((current) => ({
             ...current,
             permission: current.permission === "background" ? "background" : "foreground",
-            coords: { latitude, longitude },
+            coords: nextCoord,
             accuracy: accuracy ?? null,
             speed: speed ?? null,
             lastFixAt: Date.now(),
             error: null
           }));
 
-          // Share the fix with the admin live map at most once every 30s.
-          const sentAt = Date.now();
-          if (sentAt - lastLocationSentAt.current < 30000) return;
-          lastLocationSentAt.current = sentAt;
+          const nowMs = Date.now();
+          if (sendingLocationRef.current || nowMs - lastLocationSentAt.current < 30000) return;
+          sendingLocationRef.current = true;
           void sendDriverLocation({
             latitude,
             longitude,
@@ -403,7 +489,14 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
             speed: speed ?? null,
             heading: heading ?? null,
             tripId: tripIdRef.current
-          }).catch(() => undefined);
+          })
+            .then(() => {
+              lastLocationSentAt.current = Date.now();
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              sendingLocationRef.current = false;
+            });
         };
 
         subscription = await Location.watchPositionAsync(
@@ -414,6 +507,28 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
           },
           publish
         );
+
+        if (Platform.OS !== "web") {
+          const background = await Location.getBackgroundPermissionsAsync().catch(() => ({ status: "undetermined" }));
+          if (!cancelled && background.status === "granted") {
+            const started = await Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK).catch(() => false);
+            if (!started) {
+              await Location.startLocationUpdatesAsync(DRIVER_LOCATION_TASK, {
+                accuracy: Location.Accuracy.High,
+                timeInterval: 30000,
+                distanceInterval: 20,
+                deferredUpdatesInterval: 30000,
+                pausesUpdatesAutomatically: false,
+                foregroundService: {
+                  notificationTitle: "NarayanaOS Bus Tracking",
+                  notificationBody: "Sharing live bus location for your active trip.",
+                  notificationColor: "#3033a1"
+                }
+              }).catch(() => undefined);
+            }
+          }
+        }
+
         // Don't leave the card on "GPS pending" until the first interval tick.
         void Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
           .then(publish)
@@ -440,6 +555,9 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
 
   const startJourney = useCallback(async (nextMode: JourneyMode) => {
     setError(null);
+    setTrackedKm(0);
+    lastCoordRef.current = null;
+    lastLocationSentAt.current = 0;
     const startedAt = Date.now();
     setNow(startedAt);
     setJourney({
@@ -561,9 +679,10 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
   );
 
   const distanceKm = useMemo(() => {
+    if (trackedKm > 0) return Math.round(trackedKm * 10) / 10;
     if (stops.length === 0) return 0;
     return Math.round((profile.routeKm * (journey.nextStopIndex / stops.length)) * 10) / 10;
-  }, [journey.nextStopIndex, profile.routeKm, stops.length]);
+  }, [journey.nextStopIndex, profile.routeKm, stops.length, trackedKm]);
 
   const value = useMemo<DriverContextValue>(
     () => ({

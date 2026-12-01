@@ -52,12 +52,12 @@ function AccessNotice() {
   return (
     <section className="p-4 md:p-7">
       <div className="card flex max-w-2xl items-start gap-4 p-5">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ffebed] text-[#d84d5b]">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ffebed] text-[#d84d5b] dark:bg-red-950/50 dark:text-red-400">
           <AlertCircle size={22} />
         </span>
         <div>
-          <h2 className="text-lg font-extrabold text-[#1f2136]">Access denied</h2>
-          <p className="mt-1 text-sm font-medium text-[#7d86a8]">Missing or insufficient permissions.</p>
+          <h2 className="text-lg font-extrabold text-foreground">Access denied</h2>
+          <p className="mt-1 text-sm font-medium text-muted-foreground">Missing or insufficient permissions.</p>
         </div>
       </div>
     </section>
@@ -90,7 +90,7 @@ function PermissionToggle({
 }) {
   return (
     <div className="flex items-center justify-between gap-3" title={title}>
-      <span className="text-[11px] font-extrabold capitalize text-[#5f6888]">{label}</span>
+      <span className="text-[11px] font-extrabold capitalize text-muted-foreground">{label}</span>
       <button
         type="button"
         role="switch"
@@ -369,19 +369,19 @@ export default function UsersRolesPage() {
 
         {linkingUser && (
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#10122d]/45 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-3xl rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
+            <div className="w-full max-w-3xl rounded-2xl border border-border bg-card p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
               <div className="mb-4 flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-extrabold text-[#1f2136]">Link students</h2>
-                  <p className="mt-1 text-sm font-medium text-[#7d86a8]">{linkingUser.displayName} · {ROLE_LABELS[linkingUser.role ?? "parent"]}</p>
+                  <h2 className="text-lg font-extrabold text-foreground">Link students</h2>
+                  <p className="mt-1 text-sm font-medium text-muted-foreground">{linkingUser.displayName} · {ROLE_LABELS[linkingUser.role ?? "parent"]}</p>
                 </div>
-                <button className="grid h-9 w-9 place-items-center rounded-xl text-[#7d86a8] hover:bg-[#f4f5fb]" type="button" onClick={() => setLinkingUser(null)} title="Close">
+                <button className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground hover:bg-muted" type="button" onClick={() => setLinkingUser(null)} title="Close">
                   <X size={18} />
                 </button>
               </div>
-              <div className="max-h-[420px] overflow-y-auto rounded-xl border border-[#edf0f7]">
+              <div className="max-h-[420px] overflow-y-auto rounded-xl border border-border">
                 {students.map((student) => (
-                  <label key={student.id} className="flex cursor-pointer items-center gap-3 border-b border-[#edf0f7] px-4 py-3 last:border-b-0 hover:bg-[#fafbff]">
+                  <label key={student.id} className="flex cursor-pointer items-center gap-3 border-b border-border px-4 py-3 last:border-b-0 hover:bg-muted/50">
                     <input
                       type="checkbox"
                       className="h-4 w-4 accent-[#3033a1]"
@@ -389,14 +389,14 @@ export default function UsersRolesPage() {
                       onChange={() => toggleStudent(student.id)}
                     />
                     <span className="min-w-0">
-                      <span className="block font-bold text-[#303247]">{student.studentName}</span>
-                      <span className="block text-xs font-medium text-[#7d86a8]">
+                      <span className="block font-bold text-foreground">{student.studentName}</span>
+                      <span className="block text-xs font-medium text-muted-foreground">
                         {student.admissionNumber ?? student.id} · Class {student.class ?? "--"}{student.section ?? ""}
                       </span>
                     </span>
                   </label>
                 ))}
-                {!students.length && <p className="p-5 text-center text-sm font-semibold text-[#7d86a8]">No students found.</p>}
+                {!students.length && <p className="p-5 text-center text-sm font-semibold text-muted-foreground">No students found.</p>}
               </div>
               <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <button className="btn-secondary" type="button" onClick={() => setLinkingUser(null)}>Cancel</button>
@@ -409,27 +409,27 @@ export default function UsersRolesPage() {
         )}
 
         <div className="card overflow-hidden">
-          <div className="flex flex-col gap-3 border-b border-[#edf0f7] px-4 py-4 sm:flex-row sm:items-center">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1]">
+          <div className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-center">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
               <ShieldCheck size={20} />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="font-extrabold text-[#1f2136]">Permission Matrix</h2>
-              <p className="text-xs font-semibold text-[#7d86a8]">
+              <h2 className="font-extrabold text-foreground">Permission Matrix</h2>
+              <p className="text-xs font-semibold text-muted-foreground">
                 {role === "settings_manager"
                   ? "You can edit every role except Super Admin and Settings Manager."
                   : "Use the on/off switches to allow or remove an action for that role."}
               </p>
             </div>
-            {!canEditMatrix && <span className="rounded-full bg-[#fff8ea] px-3 py-1 text-xs font-extrabold text-[#9f7116]">Read only</span>}
+            {!canEditMatrix && <span className="rounded-full bg-[#fff8ea] px-3 py-1 text-xs font-extrabold text-[#9f7116] dark:bg-amber-950/50 dark:text-amber-300">Read only</span>}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1180px] text-left text-sm">
-              <thead className="border-b border-[#edf0f7] bg-[#f7f8fd]">
+              <thead className="border-b border-border bg-muted">
                 <tr>
-                  <th className="w-[190px] px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Module</th>
+                  <th className="w-[190px] px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Module</th>
                   {ROLES.map((matrixRole) => (
-                    <th key={matrixRole} className="px-4 py-3 text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">
+                    <th key={matrixRole} className="px-4 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">
                       {roleBySlug.get(matrixRole)?.label ?? ROLE_LABELS[matrixRole]}
                     </th>
                   ))}
@@ -438,15 +438,15 @@ export default function UsersRolesPage() {
               <tbody>
                 {rolesLoading ? (
                   <tr>
-                    <td className="px-5 py-8 text-center text-sm font-semibold text-[#7d86a8]" colSpan={ROLES.length + 1}>
+                    <td className="px-5 py-8 text-center text-sm font-semibold text-muted-foreground" colSpan={ROLES.length + 1}>
                       <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Loading permissions...</span>
                     </td>
                   </tr>
                 ) : PERMISSION_MATRIX.map((group) => (
-                  <tr key={group.key} className="border-b border-[#edf0f7] align-top last:border-b-0">
+                  <tr key={group.key} className="border-b border-border align-top last:border-b-0">
                     <td className="px-4 py-4">
-                      <span className="block font-extrabold text-[#303247]">{group.label}</span>
-                      <span className="mt-1 block text-xs font-semibold text-[#7d86a8]">{group.permissions.length} permission{group.permissions.length === 1 ? "" : "s"}</span>
+                      <span className="block font-extrabold text-foreground">{group.label}</span>
+                      <span className="mt-1 block text-xs font-semibold text-muted-foreground">{group.permissions.length} permission{group.permissions.length === 1 ? "" : "s"}</span>
                     </td>
                     {ROLES.map((matrixRole) => (
                       <td key={`${group.key}-${matrixRole}`} className="px-4 py-3">
@@ -495,45 +495,45 @@ export default function UsersRolesPage() {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-left text-sm">
-              <thead className="border-b border-[#edf0f7] bg-[#f7f8fd]">
+              <thead className="border-b border-border bg-muted">
                 <tr>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">User</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Login ID</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Status</th>
-                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Role</th>
-                  <th className="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Portal</th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">User</th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Login ID</th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Status</th>
+                  <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Role</th>
+                  <th className="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Portal</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td className="px-5 py-8 text-center text-sm font-semibold text-[#7d86a8]" colSpan={5}>
+                    <td className="px-5 py-8 text-center text-sm font-semibold text-muted-foreground" colSpan={5}>
                       <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Loading users...</span>
                     </td>
                   </tr>
                 ) : filteredUsers.length === 0 ? (
                   <tr>
-                    <td className="px-5 py-8 text-center text-sm font-semibold text-[#7d86a8]" colSpan={5}>No users found.</td>
+                    <td className="px-5 py-8 text-center text-sm font-semibold text-muted-foreground" colSpan={5}>No users found.</td>
                   </tr>
                 ) : (
                   filteredUsers.map((user) => (
-                    <tr key={user.uid} className="border-b border-[#edf0f7] last:border-b-0">
+                    <tr key={user.uid} className="border-b border-border last:border-b-0">
                       <td className="px-5 py-4">
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-extrabold text-[#303247]">{user.displayName}</span>
-                          {user.driverId && <span className="rounded-full bg-[#eef0ff] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#3033a1]">Driver</span>}
+                          <span className="font-extrabold text-foreground">{user.displayName}</span>
+                          {user.driverId && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-extrabold uppercase text-primary">Driver</span>}
                         </span>
-                        <span className="block text-xs font-medium text-[#7d86a8]">{user.email ?? user.internalEmail ?? user.uid}</span>
+                        <span className="block text-xs font-medium text-muted-foreground">{user.email ?? user.internalEmail ?? user.uid}</span>
                       </td>
-                      <td className="px-5 py-4 font-medium text-[#7d86a8]">{user.employeeId ?? user.internalEmail ?? "--"}</td>
+                      <td className="px-5 py-4 font-medium text-muted-foreground">{user.employeeId ?? user.internalEmail ?? "--"}</td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
-                          <span className={user.status === "inactive" ? "rounded-full bg-[#ffebed] px-3 py-1 text-xs font-extrabold text-[#c83f4d]" : "rounded-full bg-[#e6f8ef] px-3 py-1 text-xs font-extrabold text-[#0f8d52]"}>
+                          <span className={user.status === "inactive" ? "rounded-full bg-[#ffebed] px-3 py-1 text-xs font-extrabold text-[#c83f4d] dark:bg-red-950/50 dark:text-red-300" : "rounded-full bg-[#e6f8ef] px-3 py-1 text-xs font-extrabold text-[#0f8d52] dark:bg-emerald-950/50 dark:text-emerald-300"}>
                             {user.status ?? "active"}
                           </span>
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#e3e6f0] px-2 py-1 text-[11px] font-extrabold text-[#5f6888] hover:bg-[#f4f5fb] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-extrabold text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                             disabled={pendingStatusUid === user.uid || !sessionHasPermission("users.edit") || user.uid === auth.currentUser?.uid}
                             title={user.uid === auth.currentUser?.uid ? "You cannot deactivate your own account" : user.status === "inactive" ? "Activate account" : "Deactivate account"}
                             onClick={() => void changeStatus(user, user.status === "inactive" ? "active" : "inactive")}

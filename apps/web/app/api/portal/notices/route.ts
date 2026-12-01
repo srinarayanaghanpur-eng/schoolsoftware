@@ -3,6 +3,7 @@ import { hasPermission, type Role } from "@sri-narayana/shared";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { resolveRole } from "@/lib/apiUtils";
 import { getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
   const token = await verifyBearerToken(req);
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
   if (!hasPermission(role, "portal.view")) {
     return NextResponse.json({ ok: false, error: "Portal access denied" }, { status: 403 });
   }
+  const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.notices);
+  if (disabled) return disabled;
 
   const db = adminDb();
   const { searchParams } = new URL(req.url);

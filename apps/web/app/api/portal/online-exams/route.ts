@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { examWindowState } from "@/lib/examSchedule";
 import { authorizePortalRequest, getPortalLinkedStudents, resolveLinkedStudentId } from "@/lib/portalHelpers";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const auth = await authorizePortalRequest(req);
   if (!auth.ok) return NextResponse.json({ ok: false, error: "Access denied" }, { status: auth.status });
+  const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.onlineExams && c.modules.onlineExams);
+  if (disabled) return disabled;
 
   try {
     const { searchParams } = new URL(req.url);

@@ -16,5 +16,10 @@ contextBridge.exposeInMainWorld("agent", {
   resumeCampaign: (campaignId) => invoke("agent:resume-campaign", campaignId),
   retryFailed: (campaignId) => invoke("agent:retry-failed", campaignId),
   state: (campaignId) => invoke("agent:state", campaignId),
-  exportCampaign: (campaignId) => invoke("agent:export-campaign", campaignId)
+  exportCampaign: (campaignId) => invoke("agent:export-campaign", campaignId),
+  syncCampaign: (campaignId) => invoke("agent:sync-campaign", campaignId),
+  waState: () => invoke("agent:wa-state"),
+  waStart: () => invoke("agent:wa-start"),
+  waLogout: () => invoke("agent:wa-logout"),
+  waReset: () => invoke("agent:wa-reset")
 });

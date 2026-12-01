@@ -57,6 +57,12 @@ type DesktopBridge = {
     show: (options: DesktopNotificationOptions) => Promise<DesktopNotificationResult>;
     onNavigate: (callback: (route: string) => void) => () => void;
   };
+  messaging?: {
+    open: () => Promise<{ ok: boolean; error?: string }>;
+  };
+  auth?: {
+    syncToken: (token: string) => Promise<{ ok: boolean }>;
+  };
 };
 
 declare global {
@@ -141,4 +147,27 @@ export function onDesktopNotificationNavigate(callback: (route: string) => void)
   const bridge = getDesktopBridge();
   if (!bridge?.notify?.onNavigate) return () => undefined;
   return bridge.notify.onNavigate(callback);
+}
+
+/** Open the desktop Bulk Messaging Agent (SMS & WhatsApp) window. */
+export async function openDesktopMessagingAgent(): Promise<boolean> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.messaging?.open) return false;
+  try {
+    const res = await bridge.messaging.open();
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+/** Keep Electron's messaging agent session token synchronized with Firebase Auth. */
+export async function syncDesktopAuthToken(token: string): Promise<void> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.auth?.syncToken) return;
+  try {
+    await bridge.auth.syncToken(token);
+  } catch {
+    // Ignore when bridge doesn't expose auth sync.
+  }
 }

@@ -64,6 +64,21 @@ export async function recalculateStudentFeeSummary(
     balanceDue <= 0 ? "paid" : paidAmount > 0 ? "partial" : "pending";
   const lastPaymentDate = latestPaymentDate(paymentsSnap.docs.map((doc) => doc.data()));
 
+  // For the per-academic-year summary document, avoid mixing payments recorded
+  // in a different academic year (keep legacy untagged payments scoped to the
+  // student's active/fallback year).
+  const yearPayments = effectiveAcademicYearId
+    ? paymentsSnap.docs.filter((doc) => {
+        const py = String(doc.data().academicYearId || "").trim();
+        return !py || py === effectiveAcademicYearId;
+      })
+    : paymentsSnap.docs;
+  const yearPaidAmount = yearPayments.reduce(
+    (sum, doc) => sum + safeNumber(doc.data().amountPaid),
+    0
+  );
+  const yearLastPaymentDate = latestPaymentDate(yearPayments.map((doc) => doc.data()));
+
   const now = new Date();
 
   await db.collection("students").doc(studentId).update({
@@ -75,6 +90,13 @@ export async function recalculateStudentFeeSummary(
   });
 
   const summaryId = `${studentId}_${effectiveAcademicYearId || "default"}`;
+  const summarySnap = await db.collection("studentFeeSummaries").doc(summaryId).get();
+  const carriedForward = summarySnap.exists ? safeNumber(summarySnap.data()?.carriedForwardAmount) : 0;
+  const summaryTotalFee = fee.payableFee + carriedForward;
+  const summaryDue = Math.max(0, summaryTotalFee - yearPaidAmount);
+  const summaryStatus: "paid" | "partial" | "pending" =
+    summaryDue <= 0 ? "paid" : yearPaidAmount > 0 ? "partial" : "pending";
+
   await db.collection("studentFeeSummaries").doc(summaryId).set({
     studentId,
     studentName: String(student.studentName || ""),
@@ -87,12 +109,12 @@ export async function recalculateStudentFeeSummary(
     className: String(student.class || student.classId || ""),
     sectionName: String(student.section || student.sectionId || ""),
     phone: String(student.phone || student.fatherPhone || ""),
-    totalFee: fee.payableFee,
-    totalPaid: paidAmount,
+    totalFee: summaryTotalFee,
+    totalPaid: yearPaidAmount,
     totalConcession: fee.concession,
-    dueAmount: balanceDue,
-    feeStatus,
-    lastPaymentDate,
+    dueAmount: summaryDue,
+    feeStatus: summaryStatus,
+    lastPaymentDate: yearLastPaymentDate,
     updatedAt: now
   }, { merge: true });
 

@@ -137,6 +137,34 @@ main {
   margin-top: 18px;
 }
 
+.mt-sm {
+  margin-top: 10px;
+}
+
+.error-text {
+  color: var(--red);
+}
+
+.wa-qr-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: #0b1425;
+  padding: 14px;
+  text-align: center;
+}
+
+.wa-qr-img {
+  width: 188px;
+  height: 188px;
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px;
+}
+
 .card-head {
   display: flex;
   align-items: flex-start;

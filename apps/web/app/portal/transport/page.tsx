@@ -4,14 +4,23 @@ import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { usePortalChild } from "@/components/PortalChildContext";
 import { adminApiRequest } from "@/lib/adminApiClient";
-import { Bus, MapPin, Phone, User, Clock, Route, Ban } from "lucide-react";
+import { Bus, MapPin, Phone, User, Clock, Route, Ban, Radio, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type TransportData = {
   transport: {
     route: { id: string; name: string; driverName?: string; driverPhone?: string } | null;
     stop: { name: string; time?: string; pickupTime?: string; dropTime?: string } | null;
-    vehicle: { number: string; type?: string; capacity?: number } | null;
+    vehicle: { number: string; model?: string; type?: string; capacity?: number } | null;
+    activeTrip?: { id: string; direction?: string; status?: string } | null;
+    liveLocation?: {
+      latitude: number;
+      longitude: number;
+      speed?: number | null;
+      heading?: number | null;
+      lastSeenMs?: number | null;
+      online: boolean;
+    } | null;
   } | null;
   message?: string;
 };
@@ -142,6 +151,46 @@ function TransportView() {
               </div>
             </div>
           )}
+
+          <div className="card p-5 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Radio size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-muted-foreground">Live Bus Status</h3>
+                  <p className="text-base font-extrabold text-foreground">
+                    {data.transport.activeTrip
+                      ? data.transport.liveLocation?.online
+                        ? `On ${data.transport.activeTrip.direction === "drop" ? "Evening Drop" : "Morning Pickup"} · Live`
+                        : `On ${data.transport.activeTrip.direction === "drop" ? "Evening Drop" : "Morning Pickup"} · Signal pending`
+                      : "Trip not currently running"}
+                  </p>
+                  {data.transport.liveLocation && (
+                    <p className="text-xs text-muted-foreground">
+                      {typeof data.transport.liveLocation.speed === "number"
+                        ? `${Math.round(data.transport.liveLocation.speed * 3.6)} km/h · `
+                        : ""}
+                      {data.transport.liveLocation.lastSeenMs
+                        ? `Updated ${new Date(data.transport.liveLocation.lastSeenMs).toLocaleTimeString()}`
+                        : "GPS fix received"}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {data.transport.liveLocation && (
+                <a
+                  href={`https://www.google.com/maps?q=${data.transport.liveLocation.latitude},${data.transport.liveLocation.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
+                >
+                  <ExternalLink size={15} /> Track on Map
+                </a>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </>

@@ -57,15 +57,15 @@ function TeacherMetric({
   const SafeIcon = Icon ?? Circle;
   return (
     <article
-      className="dashboard-animate rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_2px_4px_rgba(36,42,94,0.03)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_26px_rgba(36,42,94,0.09)]"
+      className="dashboard-animate rounded-2xl border border-border bg-card p-5 shadow-[0_2px_4px_rgba(36,42,94,0.03)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_26px_rgba(36,42,94,0.09)]"
       style={{ animationDelay: `${delay}ms` }}
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-[#7d86a8]">{label}</p>
+        <p className="text-sm font-semibold text-muted-foreground">{label}</p>
         <span className={`grid h-10 w-10 place-items-center rounded-xl ${tone}`}><SafeIcon size={20} strokeWidth={2.25} /></span>
       </div>
-      <div className="mt-3 min-h-8 text-[28px] font-extrabold leading-none tracking-tight text-[#1b1d32]">{value}</div>
-      <p className="mt-2 text-sm font-semibold text-[#7d86a8]">{helper}</p>
+      <div className="mt-3 min-h-8 text-[28px] font-extrabold leading-none tracking-tight text-foreground">{value}</div>
+      <p className="mt-2 text-sm font-semibold text-muted-foreground">{helper}</p>
     </article>
   );
 }
@@ -135,8 +135,8 @@ export default function TeacherDashboardPage() {
 
   if (error || !teacher) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#f5f6fd] p-4">
-        <div className="max-w-md rounded-2xl border border-[#ffd7da] bg-[#fff7f7] p-5 text-sm font-medium text-[#bf3345] shadow-sm">
+      <main className="grid min-h-screen place-items-center bg-background p-4">
+        <div className="max-w-md rounded-2xl border border-[#ffd7da] bg-[#fff7f7] p-5 text-sm font-medium text-[#bf3345] shadow-sm dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           {error ?? "Teacher profile is missing. Please contact the administrator."}
         </div>
       </main>
@@ -144,24 +144,24 @@ export default function TeacherDashboardPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f6fd] text-[#1b1d32]">
-      <header className="border-b border-[#e4e6f0] bg-white/95 px-4 py-4 backdrop-blur md:px-8">
+    <main className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-card/95 px-4 py-4 backdrop-blur md:px-8">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             {teacher.profilePhotoUrl ? (
               <img src={teacher.profilePhotoUrl} alt="" className="h-11 w-11 rounded-xl object-cover shadow-sm" />
             ) : (
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eeefff] text-sm font-extrabold text-[#3033a1]">{initials(teacher.fullName)}</span>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-sm font-extrabold text-primary">{initials(teacher.fullName)}</span>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-bold tracking-[0.12em] text-[#777fc4]">TEACHER PORTAL</p>
-              <h1 className="truncate text-lg font-extrabold tracking-tight text-[#17192e] sm:text-xl">{greeting()}, {teacher.fullName.split(" ")[0]}</h1>
-              <p className="truncate text-xs font-medium text-[#7d86a8]">{teacher.subject} · {teacher.employeeId}</p>
+              <p className="text-xs font-bold tracking-[0.12em] text-primary">TEACHER PORTAL</p>
+              <h1 className="truncate text-lg font-extrabold tracking-tight text-foreground sm:text-xl">{greeting()}, {teacher.fullName.split(" ")[0]}</h1>
+              <p className="truncate text-xs font-medium text-muted-foreground">{teacher.subject} · {teacher.employeeId}</p>
             </div>
           </div>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#e0e3f0] bg-[#f8f8fc] px-3 py-2.5 text-sm font-bold text-[#353864] transition hover:border-[#c8ccef] hover:bg-[#f0f1fb] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-sm font-bold text-foreground transition hover:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => setConfirmingLogout(true)}
             disabled={signingOut}
           >
@@ -203,19 +203,19 @@ export default function TeacherDashboardPage() {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.8fr)]">
           <TeacherAttendancePanel teacherId={teacher.id} employmentType={teacher.employmentType} todayHoliday={todayHoliday} />
 
-          <article className="dashboard-animate rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_2px_4px_rgba(36,42,94,0.03)]" style={{ animationDelay: "260ms" }}>
-            <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-[#242640]">Monthly overview</p><p className="mt-1 text-xs font-medium text-[#7d86a8]">{monthLabel}</p></div><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#eef0ff] text-[#3436a2]"><UserRound size={18} /></span></div>
+          <article className="dashboard-animate rounded-2xl border border-border bg-card p-5 shadow-[0_2px_4px_rgba(36,42,94,0.03)]" style={{ animationDelay: "260ms" }}>
+            <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-foreground">Monthly overview</p><p className="mt-1 text-xs font-medium text-muted-foreground">{monthLabel}</p></div><span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound size={18} /></span></div>
             <div className="mt-4 grid place-items-center"><LazyTeacherPieChart present={presentCount} late={lateCount} absent={absentCount} /></div>
-            <div className="mt-4 grid grid-cols-3 divide-x divide-[#edf0f7] text-center">
-              <p><span className="block text-lg font-extrabold text-[#1d1f35]">{presentCount}</span><span className="text-xs font-semibold text-[#7d86a8]">Present</span></p>
-              <p><span className="block text-lg font-extrabold text-[#e39b1b]">{lateCount}</span><span className="text-xs font-semibold text-[#7d86a8]">Late</span></p>
-              <p><span className="block text-lg font-extrabold text-[#dd5369]">{absentCount}</span><span className="text-xs font-semibold text-[#7d86a8]">Absent</span></p>
+            <div className="mt-4 grid grid-cols-3 divide-x divide-border text-center">
+              <p><span className="block text-lg font-extrabold text-foreground">{presentCount}</span><span className="text-xs font-semibold text-muted-foreground">Present</span></p>
+              <p><span className="block text-lg font-extrabold text-[#e39b1b]">{lateCount}</span><span className="text-xs font-semibold text-muted-foreground">Late</span></p>
+              <p><span className="block text-lg font-extrabold text-[#dd5369]">{absentCount}</span><span className="text-xs font-semibold text-muted-foreground">Absent</span></p>
             </div>
           </article>
         </div>
 
-        <article className="dashboard-animate overflow-hidden rounded-2xl border border-[#e3e6f0] bg-white shadow-[0_2px_4px_rgba(36,42,94,0.03)]" style={{ animationDelay: "320ms" }}>
-          <div className="flex flex-col gap-1 border-b border-[#edf0f7] px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-[#23253a]">Attendance calendar</h2><p className="mt-0.5 text-sm font-medium text-[#7d86a8]">A daily view of your {monthLabel} record</p></div><span className="mt-2 inline-flex w-fit items-center rounded-lg bg-[#f1f2fa] px-3 py-1.5 text-xs font-bold text-[#4d5096] sm:mt-0">{monthRecords.length} recorded days</span></div>
+        <article className="dashboard-animate overflow-hidden rounded-2xl border border-border bg-card shadow-[0_2px_4px_rgba(36,42,94,0.03)]" style={{ animationDelay: "320ms" }}>
+          <div className="flex flex-col gap-1 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-foreground">Attendance calendar</h2><p className="mt-0.5 text-sm font-medium text-muted-foreground">A daily view of your {monthLabel} record</p></div><span className="mt-2 inline-flex w-fit items-center rounded-lg bg-muted px-3 py-1.5 text-xs font-bold text-primary sm:mt-0">{monthRecords.length} recorded days</span></div>
           <AttendanceCalendar records={monthRecords} month={month} holidays={holidays} />
         </article>
       </section>

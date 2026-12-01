@@ -13,7 +13,7 @@ import {
 } from "@/lib/communications";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
-import { isDesktopApp } from "@/lib/desktopBridge";
+import { isDesktopApp, openDesktopMessagingAgent } from "@/lib/desktopBridge";
 import { hasPermission } from "@sri-narayana/shared";
 import {
   Copy,
@@ -334,9 +334,14 @@ export default function CommunicationsPage() {
 
               <div className="flex flex-wrap gap-2">
                 {isDesktop && (
-                  <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => void sendAuto()} disabled={!canSend || sending || selectedRecipients.length === 0}>
-                    {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Auto send
-                  </button>
+                  <>
+                    <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => void sendAuto()} disabled={!canSend || sending || selectedRecipients.length === 0}>
+                      {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Auto send
+                    </button>
+                    <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => void openDesktopMessagingAgent()}>
+                      <Smartphone size={16} /> Bulk SMS / WhatsApp Agent
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
