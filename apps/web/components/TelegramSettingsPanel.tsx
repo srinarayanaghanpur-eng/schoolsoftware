@@ -38,7 +38,9 @@ const ALERT_LABELS: Array<{ key: TelegramAlertCategory; label: string; hint: str
   { key: "receipt_cancel", label: "Receipt Cancellations", hint: "Void / receipt cancellation requests" },
   { key: "payroll_unlock", label: "Payroll Unlock", hint: "Accountant daily payroll access requests (Super Admin)" },
   { key: "password_override", label: "Password Override", hint: "Staff / admin password reset requests" },
-  { key: "attendance_override", label: "Attendance Override", hint: "Admin-level attendance override approval requests" }
+  { key: "attendance_override", label: "Attendance Override", hint: "Admin-level attendance override approval requests" },
+  { key: "leave_request", label: "Leave Requests", hint: "Staff & teacher leave approval requests" },
+  { key: "change_request", label: "Data Change Requests", hint: "Edit or delete approval requests from staff" }
 ];
 
 function generateLocalSecret(): string {
@@ -80,7 +82,9 @@ export function TelegramSettingsPanel() {
     receipt_cancel: true,
     payroll_unlock: true,
     password_override: true,
-    attendance_override: true
+    attendance_override: true,
+    leave_request: true,
+    change_request: true
   });
 
   const hydrate = useCallback(

@@ -3,6 +3,7 @@ import { parentUpdateSchema } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { invalidateRoleCache, requirePermission, json } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
+import { invalidateParentDirectoryCache } from "@/lib/parentDirectoryIndex";
 
 export async function PATCH(req: Request, { params }: { params: { parentId: string } }) {
   try {
@@ -40,6 +41,7 @@ export async function PATCH(req: Request, { params }: { params: { parentId: stri
 
     await userRef.set(updatedData, { merge: true });
     if (updatedData.status) invalidateRoleCache(params.parentId);
+    invalidateParentDirectoryCache();
 
     const authUpdate: { displayName?: string; disabled?: boolean } = {};
     if (parsed.fullName) authUpdate.displayName = parsed.fullName;

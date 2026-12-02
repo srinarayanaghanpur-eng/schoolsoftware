@@ -1,6 +1,7 @@
 import { passwordResetRequestUpdateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin, serializeDoc, json } from "@/lib/apiUtils";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 export async function GET(req: Request) {
   try {
@@ -49,6 +50,16 @@ export async function PATCH(req: Request) {
       },
       { merge: true }
     );
+
+    if (parsed.status !== "open") {
+      await syncTelegramApprovalCards({
+        source: "password_reset",
+        sourceId: requestId,
+        decision: parsed.status === "resolved" ? "approved" : "rejected",
+        actorName: String(decodedToken.name || decodedToken.email || decodedToken.uid),
+        channelLabel: "Web / Desktop ERP"
+      });
+    }
 
     return json({ ok: true, message: "Password request updated." });
   } catch (error) {

@@ -2,6 +2,7 @@ import { approvalRequestReviewSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin, requireSuperAdmin, json } from "@/lib/apiUtils";
 import { reviewApprovalRequest } from "@/lib/approvalEngine";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 export async function PATCH(
   req: Request,
@@ -34,6 +35,14 @@ export async function PATCH(
       notes: parsed.notes,
       reviewedBy: reviewer.uid,
       reviewedByName: reviewer.name ?? reviewer.uid
+    });
+
+    await syncTelegramApprovalCards({
+      source: "approval",
+      sourceId: params.id,
+      decision: parsed.status,
+      actorName: reviewer.name ?? reviewer.uid,
+      channelLabel: "Web / Desktop ERP"
     });
 
     return json({ ok: true, message: `Approval request ${parsed.status}.` });

@@ -4,6 +4,7 @@ import { requirePermission, json } from "@/lib/apiUtils";
 import { createApprovalRequest } from "@/lib/approvalEngine";
 import { decideConcessionRequest } from "@/lib/concessionApproval";
 import { writeAuditLog } from "@/lib/auditLog";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 /**
  * GET /api/concessions/[id]
@@ -117,6 +118,14 @@ export async function PATCH(
           concessionData: outcome.data,
           finalStatus: status
         }
+      });
+
+      await syncTelegramApprovalCards({
+        source: "concession",
+        sourceId: params.id,
+        decision: status,
+        actorName: String(auth.name || auth.email || actorId),
+        channelLabel: "Web / Desktop ERP"
       });
 
       return json({ success: true, data: outcome.data });

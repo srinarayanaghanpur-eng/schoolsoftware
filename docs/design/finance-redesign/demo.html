@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NarayanaOS — Finance Command Workspace (UI/UX Redesign Demo)</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-2: #f8f9fe;
+      --surface-hover: #f1f3fb;
+      --border: #e3e6f2;
+      --border-strong: #cfd5ea;
+      --text: #171a2e;
+      --muted: #656e91;
+      --primary: #4748a9;
+      --primary-hover: #383992;
+      --primary-soft: rgba(71, 72, 169, 0.1);
+      --emerald: #0f8d52;
+      --emerald-soft: #e6f8ef;
+      --rose: #d93f52;
+      --rose-soft: #ffebee;
+      --amber: #b86a07;
+      --amber-soft: #fff4e0;
+      --sky: #0277bd;
+      --sky-soft: #e6f4fd;
+      --shadow-sm: 0 1px 3px rgba(23, 26, 46, 0.05), 0 1px 2px rgba(23, 26, 46, 0.04);
+      --shadow-md: 0 12px 30px rgba(23, 26, 46, 0.08);
+      --shadow-drawer: -12px 0 40px rgba(15, 20, 45, 0.16);
+      --radius: 16px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    html.dark {
+      --bg: #0c1020;
+      --surface: #14192e;
+      --surface-2: #1a2038;
+      --surface-hover: #212846;
+      --border: #262e4d;
+      --border-strong: #343f66;
+      --text: #eef1ff;
+      --muted: #98a2c7;
+      --primary: #7c82ff;
+      --primary-hover: #6a70f5;
+      --primary-soft: rgba(124, 130, 255, 0.14);
+      --emerald: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.16);
+      --rose: #fb7185;
+      --rose-soft: rgba(244, 63, 94, 0.16);
+      --amber: #fbbf24;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --sky: #38bdf8;
+      --sky-soft: rgba(56, 189, 248, 0.16);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.45);
+      --shadow-drawer: -12px 0 45px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.45;
+    }
+    button, input, select { font-family: inherit; }
+
+    /* Top Demo Ribbon */
+    .demo-banner {
+      background: linear-gradient(90deg, #272870, #4748a9 55%, #0277bd);
+      color: #fff;
+      padding: 8px 20px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .demo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,0.16);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    /* App Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      min-height: calc(100vh - 36px);
+    }
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      position: sticky;
+      top: 0;
+      height: calc(100vh - 36px);
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px;
+    }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--primary), #6d6fe0);
+      color: #fff; display: grid; place-items: center;
+      font-weight: 900; font-size: 15px;
+      box-shadow: 0 6px 14px rgba(71, 72, 169, 0.28);
+    }
+    .brand-title { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+    .nav-group-label {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 0 10px;
+      margin-bottom: 6px;
+    }
+    .nav-btn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+      text-align: left;
+    }
+    .nav-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .nav-btn.active { background: var(--primary-soft); color: var(--primary); }
+    .badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .nav-btn.active .badge { background: var(--primary); color: #fff; }
+    .badge.warn { background: var(--amber-soft); color: var(--amber); }
+
+    .spark-card {
+      margin-top: auto;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      font-size: 12px;
+    }
+    .spark-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--emerald); margin-right: 6px;
+      box-shadow: 0 0 0 3px var(--emerald-soft);
+    }
+
+    /* Main Workspace */
+    .main {
+      padding: 20px 24px 60px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 640px) { .main { padding: 14px 12px 60px; } }
+
+    /* Command Header Bar */
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 18px;
+    }
+    .topbar h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .topbar p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .select, .input {
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      outline: none;
+    }
+    .select:focus, .input:focus { border-color: var(--primary); }
+
+    .btn {
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      padding: 0 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn.emerald { background: var(--emerald); border-color: var(--emerald); color: #fff; }
+    .btn.rose { background: var(--rose-soft); border-color: transparent; color: var(--rose); }
+    .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+
+    /* Mobile Horizontal Tabs (responsive fallback) */
+    .workspace-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 16px;
+    }
+    .tab-chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s ease;
+    }
+    .tab-chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(71, 72, 169, 0.25);
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .kpi-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-icon {
+      width: 30px; height: 30px; border-radius: 9px;
+      display: grid; place-items: center; font-size: 14px;
+    }
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    .trend-up { color: var(--emerald); font-weight: 700; }
+    .trend-bad { color: var(--rose); font-weight: 700; }
+
+    /* Cards & Layout Grids */
+    .split-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) { .split-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 14px; font-weight: 800; margin: 0; }
+    .card-sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+    .card-body { padding: 16px 18px; }
+
+    /* Dense Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tr.clickable { cursor: pointer; transition: background 0.12s ease; }
+    tr.clickable:hover td { background: var(--surface-hover); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .st-paid { background: var(--emerald-soft); color: var(--emerald); }
+    .st-pending { background: var(--amber-soft); color: var(--amber); }
+    .st-overdue { background: var(--rose-soft); color: var(--rose); }
+    .st-info { background: var(--sky-soft); color: var(--sky); }
+
+    /* Bar Chart SVG Wrapper */
+    .bar-row {
+      display: grid;
+      grid-template-columns: 74px minmax(0, 1fr) 82px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--primary); transition: width 0.3s ease; }
+
+    /* Right Slide-Over Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 16, 32, 0.45);
+      backdrop-filter: blur(3px);
+      z-index: 60;
+      display: none;
+      justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 100%;
+      max-width: 470px;
+      height: 100%;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      box-shadow: var(--shadow-drawer);
+      display: flex;
+      flex-direction: column;
+      animation: slideIn 0.18s ease-out;
+    }
+    @keyframes slideIn { from { transform: translateX(28px); opacity: 0.4; } to { transform: translateX(0); opacity: 1; } }
+    .drawer-head {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .drawer-body {
+      padding: 18px 20px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .drawer-foot {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      background: var(--surface-2);
+    }
+
+    /* Telegram Live Mock Card */
+    .tg-shell {
+      background: #17212b;
+      color: #f5f5f5;
+      border-radius: 16px;
+      padding: 16px;
+      border: 1px solid #263545;
+      font-size: 13px;
+    }
+    .tg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #263545;
+    }
+    .tg-bubble {
+      background: #1f2c3a;
+      border-radius: 14px;
+      padding: 13px 14px;
+      border: 1px solid #2d3e50;
+      margin-bottom: 10px;
+    }
+    .tg-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .tg-btn {
+      border: 0;
+      background: #2b3c4e;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .tg-btn:hover { background: #364b61; }
+
+    /* Module Launcher Grid */
+    .mod-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    .mod-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      transition: 0.14s ease;
+    }
+    .mod-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 90;
+      background: #14192e;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: var(--shadow-md);
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    .toast.show { display: inline-flex; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="demo-banner">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="demo-pill">UI/UX PREVIEW DEMO</span>
+      <span>NarayanaOS Finance Redesign — Interactive Prototype (Zero Impact on Live App)</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="demo-pill">Firebase Spark Safe: Cached + Paginated + Zero Blank CSV</span>
+    </div>
+  </div>
+
+  <div class="shell">
+    <!-- Left Finance Workspace Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">SN</div>
+        <div>
+          <div class="brand-title">NarayanaOS</div>
+          <div class="brand-sub">Finance Command</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="nav-group-label">Finance Workspaces</div>
+        <button class="nav-btn active" data-tab="overview" onclick="switchWorkspace('overview')">
+          <span>📊 Command Overview</span>
+        </button>
+        <button class="nav-btn" data-tab="feedesk" onclick="switchWorkspace('feedesk')">
+          <span>💳 Collect Fee & Dues</span>
+          <span class="badge warn" id="sideDueCount">42 due</span>
+        </button>
+        <button class="nav-btn" data-tab="books" onclick="switchWorkspace('books')">
+          <span>📒 Books & Banking</span>
+        </button>
+        <button class="nav-btn" data-tab="approvals" onclick="switchWorkspace('approvals')">
+          <span>✈️ Telegram Approvals</span>
+          <span class="badge warn" id="sideApprCount">2</span>
+        </button>
+        <button class="nav-btn" data-tab="modules" onclick="switchWorkspace('modules')">
+          <span>🧩 All 24 Modules</span>
+        </button>
+      </div>
+
+      <div class="spark-card">
+        <div style="font-weight:800;margin-bottom:4px"><span class="spark-dot"></span>Spark Quota Mode</div>
+        <div style="color:var(--muted);line-height:1.4">
+          Reads used in session: <strong style="color:var(--text)" id="readCounter">3</strong><br />
+          Cache TTL: <strong>60s server + session</strong><br />
+          Switching tabs hits cache first.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main">
+      <!-- Unified Top Command Header -->
+      <header class="topbar">
+        <div>
+          <h1>Finance &amp; Accounting Workspace</h1>
+          <p>Clean 4-workspace layout replacing 9 scrolling tabs &amp; scattered pages. Click any student or receipt to open the slide-over drawer.</p>
+        </div>
+        <div class="controls-row">
+          <select class="select" id="branchSelect" onchange="changeBranch()">
+            <option value="main">Campus: Main Campus (Active)</option>
+            <option value="shivani">Branch: Sri Adarsh Shivani</option>
+            <option value="empty">Empty Test Branch (0 Rows — CSV Guard Demo)</option>
+          </select>
+          <select class="select" id="rangeSelect" onchange="changeRange()">
+            <option value="month">This Month</option>
+            <option value="quarter">This Quarter</option>
+            <option value="year">Academic Year</option>
+          </select>
+          <button class="btn" onclick="openModuleModal()">⌘ Find Module</button>
+          <button class="btn" onclick="toggleTheme()" id="themeBtn">🌙 Dark</button>
+          <button class="btn primary" onclick="manualSync()">↻ Sync</button>
+        </div>
+      </header>
+
+      <!-- Workspace Chips (Always accessible on Mobile / Desktop) -->
+      <div class="workspace-tabs">
+        <button class="tab-chip active" data-tab="overview" onclick="switchWorkspace('overview')">📊 Overview</button>
+        <button class="tab-chip" data-tab="feedesk" onclick="switchWorkspace('feedesk')">💳 Fee Counter &amp; Dues</button>
+        <button class="tab-chip" data-tab="books" onclick="switchWorkspace('books')">📒 Cash, Bank &amp; Books</button>
+        <button class="tab-chip" data-tab="approvals" onclick="switchWorkspace('approvals')">✈️ Approvals ↔ Telegram Sync</button>
+        <button class="tab-chip" data-tab="modules" onclick="switchWorkspace('modules')">🧩 All 24 Finance Modules</button>
+      </div>
+
+      <!-- KPI Strip -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span>COLLECTED IN RANGE</span>
+            <span class="kpi-icon" style="background:var(--emerald-soft);color:var(--emerald)">₹</span>
+          </div>
+          <div class="kpi-val" id="kpiIncome">₹8,42,500</div>
+          <div class="kpi-sub"><span class="trend-up">+14.2%</span> vs previous period · <span id="kpiPaymentsCount">186 receipts</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span>OUTSTANDING DUES</span>
+            <span class="kpi-icon" style="background:var(--rose-soft);color:var(--rose)">!</span>
+          </div>
+          <div class="kpi-val" id="kpiDues">₹3,18,400</div>
+          <div class="kpi-sub"><span class="trend-bad" id="kpiDueStudents">42 students</span> pending · click Fee Desk to act</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span>EXPENSES &amp; VOUCHERS</span>
+            <span class="kpi-icon" style="background:var(--amber-soft);color:var(--amber)">↓</span>
+          </div>
+          <div class="kpi-val" id="kpiExpense">₹1,94,200</div>
+          <div class="kpi-sub">Transport, salaries &amp; campus utilities</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span>NET BALANCE</span>
+            <span class="kpi-icon" style="background:var(--primary-soft);color:var(--primary)">◈</span>
+          </div>
+          <div class="kpi-val" id="kpiNet">₹6,48,300</div>
+          <div class="kpi-sub">Cash + Bank reconciled · <strong id="kpiPendingAppr">2 approvals waiting</strong></div>
+        </div>
+      </section>
+
+      <!-- TAB 1: OVERVIEW -->
+      <section id="view-overview">
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Recent Receipts &amp; Ledger Activity</h2>
+                <p class="card-sub">Click any row to inspect receipt items, cancel, or preview Telegram approval without leaving this screen.</p>
+              </div>
+              <div class="controls-row">
+                <button class="btn sm" id="overviewCsvBtn" onclick="exportCsv('receipts')">⬇ Export CSV</button>
+                <button class="btn sm primary" onclick="switchWorkspace('feedesk')">+ Collect Fee</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Receipt / Date</th>
+                    <th>Student</th>
+                    <th>Fee Head</th>
+                    <th>Mode</th>
+                    <th class="num">Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="recentTxBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Collection Mix</h2>
+                  <p class="card-sub">Payment channels for selected range</p>
+                </div>
+              </div>
+              <div class="card-body" id="modeBars"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Class-Wise Pending Dues</h2>
+                  <p class="card-sub">Click a class to jump directly to defaulters</p>
+                </div>
+                <button class="btn sm" onclick="switchWorkspace('feedesk')">View All</button>
+              </div>
+              <div class="card-body" id="classDuesList" style="display:flex;flex-direction:column;gap:8px"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: FEE DESK & DUES (Split Action Flow) -->
+      <section id="view-feedesk" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Student Fee Counter &amp; Defaulters Desk</h2>
+              <p class="card-sub">Search across students by Name, Admission No, Parent Phone, or Class — collect fees or apply concession via slide-over drawer.</p>
+            </div>
+            <div class="controls-row">
+              <input class="input" id="studentSearchInput" placeholder="Search name, adm no, parent phone..." oninput="renderFeeDesk()" style="min-width:240px" />
+              <select class="select" id="dueClassFilter" onchange="renderFeeDesk()">
+                <option value="">All Classes</option>
+                <option value="Class 10">Class 10</option>
+                <option value="Class 8">Class 8</option>
+                <option value="Class 5">Class 5</option>
+                <option value="Class 2">Class 2</option>
+              </select>
+              <select class="select" id="dueStatusFilter" onchange="renderFeeDesk()">
+                <option value="all">All Statuses</option>
+                <option value="overdue">Overdue &gt; 30d</option>
+                <option value="due">Pending Due</option>
+                <option value="paid">Fully Paid</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student &amp; Adm No</th>
+                  <th>Parent / Phone</th>
+                  <th class="num">Total Fee</th>
+                  <th class="num">Paid</th>
+                  <th class="num">Balance Due</th>
+                  <th>Status</th>
+                  <th style="text-align:right">Quick Action</th>
+                </tr>
+              </thead>
+              <tbody id="feeDeskBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BOOKS & BANKING (No-Data CSV Guard Demo) -->
+      <section id="view-books" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Bank Accounts, Cash Book &amp; Ledger Registers</h2>
+              <p class="card-sub">Try switching Campus in the top dropdown to <strong>Empty Test Branch</strong> to see CSV export safely disable when there is no data.</p>
+            </div>
+            <div class="controls-row">
+              <select class="select" id="bookKindSelect" onchange="renderBooks()">
+                <option value="bank">Bank Book &amp; Accounts</option>
+                <option value="cash">Cash Book Register</option>
+                <option value="expenses">Expense Vouchers</option>
+              </select>
+              <button class="btn primary sm" id="booksCsvBtn" onclick="exportCsv('books')">⬇ Download CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date / Ref</th>
+                  <th>Account / Category</th>
+                  <th>Particulars</th>
+                  <th class="num">Inflow</th>
+                  <th class="num">Outflow</th>
+                  <th class="num">Balance</th>
+                </tr>
+              </thead>
+              <tbody id="booksBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TWO-WAY APPROVALS <-> TELEGRAM SYNC SIMULATOR -->
+      <section id="view-approvals" class="hidden">
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Web &amp; Desktop Approvals Queue</h2>
+                <p class="card-sub">Approve or reject here and watch the Telegram card update in real time (and vice-versa).</p>
+              </div>
+              <span class="status-pill st-info">Two-Way Sync Active</span>
+            </div>
+            <div class="card-body" id="webApprovalsList" style="display:flex;flex-direction:column;gap:12px"></div>
+          </div>
+
+          <div class="tg-shell">
+            <div class="tg-head">
+              <div>
+                <div style="font-weight:800;font-size:14px">🤖 NarayanaOS Admin Bot (Telegram)</div>
+                <div style="font-size:11px;color:#8fa6bd">Authorized Admin Chat · Direct Inline Buttons</div>
+              </div>
+              <span class="demo-pill" style="background:#263545">Live Mirror</span>
+            </div>
+            <div id="tgCardsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ALL 24 FINANCE MODULES DIRECTORY -->
+      <section id="view-modules" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">All Finance &amp; Accounting Sub-Modules (Organized, Zero Buried Pages)</h2>
+              <p class="card-sub">Every existing route grouped cleanly by role workflow.</p>
+            </div>
+            <input class="input" id="moduleFilterInput" placeholder="Filter modules (e.g. challan, p&l, reminder)..." oninput="renderModulesGrid()" style="min-width:250px" />
+          </div>
+          <div class="card-body" id="modulesContainer" style="display:flex;flex-direction:column;gap:20px"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-Over Detail & Action Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawerOnBackdrop(event)">
+    <aside class="drawer">
+      <div class="drawer-head">
+        <div>
+          <span class="status-pill st-info" id="drawerTag">DETAILS</span>
+          <h2 style="margin:6px 0 0;font-size:18px;font-weight:800" id="drawerTitle">Detail Title</h2>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px" id="drawerSub">Subtitle</div>
+        </div>
+        <button class="btn sm" onclick="closeDrawer()">✕</button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-foot" id="drawerFoot"></div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // Mock datasets reflecting Main Campus, Sri Adarsh Shivani Branch, and an Empty Branch (for CSV guard testing)
+    const BRANCH_DATA = {
+      main: {
+        name: "Main Campus",
+        multipliers: { month: 1, quarter: 2.75, year: 8.6 },
+        receipts: [
+          { id: "RCP-2041", date: "02 Dec 2026", student: "Aarav Sharma", class: "Class 8-A", head: "Term 2 Tuition", mode: "UPI", amount: 14500, status: "paid", adm: "ADM-1024", phone: "98480 11223" },
+          { id: "RCP-2040", date: "02 Dec 2026", student: "Diya Reddy", class: "Class 5-B", head: "Tuition + Bus Fee", mode: "Cash", amount: 18200, status: "paid", adm: "ADM-1182", phone: "98480 44556" },
+          { id: "RCP-2039", date: "01 Dec 2026", student: "Karthik Varma", class: "Class 10-A", head: "Exam + Tuition", mode: "Bank Transfer", amount: 22000, status: "paid", adm: "ADM-0912", phone: "98480 77889" },
+          { id: "RCP-2038", date: "01 Dec 2026", student: "Sneha Nair", class: "Class 2-A", head: "Term 2 Tuition", mode: "UPI", amount: 11000, status: "pending", adm: "ADM-1399", phone: "98480 22334" },
+          { id: "RCP-2037", date: "30 Nov 2026", student: "Rohan Goud", class: "Class 10-B", head: "Transport Q3", mode: "Card", amount: 6500, status: "paid", adm: "ADM-0877", phone: "98480 66778" }
+        ],
+        students: [
+          { id: "STU-1", name: "Aarav Sharma", adm: "ADM-1024", class: "Class 8", section: "A", parent: "Ramesh Sharma", phone: "98480 11223", total: 42000, paid: 42000, due: 0, status: "paid" },
+          { id: "STU-2", name: "Sneha Nair", adm: "ADM-1399", class: "Class 2", section: "A", parent: "Suresh Nair", phone: "98480 22334", total: 34000, paid: 18000, due: 16000, status: "overdue" },
+          { id: "STU-3", name: "Vikram Patel", adm: "ADM-0945", class: "Class 10", section: "A", parent: "Kiran Patel", phone: "98480 55441", total: 52000, paid: 30000, due: 22000, status: "overdue" },
+          { id: "STU-4", name: "Ananya Joshi", adm: "ADM-1104", class: "Class 5", section: "B", parent: "Meena Joshi", phone: "98480 99001", total: 38000, paid: 28500, due: 9500, status: "due" },
+          { id: "STU-5", name: "Siddharth Rao", adm: "ADM-1010", class: "Class 8", section: "B", parent: "Prakash Rao", phone: "98480 33112", total: 42000, paid: 32000, due: 10000, status: "due" }
+        ],
+        modes: [
+          { label: "UPI / QR", amount: 412000, pct: 49 },
+          { label: "Cash Desk", amount: 215000, pct: 26 },
+          { label: "Bank / NEFT", amount: 158500, pct: 19 },
+          { label: "Card / Other", amount: 57000, pct: 6 }
+        ],
+        classDues: [
+          { className: "Class 10", students: 14, amount: 124000 },
+          { className: "Class 8", students: 11, amount: 88500 },
+          { className: "Class 5", students: 9, amount: 62000 },
+          { className: "Class 2", students: 8, amount: 43900 }
+        ],
+        books: {
+          bank: [
+            { ref: "02 Dec · HDFC-019", acc: "HDFC School Fee A/c", desc: "UPI Settlement Batch #44", inAmt: 142000, outAmt: 0, bal: 1845000 },
+            { ref: "01 Dec · SBI-004", acc: "SBI Ops Current A/c", desc: "Diesel & Bus Maintenance", inAmt: 0, outAmt: 38400, bal: 612300 }
+          ],
+          cash: [
+            { ref: "02 Dec · CSH-104", acc: "Main Counter Till #1", desc: "Daily Fee Collection Closing", inAmt: 46500, outAmt: 0, bal: 94200 },
+            { ref: "01 Dec · CSH-103", acc: "Petty Cash", desc: "Lab Supplies Voucher #22", inAmt: 0, outAmt: 3200, bal: 47700 }
+          ],
+          expenses: [
+            { ref: "01 Dec · VCH-88", acc: "Transport Fuel", desc: "Route 1-4 Diesel Refill", inAmt: 0, outAmt: 38400, bal: 194200 },
+            { ref: "29 Nov · VCH-87", acc: "Utilities", desc: "Campus Electricity Bill", inAmt: 0, outAmt: 24800, bal: 155800 }
+          ]
+        }
+      },
+      shivani: {
+        name: "Sri Adarsh Shivani Branch",
+        multipliers: { month: 1, quarter: 2.5, year: 7.4 },
+        receipts: [
+          { id: "SHV-409", date: "02 Dec 2026", student: "Pranav Kulkarni", class: "Class 5-A", head: "Term 2 Tuition", mode: "UPI", amount: 12500, status: "paid", adm: "SHV-204", phone: "99123 45001" },
+          { id: "SHV-408", date: "01 Dec 2026", student: "Harshini Devi", class: "Class 8-A", head: "Admission + Books", mode: "Cash", amount: 16400, status: "paid", adm: "SHV-189", phone: "99123 88990" }
+        ],
+        students: [
+          { id: "STU-S1", name: "Pranav Kulkarni", adm: "SHV-204", class: "Class 5", section: "A", parent: "Madhav Kulkarni", phone: "99123 45001", total: 32000, paid: 32000, due: 0, status: "paid" },
+          { id: "STU-S2", name: "Nithya Sri", adm: "SHV-219", class: "Class 2", section: "A", parent: "Venkat Rao", phone: "99123 77112", total: 28000, paid: 14000, due: 14000, status: "overdue" }
+        ],
+        modes: [
+          { label: "UPI / QR", amount: 185000, pct: 62 },
+          { label: "Cash Desk", amount: 112000, pct: 38 }
+        ],
+        classDues: [
+          { className: "Class 5", students: 5, amount: 46000 },
+          { className: "Class 2", students: 4, amount: 31500 }
+        ],
+        books: {
+          bank: [
+            { ref: "02 Dec · ICICI-21", acc: "Shivani Branch A/c", desc: "UPI & NEFT Fee Pool", inAmt: 89000, outAmt: 0, bal: 428000 }
+          ],
+          cash: [
+            { ref: "02 Dec · CSH-014", acc: "Shivani Counter", desc: "Day Fee Cash", inAmt: 24500, outAmt: 0, bal: 36800 }
+          ],
+          expenses: []
+        }
+      },
+      empty: {
+        name: "Empty Test Branch",
+        multipliers: { month: 1, quarter: 1, year: 1 },
+        receipts: [],
+        students: [],
+        modes: [],
+        classDues: [],
+        books: { bank: [], cash: [], expenses: [] }
+      }
+    };
+
+    let state = {
+      branch: "main",
+      range: "month",
+      tab: "overview",
+      reads: 3,
+      approvals: [
+        {
+          id: "APR-901",
+          type: "Fee Concession",
+          title: "Sibling Discount — Sneha Nair (ADM-1399)",
+          requestedBy: "Accountant (Rajesh)",
+          detail: "Requested ₹4,000 concession on Term 2 tuition due to sibling enrollment.",
+          status: "pending",
+          decidedVia: null,
+          decidedBy: null
+        },
+        {
+          id: "APR-902",
+          type: "Receipt Cancellation",
+          title: "Cancel Duplicate Receipt #RCP-2038 (₹11,000)",
+          requestedBy: "Front Desk (Meera)",
+          detail: "Duplicate UPI entry recorded twice on 01 Dec 2026.",
+          status: "pending",
+          decidedVia: null,
+          decidedBy: null
+        }
+      ]
+    };
+
+    const FINANCE_MODULES = [
+      { group: "Collection & Billing", items: ["Finance Overview", "Collect Fee & Receipts", "Day-wise Collections", "Fee Challans", "Invoices", "Installment Plans", "Fee Concessions", "Fee Structures", "Fine Rules"] },
+      { group: "Dues & Reminders", items: ["Dues & Due Slips", "Fee Defaulters", "Student Fee Statements", "Manual Due Reminders", "Auto Reminders (Rules)", "Reminder History & Retry Queue"] },
+      { group: "Accounting & Statements", items: ["Bank Book & Accounts", "Cash Book", "General Ledger", "Trial Balance", "Profit & Loss", "Fee Reports"] },
+      { group: "Expenses, Vendors & Branches", items: ["Expenses", "Vendors & Payables", "Receivables", "Branch Accounts", "Carry Forward", "Deleted & Cancelled Bills"] }
+    ];
+
+    function inr(n) {
+      return "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+    }
+
+    function bumpRead(n = 0) {
+      state.reads += n;
+      document.getElementById("readCounter").textContent = state.reads;
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle("dark");
+      document.getElementById("themeBtn").textContent = isDark ? "☀️ Light" : "🌙 Dark";
+    }
+
+    function switchWorkspace(tab) {
+      state.tab = tab;
+      document.querySelectorAll("[data-tab]").forEach((el) => {
+        el.classList.toggle("active", el.getAttribute("data-tab") === tab);
+      });
+      ["overview", "feedesk", "books", "approvals", "modules"].forEach((id) => {
+        document.getElementById("view-" + id).classList.toggle("hidden", id !== tab);
+      });
+      renderActive();
+    }
+
+    function changeBranch() {
+      state.branch = document.getElementById("branchSelect").value;
+      bumpRead(1);
+      renderAll();
+      showToast("Switched scope → " + BRANCH_DATA[state.branch].name);
+    }
+
+    function changeRange() {
+      state.range = document.getElementById("rangeSelect").value;
+      bumpRead(1);
+      renderAll();
+    }
+
+    function manualSync() {
+      bumpRead(1);
+      renderAll();
+      showToast("Synced with Firestore cache cleanly (1 summary read).");
+    }
+
+    function renderKpis() {
+      const b = BRANCH_DATA[state.branch];
+      const mult = b.multipliers[state.range];
+      const baseIncome = state.branch === "main" ? 842500 : state.branch === "shivani" ? 297000 : 0;
+      const baseExpense = state.branch === "main" ? 194200 : state.branch === "shivani" ? 42000 : 0;
+      const dues = b.classDues.reduce((s, c) => s + c.amount, 0);
+      const dueStudents = b.classDues.reduce((s, c) => s + c.students, 0);
+      const income = Math.round(baseIncome * mult);
+      const expense = Math.round(baseExpense * mult);
+      const pendingAppr = state.approvals.filter((a) => a.status === "pending").length;
+
+      document.getElementById("kpiIncome").textContent = inr(income);
+      document.getElementById("kpiPaymentsCount").textContent = (b.receipts.length * Math.round(mult * 37)) + " receipts";
+      document.getElementById("kpiDues").textContent = inr(dues);
+      document.getElementById("kpiDueStudents").textContent = dueStudents + " students";
+      document.getElementById("kpiExpense").textContent = inr(expense);
+      document.getElementById("kpiNet").textContent = inr(income - expense);
+      document.getElementById("kpiPendingAppr").textContent = pendingAppr + " approvals waiting";
+      document.getElementById("sideDueCount").textContent = dueStudents + " due";
+      document.getElementById("sideApprCount").textContent = pendingAppr;
+    }
+
+    function renderOverview() {
+      const b = BRANCH_DATA[state.branch];
+      const tbody = document.getElementById("recentTxBody");
+      const csvBtn = document.getElementById("overviewCsvBtn");
+      csvBtn.disabled = b.receipts.length === 0;
+      csvBtn.title = b.receipts.length === 0 ? "No receipt rows to export" : "Download receipts CSV";
+
+      if (b.receipts.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:34px;color:var(--muted);font-weight:600">No receipts recorded for ${b.name}. Export is disabled safely (no blank CSV download).</td></tr>`;
+      } else {
+        tbody.innerHTML = b.receipts.map((r, i) => `
+          <tr class="clickable" onclick="openReceiptDrawer(${i})">
+            <td><strong>${r.id}</strong><div style="font-size:11px;color:var(--muted)">${r.date}</div></td>
+            <td><strong>${r.student}</strong><div style="font-size:11px;color:var(--muted)">${r.class} · ${r.adm}</div></td>
+            <td>${r.head}</td>
+            <td><span class="status-pill st-info">${r.mode}</span></td>
+            <td class="num">${inr(r.amount)}</td>
+            <td><span class="status-pill ${r.status === 'paid' ? 'st-paid' : 'st-pending'}">${r.status === 'paid' ? 'Settled' : 'Pending Verification'}</span></td>
+          </tr>
+        `).join("");
+      }
+
+      const modesEl = document.getElementById("modeBars");
+      modesEl.innerHTML = b.modes.length
+        ? b.modes.map((m) => `
+            <div class="bar-row">
+              <span>${m.label}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${m.pct}%"></div></div>
+              <span style="text-align:right;font-variant-numeric:tabular-nums">${inr(m.amount)}</span>
+            </div>
+          `).join("")
+        : `<div style="color:var(--muted);font-size:12.5px">No collections recorded for this branch.</div>`;
+
+      const duesEl = document.getElementById("classDuesList");
+      duesEl.innerHTML = b.classDues.length
+        ? b.classDues.map((c) => `
+            <div onclick="jumpToClassDues('${c.className}')" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);cursor:pointer">
+              <div><strong>${c.className}</strong> <span style="font-size:11.5px;color:var(--muted)">(${c.students} students)</span></div>
+              <strong style="color:var(--rose);font-variant-numeric:tabular-nums">${inr(c.amount)} →</strong>
+            </div>
+          `).join("")
+        : `<div style="color:var(--muted);font-size:12.5px">Zero pending dues.</div>`;
+    }
+
+    function jumpToClassDues(cls) {
+      document.getElementById("dueClassFilter").value = cls;
+      switchWorkspace("feedesk");
+    }
+
+    function renderFeeDesk() {
+      const b = BRANCH_DATA[state.branch];
+      const q = (document.getElementById("studentSearchInput").value || "").toLowerCase().trim();
+      const cls = document.getElementById("dueClassFilter").value;
+      const st = document.getElementById("dueStatusFilter").value;
+      const rows = b.students.filter((s) => {
+        if (cls && s.class !== cls) return false;
+        if (st !== "all" && s.status !== st) return false;
+        if (q && !`${s.name} ${s.adm} ${s.parent} ${s.phone}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const tbody = document.getElementById("feeDeskBody");
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:34px;color:var(--muted);font-weight:600">No matching students in ${b.name}.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((s) => `
+        <tr class="clickable" onclick="openStudentFeeDrawer('${s.id}')">
+          <td><strong>${s.name}</strong><div style="font-size:11px;color:var(--muted)">${s.class}-${s.section} · ${s.adm}</div></td>
+          <td>${s.parent}<div style="font-size:11px;color:var(--muted)">${s.phone}</div></td>
+          <td class="num">${inr(s.total)}</td>
+          <td class="num" style="color:var(--emerald)">${inr(s.paid)}</td>
+          <td class="num" style="color:${s.due > 0 ? 'var(--rose)' : 'var(--muted)'}">${inr(s.due)}</td>
+          <td><span class="status-pill ${s.status === 'paid' ? 'st-paid' : s.status === 'overdue' ? 'st-overdue' : 'st-pending'}">${s.status === 'paid' ? 'Cleared' : s.status === 'overdue' ? 'Overdue' : 'Due'}</span></td>
+          <td style="text-align:right">
+            <button class="btn sm ${s.due > 0 ? 'primary' : ''}" onclick="event.stopPropagation();openStudentFeeDrawer('${s.id}')">${s.due > 0 ? 'Collect Fee' : 'View Passbook'}</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function renderBooks() {
+      const b = BRANCH_DATA[state.branch];
+      const kind = document.getElementById("bookKindSelect").value;
+      const rows = b.books[kind] || [];
+      const btn = document.getElementById("booksCsvBtn");
+      btn.disabled = rows.length === 0;
+      btn.textContent = rows.length === 0 ? "⬇ No Data (CSV Disabled)" : "⬇ Download CSV";
+
+      const tbody = document.getElementById("booksBody");
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:36px;color:var(--muted);font-weight:600">No ${kind} entries in ${b.name}. Blank CSV downloads are blocked automatically.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((r) => `
+        <tr>
+          <td><strong>${r.ref}</strong></td>
+          <td>${r.acc}</td>
+          <td>${r.desc}</td>
+          <td class="num" style="color:var(--emerald)">${r.inAmt ? "+" + inr(r.inAmt) : "—"}</td>
+          <td class="num" style="color:var(--rose)">${r.outAmt ? "-" + inr(r.outAmt) : "—"}</td>
+          <td class="num">${inr(r.bal)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function decideApproval(id, decision, channel) {
+      const item = state.approvals.find((a) => a.id === id);
+      if (!item || item.status !== "pending") return;
+      item.status = decision;
+      item.decidedVia = channel;
+      item.decidedBy = channel === "Telegram" ? "Principal (@admin_tg)" : "Super Admin (Web Desk)";
+      renderKpis();
+      renderApprovals();
+      showToast(`${item.id} ${decision} via ${channel} — synced both sides!`);
+    }
+
+    function renderApprovals() {
+      const webEl = document.getElementById("webApprovalsList");
+      const tgEl = document.getElementById("tgCardsList");
+
+      webEl.innerHTML = state.approvals.map((a) => `
+        <div style="padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="status-pill st-info">${a.type}</span>
+            <span class="status-pill ${a.status === 'pending' ? 'st-pending' : a.status === 'approved' ? 'st-paid' : 'st-overdue'}">
+              ${a.status === 'pending' ? 'Pending Decision' : `${a.status.toUpperCase()} via ${a.decidedVia}`}
+            </span>
+          </div>
+          <div style="font-weight:800;font-size:14px;margin-top:8px">${a.title}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px">By ${a.requestedBy} · ${a.detail}</div>
+          ${a.status === 'pending' ? `
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <button class="btn sm emerald" onclick="decideApproval('${a.id}','approved','Web ERP')">✓ Approve in Web</button>
+              <button class="btn sm rose" onclick="decideApproval('${a.id}','rejected','Web ERP')">✕ Reject in Web</button>
+            </div>
+          ` : `<div style="font-size:11.5px;color:var(--muted);margin-top:8px;font-weight:700">Synced with Telegram chat automatically · Actor: ${a.decidedBy}</div>`}
+        </div>
+      `).join("");
+
+      tgEl.innerHTML = state.approvals.map((a) => `
+        <div class="tg-bubble">
+          <div style="font-size:11px;color:#74b9ff;font-weight:700">🔔 Admin Approval Required · ${a.id}</div>
+          <div style="font-weight:700;margin-top:4px">${a.title}</div>
+          <div style="font-size:12px;color:#b8c7d9;margin-top:3px">${a.detail}</div>
+          ${a.status === 'pending' ? `
+            <div class="tg-actions">
+              <button class="tg-btn" onclick="decideApproval('${a.id}','approved','Telegram')">✅ Approve</button>
+              <button class="tg-btn" onclick="decideApproval('${a.id}','rejected','Telegram')">❌ Reject</button>
+            </div>
+          ` : `
+            <div style="margin-top:10px;padding:8px 10px;border-radius:9px;background:#16222e;font-size:12px;font-weight:700;color:${a.status === 'approved' ? '#5eead4' : '#fda4af'}">
+              ${a.status === 'approved' ? '✅ Approved' : '❌ Rejected'} via ${a.decidedVia} by ${a.decidedBy} (Buttons Locked)
+            </div>
+          `}
+        </div>
+      `).join("");
+    }
+
+    function renderModulesGrid() {
+      const q = (document.getElementById("moduleFilterInput").value || "").toLowerCase().trim();
+      const wrap = document.getElementById("modulesContainer");
+      wrap.innerHTML = FINANCE_MODULES.map((grp) => {
+        const items = grp.items.filter((i) => !q || i.toLowerCase().includes(q) || grp.group.toLowerCase().includes(q));
+        if (!items.length) return "";
+        return `
+          <div>
+            <div class="nav-group-label" style="padding:0;margin-bottom:10px">${grp.group}</div>
+            <div class="mod-grid">
+              ${items.map((name) => `
+                <div class="mod-card" onclick="showToast('Prototype link → ' + '${name}')">
+                  <div style="font-weight:800;font-size:13.5px">${name}</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:4px">Unified table + slide-over drawer + Spark cache</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("") || `<div style="color:var(--muted);font-size:13px">No matching modules found.</div>`;
+    }
+
+    function openReceiptDrawer(idx) {
+      const r = BRANCH_DATA[state.branch].receipts[idx];
+      if (!r) return;
+      document.getElementById("drawerTag").textContent = "RECEIPT DETAIL";
+      document.getElementById("drawerTitle").textContent = `${r.id} — ${r.student}`;
+      document.getElementById("drawerSub").textContent = `${r.class} · ${r.adm} · ${r.date}`;
+      document.getElementById("drawerBody").innerHTML = `
+        <div style="padding:14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:var(--muted)">AMOUNT RECEIVED (${r.mode})</div>
+            <div style="font-size:26px;font-weight:800;margin-top:2px">${inr(r.amount)}</div>
+          </div>
+          <span class="status-pill ${r.status === 'paid' ? 'st-paid' : 'st-pending'}">${r.status === 'paid' ? 'Settled' : 'Pending'}</span>
+        </div>
+        <div style="font-size:13px;line-height:1.7">
+          <div><strong>Fee Head:</strong> ${r.head}</div>
+          <div><strong>Parent Phone:</strong> ${r.phone}</div>
+          <div><strong>Academic Year:</strong> 2026–2027</div>
+        </div>
+        <div style="padding:12px;border-radius:12px;background:var(--primary-soft);font-size:12px;font-weight:600">
+          Need to cancel this receipt? Submitting creates an instant <strong>Telegram Admin Approval</strong> card synced with Web/Desktop.
+        </div>
+      `;
+      document.getElementById("drawerFoot").innerHTML = `
+        <button class="btn" style="flex:1" onclick="showToast('Opened printable A4 receipt preview')">🖨 Print A4</button>
+        <button class="btn rose" style="flex:1" onclick="closeDrawer();switchWorkspace('approvals')">Request Cancel</button>
+      `;
+      document.getElementById("drawerBackdrop").classList.add("open");
+    }
+
+    function openStudentFeeDrawer(stuId) {
+      const b = BRANCH_DATA[state.branch];
+      const s = b.students.find((x) => x.id === stuId);
+      if (!s) return;
+      document.getElementById("drawerTag").textContent = "STUDENT FEE DESK";
+      document.getElementById("drawerTitle").textContent = s.name;
+      document.getElementById("drawerSub").textContent = `${s.class}-${s.section} · ${s.adm} · Parent: ${s.parent} (${s.phone})`;
+      document.getElementById("drawerBody").innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+          <div style="padding:10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)">
+            <div style="font-size:10px;font-weight:800;color:var(--muted)">TOTAL</div>
+            <div style="font-weight:800;margin-top:2px">${inr(s.total)}</div>
+          </div>
+          <div style="padding:10px;border-radius:12px;background:var(--emerald-soft)">
+            <div style="font-size:10px;font-weight:800;color:var(--emerald)">PAID</div>
+            <div style="font-weight:800;color:var(--emerald);margin-top:2px">${inr(s.paid)}</div>
+          </div>
+          <div style="padding:10px;border-radius:12px;background:${s.due > 0 ? 'var(--rose-soft)' : 'var(--surface-2)'}">
+            <div style="font-size:10px;font-weight:800;color:${s.due > 0 ? 'var(--rose)' : 'var(--muted)'}">BALANCE DUE</div>
+            <div style="font-weight:800;color:${s.due > 0 ? 'var(--rose)' : 'var(--text)'};margin-top:2px">${inr(s.due)}</div>
+          </div>
+        </div>
+        ${s.due > 0 ? `
+          <div>
+            <label style="display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:6px">Quick Fee Collection Amount (₹)</label>
+            <input class="input" id="collectAmtInput" type="number" value="${s.due}" style="width:100%" />
+          </div>
+          <div>
+            <label style="display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:6px">Payment Mode</label>
+            <select class="select" style="width:100%"><option>UPI / QR</option><option>Cash</option><option>Bank Transfer</option></select>
+          </div>
+        ` : `<div style="padding:14px;border-radius:12px;background:var(--emerald-soft);color:var(--emerald);font-weight:700;font-size:13px">All fees cleared for 2026–2027.</div>`}
+      `;
+      document.getElementById("drawerFoot").innerHTML = s.due > 0
+        ? `<button class="btn primary" style="flex:1" onclick="collectStudentFee('${s.id}')">✓ Record Payment &amp; Issue Receipt</button>`
+        : `<button class="btn" style="flex:1" onclick="closeDrawer()">Close Passbook</button>`;
+      document.getElementById("drawerBackdrop").classList.add("open");
+    }
+
+    function collectStudentFee(stuId) {
+      const s = BRANCH_DATA[state.branch].students.find((x) => x.id === stuId);
+      const amt = Math.min(Number(document.getElementById("collectAmtInput")?.value || 0), s.due);
+      if (!s || amt <= 0) return;
+      s.paid += amt;
+      s.due -= amt;
+      if (s.due === 0) s.status = "paid";
+      closeDrawer();
+      renderAll();
+      showToast(`Collected ${inr(amt)} for ${s.name} (Cache invalidated cleanly).`);
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawerBackdrop").classList.remove("open");
+    }
+    function closeDrawerOnBackdrop(e) {
+      if (e.target.id === "drawerBackdrop") closeDrawer();
+    }
+
+    function openModuleModal() {
+      switchWorkspace("modules");
+      setTimeout(() => document.getElementById("moduleFilterInput").focus(), 50);
+    }
+
+    function exportCsv(scope) {
+      const b = BRANCH_DATA[state.branch];
+      const count = scope === "receipts" ? b.receipts.length : (b.books[document.getElementById("bookKindSelect").value] || []).length;
+      if (!count) {
+        showToast("Blocked: Cannot export empty CSV.");
+        return;
+      }
+      showToast(`Prepared ${count} rows for CSV download (${b.name}).`);
+    }
+
+    function renderActive() {
+      if (state.tab === "overview") renderOverview();
+      if (state.tab === "feedesk") renderFeeDesk();
+      if (state.tab === "books") renderBooks();
+      if (state.tab === "approvals") renderApprovals();
+      if (state.tab === "modules") renderModulesGrid();
+    }
+
+    function renderAll() {
+      renderKpis();
+      renderOverview();
+      renderFeeDesk();
+      renderBooks();
+      renderApprovals();
+      renderModulesGrid();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

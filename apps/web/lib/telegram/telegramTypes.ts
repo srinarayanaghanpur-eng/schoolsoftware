@@ -3,9 +3,17 @@ export type TelegramAlertCategory =
   | "receipt_cancel"
   | "payroll_unlock"
   | "password_override"
-  | "attendance_override";
+  | "attendance_override"
+  | "leave_request"
+  | "change_request";
 
-export type TelegramApprovalSource = "approval" | "concession" | "payroll_access" | "password_reset";
+export type TelegramApprovalSource =
+  | "approval"
+  | "concession"
+  | "payroll_access"
+  | "password_reset"
+  | "leave_request"
+  | "change_request";
 
 export type TelegramAdminMapping = {
   telegramUserId?: string;

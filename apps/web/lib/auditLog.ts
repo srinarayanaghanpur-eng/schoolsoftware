@@ -1,4 +1,5 @@
 import { adminDb } from "@/lib/firebaseAdmin";
+import { activityLogExpiresAtTimestamp } from "@/lib/activityLogCleanup";
 import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 import type { AuditAction, AuditLogEntry } from "@sri-narayana/shared";
 
@@ -21,6 +22,7 @@ type WriteAuditParams = {
 
 export async function writeAuditLog(params: WriteAuditParams): Promise<string> {
   const docRef = adminDb().collection("audit_logs").doc();
+  const nowMs = Date.now();
   const entry = removeUndefinedFields({
     action: params.action,
     entityType: params.entityType,
@@ -36,8 +38,9 @@ export async function writeAuditLog(params: WriteAuditParams): Promise<string> {
     approvalId: params.approvalId,
     academicYearId: params.academicYearId,
     source: params.source,
-    createdAt: new Date().toISOString()
-  } satisfies AuditLogEntry);
+    createdAt: new Date(nowMs).toISOString(),
+    expiresAt: activityLogExpiresAtTimestamp(nowMs)
+  } satisfies AuditLogEntry & { expiresAt: unknown });
   await docRef.set(entry);
   return docRef.id;
 }

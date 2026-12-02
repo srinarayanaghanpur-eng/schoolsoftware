@@ -36,13 +36,8 @@ export function FinanceTabs({
 }
 
 export const FINANCE_TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "suite", label: "All Finance Modules" },
-  { id: "collection", label: "Fee Collection" },
-  { id: "payments", label: "Payments" },
-  { id: "dues", label: "Dues" },
-  { id: "expenses", label: "Expenses" },
-  { id: "settlements", label: "Settlements" },
-  { id: "receipts", label: "Receipts" },
-  { id: "transfers", label: "Bank Transfers" }
+  { id: "overview", label: "Command Overview" },
+  { id: "feedesk", label: "Fee Desk & Student Dues" },
+  { id: "books", label: "Accounting & Books" },
+  { id: "suite", label: "All 24 Finance Modules" }
 ];

@@ -135,12 +135,43 @@ export default function FeeReminderLogsPage() {
             </div>
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <button className="btn-primary text-xs" onClick={() => void load()}>
+            <button
+              className="btn-primary text-xs"
+              onClick={() => void load()}
+            >
               <Search size={14} /> Search
             </button>
             <button
-              className="rounded-lg border border-[#e0e3f0] px-3 py-1.5 text-xs font-bold text-[#7d86a8]"
-              onClick={() => alert("Coming soon")}
+              type="button"
+              disabled={logs.length === 0}
+              title={logs.length === 0 ? "No delivery logs to export" : "Download reminder logs CSV"}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e0e3f0] px-3 py-1.5 text-xs font-bold text-[#303247] transition hover:bg-[#f4f6fc] disabled:cursor-not-allowed disabled:opacity-45"
+              onClick={() => {
+                if (logs.length === 0) return;
+                const rows = [
+                  ["Student Name", "Parent Name", "Mobile", "Channel", "Status", "Message", "Sent At", "Error"],
+                  ...logs.map((l) => [
+                    l.studentName || "",
+                    l.parentName || "",
+                    l.parentMobile || "",
+                    l.channel || "",
+                    l.status || "",
+                    l.message || "",
+                    l.sentAt || "",
+                    l.error || ""
+                  ])
+                ];
+                const csv = rows
+                  .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+                  .join("\n");
+                const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8;" });
+                const url = window.URL.createObjectURL(blob);
+                const anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = `fee-reminder-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+                anchor.click();
+                window.URL.revokeObjectURL(url);
+              }}
             >
               <Download size={14} /> Export CSV
             </button>

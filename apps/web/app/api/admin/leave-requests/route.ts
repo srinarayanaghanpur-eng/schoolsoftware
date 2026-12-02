@@ -2,6 +2,7 @@ import { leaveRequestReviewSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdminOrPrincipal, serializeDoc, json } from "@/lib/apiUtils";
 import { reviewLeaveRequest } from "@/lib/leaveReview";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 export async function GET(req: Request) {
   try {
@@ -38,6 +39,14 @@ export async function PATCH(req: Request) {
     if (!result.ok) {
       return json({ ok: false, error: result.error }, { status: 404 });
     }
+
+    await syncTelegramApprovalCards({
+      source: "leave_request",
+      sourceId: requestId,
+      decision: parsed.status,
+      actorName: decodedToken.name ?? decodedToken.uid,
+      channelLabel: "Web / Desktop ERP"
+    });
 
     return json({ ok: true, message: `Leave request ${parsed.status}.` });
   } catch (error) {

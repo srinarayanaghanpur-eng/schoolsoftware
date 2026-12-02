@@ -8,7 +8,9 @@ import {
   buildMiniAppButton,
   decodeCallbackData,
   editTelegramMessageText,
+  recordSentTelegramAlertMessages,
   sendTelegramMessage,
+  syncTelegramApprovalCards,
   type InlineKeyboardMarkup
 } from "@/lib/telegram/telegramBot";
 import { getTelegramSettings } from "@/lib/telegram/telegramSettings";
@@ -49,6 +51,8 @@ function commandCategory(cmd: string): TelegramAlertCategory | "all" | "help" | 
   if (clean.startsWith("/payroll")) return "payroll_unlock";
   if (clean.startsWith("/passwords")) return "password_override";
   if (clean.startsWith("/attendance")) return "attendance_override";
+  if (clean.startsWith("/leaves")) return "leave_request";
+  if (clean.startsWith("/changes")) return "change_request";
   if (clean.startsWith("/pending")) return "all";
   return "help";
 }
@@ -149,6 +153,16 @@ export async function POST(req: Request) {
           resolvedMarkup
         );
 
+        await syncTelegramApprovalCards({
+          source: decoded.source,
+          sourceId: decoded.sourceId,
+          decision: decoded.action,
+          actorName: actorTag,
+          channelLabel: "Telegram",
+          skipChatId: String(chatId),
+          skipMessageId: cq.message.message_id
+        });
+
         if (result.temporaryPassword) {
           await sendTelegramMessage(
             settings.botToken,
@@ -213,12 +227,14 @@ export async function POST(req: Request) {
           `Pending requests: <b>${pending.length}</b>`,
           ``,
           `<b>Commands:</b>`,
-          `/pending — Send actionable Approve/Reject cards for pending items`,
+          `/pending — Send actionable Approve/Reject cards for all pending items`,
           `/concessions — Pending fee concessions`,
           `/receipts — Pending receipt cancellations`,
           `/payroll — Pending payroll unlock requests`,
           `/passwords — Pending password override requests`,
           `/attendance — Pending attendance overrides`,
+          `/leaves — Pending staff leave requests`,
+          `/changes — Pending data edit/delete requests`,
           `/myid — Show your Telegram Chat & User ID`
         ];
         await sendTelegramMessage(settings.botToken, chatId, lines.join("\n"));
@@ -248,7 +264,14 @@ export async function POST(req: Request) {
           miniAppUrl: settings.miniAppUrl,
           includeMiniAppButton: Boolean(settings.includeMiniAppButton)
         });
-        await sendTelegramMessage(settings.botToken, chatId, payload.text, payload.replyMarkup);
+        const sent = await sendTelegramMessage(settings.botToken, chatId, payload.text, payload.replyMarkup);
+        if (sent.ok && typeof sent.result?.message_id === "number") {
+          await recordSentTelegramAlertMessages({
+            source: item.source,
+            sourceId: item.sourceId,
+            entries: [{ chatId: String(chatId), messageId: sent.result.message_id, text: payload.text }]
+          });
+        }
       }
 
       if (filtered.length > 10) {

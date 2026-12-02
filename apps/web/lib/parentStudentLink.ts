@@ -1,6 +1,7 @@
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { ParentStudentLink } from "@sri-narayana/shared";
 import { cached, invalidateServerCache } from "@/lib/serverCache";
+import { PARENT_DIRECTORY_CACHE } from "@/lib/parentDirectoryIndex";
 
 const PARENT_LINKS_CACHE = "parent-student-links";
 const LINK_CACHE_TTL_MS = 60_000;
@@ -22,6 +23,7 @@ export async function linkParentToStudent(
   await docRef.set(link);
   invalidateServerCache(PARENT_LINKS_CACHE, `parent:${parentUid}`);
   invalidateServerCache(PARENT_LINKS_CACHE, `student:${studentId}`);
+  invalidateServerCache(PARENT_DIRECTORY_CACHE);
   return docRef.id;
 }
 
@@ -32,6 +34,7 @@ export async function unlinkParentFromStudent(linkId: string): Promise<void> {
   await docRef.delete();
   if (data?.parentUid) invalidateServerCache(PARENT_LINKS_CACHE, `parent:${data.parentUid}`);
   if (data?.studentId) invalidateServerCache(PARENT_LINKS_CACHE, `student:${data.studentId}`);
+  invalidateServerCache(PARENT_DIRECTORY_CACHE);
 }
 
 export async function getStudentsForParent(parentUid: string): Promise<ParentStudentLink[]> {

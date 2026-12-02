@@ -8,29 +8,27 @@ import { auth } from "@sri-narayana/shared/firebase/client";
 import {
   AlertCircle,
   ArrowUpRight,
-  Banknote,
   BookOpen,
-  ClipboardList,
-  CreditCard,
   Download,
-  FileText,
+  ExternalLink,
   HandCoins,
   IndianRupee,
   Landmark,
   Layers,
+  Loader2,
   Printer,
-  Receipt,
   ReceiptIndianRupee,
   RefreshCw,
   Search,
   Send,
   TrendingDown,
   TrendingUp,
-  Users,
-  Wallet
+  Wallet,
+  X
 } from "lucide-react";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
+import OverlayPortal from "@/components/OverlayPortal";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { FINANCE_MODULE_DIRECTORY, FINANCE_SUITE_GROUPS } from "@/lib/financeModules";
 import { isAdminHrefEnabled } from "@/lib/portalConfig";
@@ -45,6 +43,17 @@ import { FINANCE_TABS, FinanceTabs } from "@/components/finance/FinanceTabs";
 import { ResponsiveFinanceTable } from "@/components/finance/ResponsiveFinanceTable";
 
 type RangeMode = "month" | "quarter" | "year";
+
+type TxEntry = {
+  date: string;
+  type: string;
+  description: string;
+  category: string;
+  amount: number;
+  status: string;
+  studentName?: string;
+  method?: string;
+};
 
 type FinanceDashboardPayload = {
   ok: true;
@@ -63,19 +72,26 @@ type FinanceDashboardPayload = {
   feeCollection: Array<{ label: string; value: number; percent?: number; color: string }>;
   collectionTarget: number;
   bars: Array<{ name: string; incomeLakhs: number; expenseLakhs: number }>;
-  transactions: Array<{
-    date: string;
-    type: string;
-    description: string;
-    category: string;
-    amount: number;
-    status: string;
-    studentName?: string;
-    method?: string;
-  }>;
+  transactions: TxEntry[];
   duesByClass?: Array<{ className: string; total: number; dueCount: number; dueAmount: number }>;
   expenseBreakdown?: Array<{ category: string; amount: number }>;
   collectionByMethod?: Array<{ method: string; amount: number }>;
+};
+
+type QuickStudentFee = {
+  id: string;
+  studentName: string;
+  admissionNumber?: string;
+  class?: string;
+  section?: string;
+  fatherName?: string;
+  phone?: string;
+  fatherPhone?: string;
+  totalFeeAmount?: number;
+  totalFeesPaid?: number;
+  totalFeesDue?: number;
+  totalConcessionAmount?: number;
+  feeHeads?: Array<{ name?: string; original?: number; committed?: number; amount?: number }>;
 };
 
 function dateKey(date: Date) {
@@ -103,12 +119,6 @@ function rangeForMode(mode: RangeMode) {
   };
 }
 
-/**
- * The finance dashboard scans the whole fee-summary collection (~440 docs), so
- * it must not re-read on every visit. Keep the last payload per user + range +
- * active campus/branch in sessionStorage and serve it on mount/navigation; only
- * the explicit Refresh button bypasses this cache.
- */
 const DASHBOARD_CACHE_PREFIX = "finance-dashboard:";
 
 function readDashboardCache(key: string): FinanceDashboardPayload | null {
@@ -124,7 +134,7 @@ function writeDashboardCache(key: string, payload: FinanceDashboardPayload) {
   try {
     window.sessionStorage.setItem(DASHBOARD_CACHE_PREFIX + key, JSON.stringify(payload));
   } catch {
-    // sessionStorage full/blocked — the page still works, it just re-reads.
+    // Ignore storage limits.
   }
 }
 
@@ -137,13 +147,30 @@ export default function FinanceDashboardPage() {
   const [rangeMode, setRangeMode] = useState<RangeMode>("month");
   const [activeTab, setActiveTab] = useState("overview");
   const [suiteQuery, setSuiteQuery] = useState("");
+  const [txQuery, setTxQuery] = useState("");
+  const [txTypeFilter, setTxTypeFilter] = useState<"all" | "Income" | "Expense">("all");
   const [data, setData] = useState<FinanceDashboardPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Slide-over drawers (Transaction Inspector & Fee Desk Student Lookup)
+  const [selectedTx, setSelectedTx] = useState<TxEntry | null>(null);
+  const [studentQuery, setStudentQuery] = useState("");
+  const [debouncedStudentQuery, setDebouncedStudentQuery] = useState("");
+  const [studentClassFilter, setStudentClassFilter] = useState("");
+  const [feeStudents, setFeeStudents] = useState<QuickStudentFee[]>([]);
+  const [loadingFeeStudents, setLoadingFeeStudents] = useState(false);
+  const [feeStudentsLoadedOnce, setFeeStudentsLoadedOnce] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<QuickStudentFee | null>(null);
+
   const range = useMemo(() => rangeForMode(rangeMode), [rangeMode]);
   const transactions = data?.transactions ?? [];
   const kpis = data?.kpis;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedStudentQuery(studentQuery.trim()), 280);
+    return () => window.clearTimeout(timer);
+  }, [studentQuery]);
 
   const visibleSuiteModules = useMemo(() => {
     const clean = suiteQuery.trim().toLowerCase();
@@ -154,6 +181,15 @@ export default function FinanceDashboardPage() {
       return `${entry.label} ${entry.description} ${entry.keywords} ${entry.href}`.toLowerCase().includes(clean);
     });
   }, [portalConfig, role, rolePermissions, suiteQuery]);
+
+  const filteredTransactions = useMemo(() => {
+    const q = txQuery.trim().toLowerCase();
+    return transactions.filter((t) => {
+      if (txTypeFilter !== "all" && t.type !== txTypeFilter) return false;
+      if (!q) return true;
+      return `${t.description} ${t.studentName ?? ""} ${t.category} ${t.method ?? ""}`.toLowerCase().includes(q);
+    });
+  }, [transactions, txQuery, txTypeFilter]);
 
   const loadDashboard = useCallback(
     async (forceRefresh = false) => {
@@ -193,14 +229,37 @@ export default function FinanceDashboardPage() {
     void loadDashboard();
   }, [dynamicHasPermission, loadDashboard, role]);
 
+  // Lazy-load Fee Desk students ONLY when the user opens the Fee Desk tab (Firebase Spark quota protection).
+  const loadFeeDeskStudents = useCallback(async () => {
+    setLoadingFeeStudents(true);
+    try {
+      const params = new URLSearchParams({ pageSize: "25" });
+      if (debouncedStudentQuery) params.set("q", debouncedStudentQuery);
+      if (studentClassFilter) params.set("classId", studentClassFilter);
+      if (activeBranchId) params.set("branchId", activeBranchId);
+      const res = await adminApiRequest<{ data?: QuickStudentFee[] }>(`/api/admin/students?${params.toString()}`);
+      setFeeStudents(res.data ?? []);
+      setFeeStudentsLoadedOnce(true);
+    } catch {
+      setFeeStudents([]);
+    } finally {
+      setLoadingFeeStudents(false);
+    }
+  }, [activeBranchId, debouncedStudentQuery, studentClassFilter]);
+
+  useEffect(() => {
+    if (activeTab !== "feedesk") return;
+    void loadFeeDeskStudents();
+  }, [activeTab, loadFeeDeskStudents]);
+
   const exportTransactions = () => {
-    if (!transactions.length) return;
+    if (!filteredTransactions.length) return;
     const rows = [
       ["Date", "Type", "Description", "Category", "Amount", "Status"],
-      ...transactions.map((tx) => [tx.date, tx.type, tx.description, tx.category, String(tx.amount), tx.status])
+      ...filteredTransactions.map((tx) => [tx.date, tx.type, tx.description, tx.category, String(tx.amount), tx.status])
     ];
     const csv = rows.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8;" });
     const url = window.URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -225,6 +284,11 @@ export default function FinanceDashboardPage() {
     );
   }
 
+  const collectedTotal = kpis?.monthCollected ?? kpis?.totalIncome ?? 0;
+  const dueTotal = kpis?.outstandingDues ?? 0;
+  const collectionPercent =
+    collectedTotal + dueTotal > 0 ? Math.min(100, Math.round((collectedTotal / (collectedTotal + dueTotal)) * 100)) : 0;
+
   const summaryCards = [
     {
       icon: <TrendingUp size={20} className="text-sky-600 dark:text-sky-400" />,
@@ -236,33 +300,33 @@ export default function FinanceDashboardPage() {
     },
     {
       icon: <IndianRupee size={20} className="text-emerald-600 dark:text-emerald-400" />,
-      label: "Month Collection",
-      value: formatINR(kpis?.monthCollected ?? kpis?.totalIncome ?? 0),
-      subtext: `${kpis?.paymentCount ?? 0} payments recorded`,
+      label: "Collected in Range",
+      value: formatINR(collectedTotal),
+      subtext: `${kpis?.paymentCount ?? 0} receipts recorded`,
       bgClass: "bg-emerald-50/60",
       borderClass: "border-emerald-200/80"
     },
     {
-      icon: <AlertCircle size={20} className="text-amber-600 dark:text-amber-400" />,
-      label: "Total Due",
-      value: formatINR(kpis?.outstandingDues ?? 0),
+      icon: <AlertCircle size={20} className="text-rose-600 dark:text-rose-400" />,
+      label: "Outstanding Dues",
+      value: formatINR(dueTotal),
       subtext: `${kpis?.studentsPending ?? 0} students pending`,
-      bgClass: "bg-amber-50/60",
-      borderClass: "border-amber-200/80"
-    },
-    {
-      icon: <TrendingDown size={20} className="text-rose-600 dark:text-rose-400" />,
-      label: "Total Expense",
-      value: formatINR(kpis?.totalExpense ?? 0),
-      subtext: "Approved & pending expenses",
       bgClass: "bg-rose-50/60",
       borderClass: "border-rose-200/80"
+    },
+    {
+      icon: <TrendingDown size={20} className="text-amber-600 dark:text-amber-400" />,
+      label: "Total Expense",
+      value: formatINR(kpis?.totalExpense ?? 0),
+      subtext: "Approved & pending vouchers",
+      bgClass: "bg-amber-50/60",
+      borderClass: "border-amber-200/80"
     },
     {
       icon: <Wallet size={20} className="text-indigo-600 dark:text-indigo-400" />,
       label: "Net Balance",
       value: formatINR(kpis?.netBalance ?? 0),
-      subtext: (kpis?.netBalance ?? 0) >= 0 ? "Positive balance" : "Deficit",
+      subtext: (kpis?.netBalance ?? 0) >= 0 ? "Positive operating surplus" : "Net deficit in range",
       bgClass: "bg-indigo-50/50",
       borderClass: "border-indigo-200/80"
     },
@@ -284,9 +348,9 @@ export default function FinanceDashboardPage() {
       primary: true
     },
     {
-      label: "Add Expense",
-      icon: <TrendingDown size={16} />,
-      onClick: () => router.push("/admin/finance/expenses")
+      label: "Fee Desk Lookup",
+      icon: <Search size={16} />,
+      onClick: () => setActiveTab("feedesk")
     },
     {
       label: "Concessions",
@@ -294,20 +358,19 @@ export default function FinanceDashboardPage() {
       onClick: () => router.push("/admin/fee-concessions")
     },
     {
-      label: "Manual Due Reminder",
+      label: "Add Expense",
+      icon: <TrendingDown size={16} />,
+      onClick: () => router.push("/admin/finance/expenses")
+    },
+    {
+      label: "Due Reminders",
       icon: <Send size={16} />,
       onClick: () => router.push("/admin/finance/reminders")
     },
     {
-      label: "All Finance Modules",
+      label: "All 24 Modules",
       icon: <Layers size={16} />,
       onClick: () => setActiveTab("suite")
-    },
-    {
-      label: "Export CSV",
-      icon: <Download size={16} />,
-      onClick: exportTransactions,
-      disabled: !transactions.length
     }
   ];
 
@@ -315,34 +378,40 @@ export default function FinanceDashboardPage() {
     {
       key: "date",
       header: "Date",
-      cell: (r: (typeof transactions)[0]) => (
+      cell: (r: TxEntry) => (
         <span className="whitespace-nowrap text-xs font-semibold text-muted-foreground">{formatSafeDate(r.date)}</span>
       )
     },
-    { key: "type", header: "Type", cell: (r: (typeof transactions)[0]) => <TypeBadge type={r.type} /> },
+    { key: "type", header: "Type", cell: (r: TxEntry) => <TypeBadge type={r.type} /> },
     {
       key: "student",
-      header: "Description",
-      cell: (r: (typeof transactions)[0]) => (
-        <div className="max-w-[210px]" title={r.description}>
-          <span className="text-sm font-bold text-foreground">
+      header: "Particulars",
+      cell: (r: TxEntry) => (
+        <button
+          type="button"
+          onClick={() => setSelectedTx(r)}
+          className="max-w-[230px] text-left hover:text-primary"
+          title={r.description}
+        >
+          <span className="block truncate text-sm font-bold text-foreground">
             {r.studentName ? formatPersonName(r.studentName) : r.description}
           </span>
-        </div>
+          {r.studentName && <span className="block truncate text-[11px] text-muted-foreground">{r.description}</span>}
+        </button>
       ),
-      className: "max-w-[210px]"
+      className: "max-w-[230px]"
     },
     {
       key: "method",
-      header: "Method",
-      cell: (r: (typeof transactions)[0]) => <MethodBadge method={r.category || r.method} />,
+      header: "Mode / Cat.",
+      cell: (r: TxEntry) => <MethodBadge method={r.category || r.method} />,
       hideOnMobile: true
     },
     {
       key: "amount",
       header: "Amount",
       align: "right" as const,
-      cell: (r: (typeof transactions)[0]) => (
+      cell: (r: TxEntry) => (
         <span
           className={`text-sm font-extrabold tabular-nums ${
             r.type === "Expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
@@ -353,30 +422,68 @@ export default function FinanceDashboardPage() {
         </span>
       )
     },
-    { key: "status", header: "Status", cell: (r: (typeof transactions)[0]) => <StatusBadge status={r.status} />, hideOnMobile: true },
+    { key: "status", header: "Status", cell: (r: TxEntry) => <StatusBadge status={r.status} />, hideOnMobile: true },
     {
       key: "actions",
       header: "",
       align: "center" as const,
-      cell: () => (
-        <Link
-          href="/admin/finance/ledger"
-          aria-label="Open general ledger"
+      cell: (r: TxEntry) => (
+        <button
+          type="button"
+          onClick={() => setSelectedTx(r)}
+          aria-label="Inspect transaction"
           className="inline-flex rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
         >
           <ArrowUpRight size={15} />
-        </Link>
+        </button>
       )
     }
   ];
 
   const renderCardSkeleton = () => (
-    <div className="animate-pulse space-y-2" aria-label="Loading">
+    <div className="animate-pulse space-y-2.5" aria-label="Loading">
       {[0, 1, 2].map((i) => (
         <div key={i} className="h-4 rounded-full bg-muted" />
       ))}
     </div>
   );
+
+  const renderWeeklyBars = () => {
+    const bars = data?.bars ?? [];
+    if (loading && bars.length === 0) return renderCardSkeleton();
+    if (bars.length === 0) return <p className="text-xs font-medium text-muted-foreground">No weekly breakdown in selected range.</p>;
+    const maxVal = Math.max(0.1, ...bars.flatMap((b) => [b.incomeLakhs, b.expenseLakhs]));
+    return (
+      <div className="space-y-3">
+        {bars.map((b) => (
+          <div key={b.name} className="space-y-1">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-foreground">{b.name}</span>
+              <span className="tabular-nums text-muted-foreground">
+                <span className="text-emerald-600 dark:text-emerald-400">+₹{b.incomeLakhs.toFixed(2)}L</span>
+                {" / "}
+                <span className="text-rose-600 dark:text-rose-400">−₹{b.expenseLakhs.toFixed(2)}L</span>
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${Math.round((b.incomeLakhs / maxVal) * 100)}%` }}
+                />
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-rose-500 transition-all"
+                  style={{ width: `${Math.round((b.expenseLakhs / maxVal) * 100)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   const renderCollectionMethodChart = () => {
     if (loading) return renderCardSkeleton();
@@ -391,7 +498,7 @@ export default function FinanceDashboardPage() {
           return (
             <div key={m.method} className="flex items-center gap-2">
               <span className="w-24 truncate text-xs font-bold text-muted-foreground">
-                {m.method === "upi" || m.method === "UPI" ? "UPI" : m.method.includes("/") ? m.method : formatLabel(m.method)}
+                {m.method.toLowerCase() === "upi" ? "UPI" : m.method.includes("/") ? m.method : formatLabel(m.method)}
               </span>
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                 <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
@@ -406,23 +513,26 @@ export default function FinanceDashboardPage() {
 
   const renderDuesByClass = () => {
     if (loading) return renderCardSkeleton();
-    if (error && !data) return <p className="text-sm font-semibold text-destructive">Failed to load.</p>;
     const classes = data?.duesByClass ?? [];
     if (classes.length === 0) return <p className="text-sm text-muted-foreground">No pending dues</p>;
     return (
       <div className="space-y-2">
-        {classes.slice(0, 8).map((c) => (
-          <Link
+        {classes.slice(0, 7).map((c) => (
+          <button
             key={c.className}
-            href={`/admin/finance/dues?class=${encodeURIComponent(c.className)}`}
-            className="flex items-center justify-between rounded-xl border border-transparent bg-muted/50 px-3 py-2 transition hover:border-border hover:bg-muted"
+            type="button"
+            onClick={() => {
+              setStudentClassFilter(c.className);
+              setActiveTab("feedesk");
+            }}
+            className="flex w-full items-center justify-between rounded-xl border border-transparent bg-muted/50 px-3 py-2 text-left transition hover:border-border hover:bg-muted"
           >
             <span className="text-sm font-bold text-foreground">{formatLabel(c.className)}</span>
             <div className="text-right tabular-nums">
               <span className="text-sm font-extrabold text-rose-600 dark:text-rose-400">{formatINR(c.dueAmount)}</span>
               <span className="ml-2 text-xs text-muted-foreground">({c.dueCount} due)</span>
             </div>
-          </Link>
+          </button>
         ))}
       </div>
     );
@@ -430,7 +540,6 @@ export default function FinanceDashboardPage() {
 
   const renderExpenseBreakdown = () => {
     if (loading) return renderCardSkeleton();
-    if (error && !data) return <p className="text-sm font-semibold text-destructive">Failed to load.</p>;
     const breakdown = data?.expenseBreakdown ?? [];
     if (breakdown.length === 0) return <p className="text-sm text-muted-foreground">No expense data</p>;
     const colors = ["#2563eb", "#dc2626", "#d97706", "#16a34a", "#7c3aed", "#0891b2"];
@@ -449,33 +558,73 @@ export default function FinanceDashboardPage() {
 
   const renderOverview = () => (
     <div className="space-y-5">
+      {/* Collection Attainment Bar */}
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+          <span className="uppercase tracking-wider text-muted-foreground">Fee Realization Progress</span>
+          <span className="tabular-nums text-foreground">
+            {formatINR(collectedTotal)} collected · {formatINR(dueTotal)} pending ({collectionPercent}% realized)
+          </span>
+        </div>
+        <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-primary to-emerald-500 transition-all duration-500"
+            style={{ width: `${collectionPercent}%` }}
+          />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="min-w-0 space-y-3 xl:col-span-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-muted-foreground">Recent Transactions</h3>
-            <Link href="/admin/finance/ledger" className="text-xs font-extrabold text-primary hover:underline">
-              Open General Ledger →
-            </Link>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-muted-foreground">Recent Ledger Activity</h3>
+              <p className="text-[11px] font-medium text-muted-foreground">Click any entry to inspect details or jump to its register.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="field h-8 !w-44 text-xs"
+                placeholder="Filter transactions…"
+                value={txQuery}
+                onChange={(e) => setTxQuery(e.target.value)}
+              />
+              <select
+                className="field h-8 !w-auto text-xs font-bold"
+                value={txTypeFilter}
+                onChange={(e) => setTxTypeFilter(e.target.value as "all" | "Income" | "Expense")}
+              >
+                <option value="all">All Types</option>
+                <option value="Income">Income Only</option>
+                <option value="Expense">Expense Only</option>
+              </select>
+              <Link href="/admin/finance/ledger" className="text-xs font-extrabold text-primary hover:underline">
+                Full Ledger →
+              </Link>
+            </div>
           </div>
           <div className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             <ResponsiveFinanceTable
               columns={transactionColumns}
-              rows={transactions.slice(0, 10)}
+              rows={filteredTransactions.slice(0, 14)}
               rowKey={(r, index) => `${r.date}-${r.description}-${r.amount}-${index}`}
               loading={loading}
-              empty="No transactions for this range."
+              empty="No transactions match this filter."
             />
           </div>
         </div>
 
         <div className="min-w-0 space-y-4">
           <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-            <h4 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Collection by Method</h4>
+            <h4 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Income vs Expense Trend</h4>
+            {renderWeeklyBars()}
+          </div>
+          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+            <h4 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Collection by Mode</h4>
             {renderCollectionMethodChart()}
           </div>
           <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Dues by Class</h4>
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Dues by Class (Click to Filter)</h4>
               <Link href="/admin/finance/dues" className="text-[11px] font-bold text-primary hover:underline">
                 All Dues
               </Link>
@@ -493,53 +642,208 @@ export default function FinanceDashboardPage() {
           </div>
         </div>
       </div>
-
-      {/* Quick shortcut bar to previously buried accounting & dues subpages */}
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-extrabold text-foreground">Finance &amp; Accounting Shortcuts</h3>
-            <p className="text-xs font-medium text-muted-foreground">
-              Jump directly to accounting books, collections, defaulters, reminders &amp; branch accounts.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab("suite")}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/20"
-          >
-            <BookOpen size={14} /> Browse All {visibleSuiteModules.length} Modules
-          </button>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {[
-            { href: "/admin/finance/collections", label: "Day-wise Collections" },
-            { href: "/admin/finance/defaulters", label: "Defaulters" },
-            { href: "/admin/finance/statements", label: "Student Statements" },
-            { href: "/admin/finance/cash-book", label: "Cash Book" },
-            { href: "/admin/finance/trial-balance", label: "Trial Balance" },
-            { href: "/admin/finance/profit-loss", label: "Profit & Loss" },
-            { href: "/admin/finance/vendors", label: "Vendors & Payables" },
-            { href: "/admin/finance/branch-accounts", label: "Branch Accounts" },
-            { href: "/admin/fee-reports", label: "Fee Reports" },
-            { href: "/admin/finance/deleted-bills", label: "Deleted Bills" }
-          ]
-            .filter((item) => isAdminHrefEnabled(item.href, portalConfig) && isRoleAllowedForPath(item.href, role, rolePermissions))
-            .map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-              >
-                {item.label}
-                <ArrowUpRight size={13} className="opacity-65" />
-              </Link>
-            ))}
-        </div>
-      </div>
     </div>
   );
+
+  const renderFeeDeskTab = () => {
+    const classes = data?.duesByClass ?? [];
+    return (
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h3 className="text-base font-extrabold text-foreground">Student Fee Counter &amp; Ledger Lookup</h3>
+              <p className="text-xs font-medium text-muted-foreground">
+                Search any student by name, admission number, or phone — inspect fee heads in a slide-over drawer and collect or issue concessions.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  className="field h-9 w-full !pl-8 text-xs"
+                  placeholder="Student name, adm no or phone…"
+                  value={studentQuery}
+                  onChange={(e) => setStudentQuery(e.target.value)}
+                />
+              </div>
+              <select
+                className="field h-9 !w-auto text-xs font-bold"
+                value={studentClassFilter}
+                onChange={(e) => setStudentClassFilter(e.target.value)}
+              >
+                <option value="">All Classes</option>
+                {classes.map((c) => (
+                  <option key={c.className} value={c.className}>
+                    Class {c.className} ({c.dueCount} due)
+                  </option>
+                ))}
+              </select>
+              <Link href="/admin/payments?collect=1" className="btn-primary !py-2 text-xs">
+                <ReceiptIndianRupee size={14} /> Open Full Counter
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-[#eef2ff] text-[11px] font-extrabold uppercase tracking-wider text-primary dark:bg-primary/15">
+                  <th className="px-4 py-2.5">Student / Adm No</th>
+                  <th className="px-4 py-2.5">Class</th>
+                  <th className="px-4 py-2.5">Guardian Contact</th>
+                  <th className="px-4 py-2.5 text-right">Assigned</th>
+                  <th className="px-4 py-2.5 text-right">Paid</th>
+                  <th className="px-4 py-2.5 text-right">Balance Due</th>
+                  <th className="px-4 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {loadingFeeStudents && !feeStudentsLoadedOnce ? (
+                  [0, 1, 2, 3, 4].map((i) => (
+                    <tr key={i} className="animate-pulse">
+                      <td colSpan={7} className="px-4 py-3">
+                        <div className="h-4 w-full rounded bg-muted" />
+                      </td>
+                    </tr>
+                  ))
+                ) : feeStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-xs font-semibold text-muted-foreground">
+                      No matching students found for this filter.
+                    </td>
+                  </tr>
+                ) : (
+                  feeStudents.map((s) => {
+                    const due = Number(s.totalFeesDue ?? 0);
+                    return (
+                      <tr
+                        key={s.id}
+                        onClick={() => setSelectedStudent(s)}
+                        className="cursor-pointer transition hover:bg-muted/45"
+                      >
+                        <td className="px-4 py-2.5">
+                          <div className="font-bold text-foreground">{formatPersonName(s.studentName)}</div>
+                          <div className="font-mono text-[11px] text-muted-foreground">{s.admissionNumber || s.id}</div>
+                        </td>
+                        <td className="px-4 py-2.5 text-xs font-bold text-foreground">
+                          {s.class || "—"}
+                          {s.section ? `-${s.section}` : ""}
+                        </td>
+                        <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                          <div>{s.fatherName || "—"}</div>
+                          <div className="font-semibold">{s.fatherPhone || s.phone || ""}</div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-xs font-bold tabular-nums">{formatINR(s.totalFeeAmount ?? 0)}</td>
+                        <td className="px-4 py-2.5 text-right text-xs font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                          {formatINR(s.totalFeesPaid ?? 0)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-xs font-extrabold tabular-nums">
+                          {due > 0 ? (
+                            <span className="text-rose-600 dark:text-rose-400">{formatINR(due)}</span>
+                          ) : (
+                            <span className="text-emerald-600 dark:text-emerald-400">Cleared</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStudent(s)}
+                            className="rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-extrabold text-primary hover:bg-primary/20"
+                          >
+                            {due > 0 ? "Fee Ledger" : "Passbook"}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderBooksTab = () => {
+    const bookCards = [
+      {
+        title: "Bank Book & Accounts",
+        desc: "Bank balances, deposits, withdrawals & CSV statements (guarded when empty).",
+        href: "/admin/finance/banking",
+        badge: `${kpis?.pendingTransfers ?? 0} transfers pending`
+      },
+      {
+        title: "Cash Book",
+        desc: "Daily cash inflow & outflow register with closing balance.",
+        href: "/admin/finance/cash-book",
+        badge: "Till Register"
+      },
+      {
+        title: "General Ledger",
+        desc: "Unified filterable debit/credit journal across fees and expenses.",
+        href: "/admin/finance/ledger",
+        badge: "Audit Trail"
+      },
+      {
+        title: "Expenses & Vouchers",
+        desc: "Institutional spend, debit vouchers, and category totals.",
+        href: "/admin/finance/expenses",
+        badge: formatINR(kpis?.totalExpense ?? 0)
+      },
+      {
+        title: "Trial Balance & P&L",
+        desc: "Account verification summary and income vs expenditure statement.",
+        href: "/admin/finance/trial-balance",
+        badge: "Statements"
+      },
+      {
+        title: "Profit & Loss",
+        desc: "Period surplus/deficit performance report.",
+        href: "/admin/finance/profit-loss",
+        badge: formatINR(kpis?.netBalance ?? 0)
+      },
+      {
+        title: "Vendors, Payables & Receivables",
+        desc: "Supplier bills, pending payouts, and expected non-tuition inflows.",
+        href: "/admin/finance/vendors",
+        badge: "AP / AR"
+      },
+      {
+        title: "Branch Accounts & Carry Forward",
+        desc: "Campus-wise collections, arrears carry-forward, and deleted bills audit.",
+        href: "/admin/finance/branch-accounts",
+        badge: "Multi-Branch"
+      }
+    ].filter((c) => isAdminHrefEnabled(c.href, portalConfig) && isRoleAllowedForPath(c.href, role, rolePermissions));
+
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {bookCards.map((card) => (
+          <Link
+            key={card.href}
+            href={card.href}
+            className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:border-primary/40 hover:shadow-md"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-extrabold text-primary">
+                  {card.badge}
+                </span>
+                <ArrowUpRight size={15} className="text-muted-foreground transition group-hover:text-primary" />
+              </div>
+              <h3 className="mt-3 text-base font-extrabold text-foreground group-hover:text-primary">{card.title}</h3>
+              <p className="mt-1 text-xs font-medium leading-relaxed text-muted-foreground">{card.desc}</p>
+            </div>
+            <div className="mt-4 border-t border-border/70 pt-3 text-xs font-extrabold text-primary">
+              Open Register →
+            </div>
+          </Link>
+        ))}
+      </div>
+    );
+  };
 
   const renderSuiteTab = () => (
     <div className="space-y-5">
@@ -547,7 +851,7 @@ export default function FinanceDashboardPage() {
         <div>
           <h3 className="text-base font-extrabold text-foreground">All Finance &amp; Accounting Modules</h3>
           <p className="text-xs font-medium text-muted-foreground">
-            Every collection desk, due tracker, automated/manual reminder workflow, and accounting statement in one place.
+            Every collection desk, due tracker, automated/manual reminder workflow, and accounting statement in one directory.
           </p>
         </div>
         <div className="relative w-full sm:w-72">
@@ -610,196 +914,17 @@ export default function FinanceDashboardPage() {
     </div>
   );
 
-  const renderCollectionTab = () => (
-    <div className="grid gap-4 md:grid-cols-2">
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-        <h3 className="text-base font-extrabold text-foreground">Fee Collection Desk</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Search student, verify concession balance, and collect cash/UPI/card fees.</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Link
-            href="/admin/payments?collect=1"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-95"
-          >
-            <ReceiptIndianRupee size={17} />
-            Collect Fee Now
-          </Link>
-          <Link
-            href="/admin/finance/collections"
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-bold text-foreground transition hover:bg-muted"
-          >
-            Day-wise Collections
-          </Link>
-        </div>
-      </div>
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-        <h3 className="text-base font-extrabold text-foreground">Billing, Challans &amp; Concessions</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Manage fee challans, invoices, installment plans &amp; concession approvals.</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Link href="/admin/fee-challans" className="btn-secondary text-xs">Fee Challans</Link>
-          <Link href="/admin/finance/invoices" className="btn-secondary text-xs">Invoices</Link>
-          <Link href="/admin/finance/installments" className="btn-secondary text-xs">Installments</Link>
-          <Link href="/admin/fee-concessions" className="btn-secondary text-xs">Concessions</Link>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderPaymentsTab = () => (
-    <FinanceEmptyState
-      icon={<CreditCard size={28} />}
-      title="Payment History & Registers"
-      description="Inspect all fee payments, filter by method/class, or open day-wise cashier totals."
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link
-            href="/admin/payments"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:opacity-95"
-          >
-            <ReceiptIndianRupee size={16} /> View Payments
-          </Link>
-          <Link href="/admin/finance/statements" className="btn-secondary text-sm">
-            <Printer size={15} /> Student Statements
-          </Link>
-        </div>
-      }
-    />
-  );
-
-  const renderDuesTab = () => {
-    const classes = data?.duesByClass ?? [];
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-muted-foreground">Class-wise Dues</h3>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/admin/finance/defaulters" className="btn-secondary text-xs">Fee Defaulters</Link>
-            <Link href="/admin/finance/reminders" className="btn-secondary text-xs">Manual Due Reminders</Link>
-          </div>
-        </div>
-        {classes.length === 0 && !loading ? (
-          <FinanceEmptyState icon={<Users size={28} />} title="No dues found" description="All students are up to date with fee payments." />
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {classes.map((c) => (
-              <div
-                key={c.className}
-                className="rounded-2xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
-              >
-                <p className="text-sm font-extrabold text-foreground">{formatLabel(c.className)}</p>
-                <p className="mt-3 text-2xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
-                  {formatINR(c.dueAmount)}
-                </p>
-                <p className="mt-1 text-xs font-medium text-muted-foreground">
-                  {c.dueCount} of {c.total} students due
-                </p>
-                <Link
-                  href={`/admin/finance/dues?class=${encodeURIComponent(c.className)}`}
-                  className="mt-3 block w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-center text-xs font-extrabold text-primary transition hover:bg-primary/10"
-                >
-                  View Details
-                </Link>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderExpensesTab = () => (
-    <FinanceEmptyState
-      icon={<FileText size={28} />}
-      title="Expenses, Vendors & Payables"
-      description="Track school operating expenses, vendor invoices, payables & receivables."
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link
-            href="/admin/finance/expenses"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:opacity-95"
-          >
-            <TrendingDown size={16} /> Manage Expenses
-          </Link>
-          <Link href="/admin/finance/vendors" className="btn-secondary text-sm">Vendors</Link>
-          <Link href="/admin/finance/payables" className="btn-secondary text-sm">Payables</Link>
-        </div>
-      }
-    />
-  );
-
-  const renderSettlementsTab = () => (
-    <FinanceEmptyState
-      icon={<ClipboardList size={28} />}
-      title="Daily Collections & Cash Book"
-      description="Verify cash, UPI, and bank totals in Day-wise Collections and Cash Book."
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link
-            href="/admin/finance/collections"
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:opacity-95"
-          >
-            Open Day-wise Collections
-          </Link>
-          <Link href="/admin/finance/cash-book" className="btn-secondary text-sm">Cash Book</Link>
-        </div>
-      }
-    />
-  );
-
-  const renderReceiptsTab = () => (
-    <FinanceEmptyState
-      icon={<Receipt size={28} />}
-      title="Receipt Management & Void Audit"
-      description="Search, reprint, or request cancellation for fee receipts, or inspect deleted bills."
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link
-            href="/admin/payments"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:opacity-95"
-          >
-            <Receipt size={16} /> Manage Receipts
-          </Link>
-          <Link href="/admin/finance/deleted-bills" className="btn-secondary text-sm">Deleted Bills</Link>
-        </div>
-      }
-    />
-  );
-
-  const renderTransfersTab = () => (
-    <FinanceEmptyState
-      icon={<Banknote size={28} />}
-      title="Bank Accounts & Transfers"
-      description="Inspect bank statements, UTR entries, and account balances."
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadDashboard(true)}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:opacity-95"
-          >
-            Refresh Transfers
-          </button>
-          <Link href="/admin/finance/banking" className="btn-secondary text-sm">Bank Book</Link>
-        </div>
-      }
-    />
-  );
-
   const tabContent: Record<string, () => React.ReactNode> = {
     overview: renderOverview,
-    suite: renderSuiteTab,
-    collection: renderCollectionTab,
-    payments: renderPaymentsTab,
-    dues: renderDuesTab,
-    expenses: renderExpensesTab,
-    settlements: renderSettlementsTab,
-    receipts: renderReceiptsTab,
-    transfers: renderTransfersTab
+    feedesk: renderFeeDeskTab,
+    books: renderBooksTab,
+    suite: renderSuiteTab
   };
 
   return (
     <FinanceShell
-      title="Fees & Finance"
-      description="Manage fee collections, dues, reminders, accounting books & branch accounts."
+      title="Fees & Finance Command"
+      description="Unified billing desk, dues recovery, accounting registers & branch accounts."
       action={
         <div className="flex items-center gap-2">
           <select
@@ -817,20 +942,22 @@ export default function FinanceDashboardPage() {
             onClick={() => void loadDashboard(true)}
             disabled={loading}
             aria-label="Refresh finance dashboard"
-            title="Refresh dashboard"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title="Refresh dashboard (bypass cache)"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground transition-colors hover:bg-muted disabled:opacity-50"
           >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            Sync
           </button>
           <button
             type="button"
             onClick={exportTransactions}
-            disabled={!transactions.length}
+            disabled={!filteredTransactions.length}
             aria-label="Export transactions CSV"
-            title={transactions.length ? "Export transactions CSV" : "No transactions to export"}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            title={filteredTransactions.length ? "Export filtered transactions CSV" : "No transactions to export"}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <Download size={16} />
+            <Download size={14} />
+            CSV
           </button>
         </div>
       }
@@ -859,6 +986,196 @@ export default function FinanceDashboardPage() {
 
       <FinanceTabs tabs={FINANCE_TABS} active={activeTab} onChange={setActiveTab} />
       <div className="mt-2">{tabContent[activeTab]?.() ?? renderOverview()}</div>
+
+      {/* Transaction Slide-Over Inspector */}
+      {selectedTx && (
+        <OverlayPortal>
+          <div
+            className="fixed inset-0 z-[120] flex justify-end bg-black/45 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedTx(null);
+            }}
+          >
+            <aside className="flex h-full w-full max-w-md flex-col border-l border-border bg-card shadow-2xl">
+              <div className="flex items-start justify-between gap-3 border-b border-border p-5">
+                <div>
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-primary">
+                    {selectedTx.type} Entry
+                  </span>
+                  <h2 className="mt-2 text-lg font-extrabold text-foreground">
+                    {selectedTx.studentName ? formatPersonName(selectedTx.studentName) : selectedTx.description}
+                  </h2>
+                  <p className="text-xs font-medium text-muted-foreground">{formatSafeDate(selectedTx.date)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTx(null)}
+                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                <div className="rounded-2xl border border-border bg-muted/40 p-4">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">Amount</div>
+                  <div
+                    className={`mt-1 text-3xl font-extrabold tabular-nums ${
+                      selectedTx.type === "Expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
+                    }`}
+                  >
+                    {selectedTx.type === "Expense" ? "−" : "+"}
+                    {formatINR(selectedTx.amount)}
+                  </div>
+                </div>
+                <div className="space-y-2.5 text-xs font-semibold">
+                  <div className="flex justify-between border-b border-border/60 py-2">
+                    <span className="text-muted-foreground">Description</span>
+                    <span className="max-w-[240px] text-right text-foreground">{selectedTx.description}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-border/60 py-2">
+                    <span className="text-muted-foreground">Mode / Category</span>
+                    <span className="text-foreground">{selectedTx.category || selectedTx.method || "—"}</span>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <span className="text-muted-foreground">Status</span>
+                    <StatusBadge status={selectedTx.status} />
+                  </div>
+                </div>
+              </div>
+              <div className="flex gap-2 border-t border-border bg-muted/30 p-4">
+                <Link
+                  href="/admin/finance/ledger"
+                  className="btn-primary flex-1 justify-center text-xs"
+                  onClick={() => setSelectedTx(null)}
+                >
+                  <BookOpen size={14} /> Open General Ledger
+                </Link>
+                <Link
+                  href="/admin/payments"
+                  className="btn-secondary flex-1 justify-center text-xs"
+                  onClick={() => setSelectedTx(null)}
+                >
+                  Receipts
+                </Link>
+              </div>
+            </aside>
+          </div>
+        </OverlayPortal>
+      )}
+
+      {/* Student Fee Ledger Slide-Over Drawer */}
+      {selectedStudent && (
+        <OverlayPortal>
+          <div
+            className="fixed inset-0 z-[125] flex justify-end bg-black/45 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedStudent(null);
+            }}
+          >
+            <aside className="flex h-full w-full max-w-lg flex-col border-l border-border bg-card shadow-2xl">
+              <div className="flex items-start justify-between gap-3 border-b border-border p-5">
+                <div>
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-primary">
+                    Student Fee Ledger
+                  </span>
+                  <h2 className="mt-2 text-lg font-extrabold text-foreground">
+                    {formatPersonName(selectedStudent.studentName)}
+                  </h2>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {selectedStudent.admissionNumber || selectedStudent.id} · Class {selectedStudent.class || "—"}
+                    {selectedStudent.section ? `-${selectedStudent.section}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedStudent(null)}
+                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="rounded-xl border border-border bg-muted/40 p-3">
+                    <div className="text-[10px] font-extrabold uppercase text-muted-foreground">Assigned</div>
+                    <div className="mt-1 text-sm font-extrabold tabular-nums">{formatINR(selectedStudent.totalFeeAmount ?? 0)}</div>
+                  </div>
+                  <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                    <div className="text-[10px] font-extrabold uppercase text-emerald-700 dark:text-emerald-400">Paid</div>
+                    <div className="mt-1 text-sm font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {formatINR(selectedStudent.totalFeesPaid ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+                    <div className="text-[10px] font-extrabold uppercase text-amber-700 dark:text-amber-400">Concession</div>
+                    <div className="mt-1 text-sm font-extrabold tabular-nums text-amber-700 dark:text-amber-400">
+                      {formatINR(selectedStudent.totalConcessionAmount ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-rose-200/70 bg-rose-50/50 p-3 dark:border-rose-900/50 dark:bg-rose-950/20">
+                    <div className="text-[10px] font-extrabold uppercase text-rose-700 dark:text-rose-400">Balance Due</div>
+                    <div className="mt-1 text-sm font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
+                      {formatINR(selectedStudent.totalFeesDue ?? 0)}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Fee Heads Breakdown</h3>
+                  {!selectedStudent.feeHeads || selectedStudent.feeHeads.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-border p-4 text-center text-xs font-semibold text-muted-foreground">
+                      No itemized fee heads assigned yet. Open Student Profile or Fee Counter for details.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                      {selectedStudent.feeHeads.map((h, i) => (
+                        <div key={`${h.name ?? i}-${i}`} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
+                          <span className="font-bold text-foreground">{h.name || `Fee Head ${i + 1}`}</span>
+                          <span className="font-extrabold tabular-nums text-foreground">
+                            {formatINR(Number(h.committed ?? h.amount ?? h.original ?? 0))}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 border-t border-border bg-muted/30 p-4">
+                <Link
+                  href={`/admin/payments?collect=1&studentId=${encodeURIComponent(selectedStudent.id)}`}
+                  className="btn-primary flex-1 justify-center text-xs"
+                  onClick={() => setSelectedStudent(null)}
+                >
+                  <ReceiptIndianRupee size={14} /> Collect Fee
+                </Link>
+                <Link
+                  href={`/admin/fee-concessions/create?studentId=${encodeURIComponent(selectedStudent.id)}`}
+                  className="btn-secondary justify-center text-xs"
+                  onClick={() => setSelectedStudent(null)}
+                >
+                  <HandCoins size={14} /> Concession
+                </Link>
+                <Link
+                  href={`/admin/student/${selectedStudent.id}`}
+                  className="btn-secondary justify-center text-xs"
+                  onClick={() => setSelectedStudent(null)}
+                >
+                  <ExternalLink size={14} /> 360° Profile
+                </Link>
+                <Link
+                  href={`/admin/finance/statements?studentId=${encodeURIComponent(selectedStudent.id)}`}
+                  className="btn-secondary justify-center text-xs"
+                  onClick={() => setSelectedStudent(null)}
+                >
+                  <Printer size={14} /> Statement
+                </Link>
+              </div>
+            </aside>
+          </div>
+        </OverlayPortal>
+      )}
     </FinanceShell>
   );
 }

@@ -3,6 +3,7 @@ import { CommunicationShortcut } from "@/components/CommunicationShortcut";
 import { OptimizedAppLayout } from "@/components/OptimizedAppLayout";
 import SyncStatusBanner from "@/components/SyncStatusBanner";
 import { PopupProvider } from "@/components/CenterPopup";
+import { ErpWorkflowBannerModal } from "@/components/ErpWorkflowBannerModal";
 
 // /admin is the shared back-office panel. With no explicit roles prop, AuthGate
 // derives the allowed roles from the central route table (lib/routeAccess):
@@ -17,6 +18,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <CommunicationShortcut />
           {children}
           <SyncStatusBanner />
+          <ErpWorkflowBannerModal />
         </OptimizedAppLayout>
       </PopupProvider>
     </AuthGate>

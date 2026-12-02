@@ -1,6 +1,7 @@
 import { json } from "@/lib/apiUtils";
 import { verifyBearerToken } from "@/lib/firebaseAdmin";
 import { decidePayrollAccessRequest, resolvePayrollRole } from "@/lib/payrollAccess";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const token = await verifyBearerToken(req);
@@ -26,6 +27,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!result.ok) {
     return json({ ok: false, error: result.error }, { status: result.statusCode });
   }
+
+  await syncTelegramApprovalCards({
+    source: "payroll_access",
+    sourceId: params.id,
+    decision: action === "approve" ? "approved" : "rejected",
+    actorName: String(token.name || token.email || token.uid),
+    channelLabel: "Web / Desktop ERP"
+  });
 
   return json({ ok: true, id: params.id, status: result.status });
 }

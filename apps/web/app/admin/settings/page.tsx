@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PaymentUpiSettings } from "@/components/PaymentUpiSettings";
 import { TeacherGpsSettings } from "@/components/TeacherGpsSettings";
 import { TelegramSettingsPanel } from "@/components/TelegramSettingsPanel";
+import { WorkflowBannerSettingsCard } from "@/components/WorkflowBannerSettingsCard";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
 import { isAdminHrefEnabled } from "@/lib/portalConfig";
@@ -508,6 +509,7 @@ export default function SettingsPage() {
             <PaymentUpiSettings />
             <AdmissionApprovalSettings />
             <AppLockSettings />
+            <WorkflowBannerSettingsCard />
           </div>
         )}
 

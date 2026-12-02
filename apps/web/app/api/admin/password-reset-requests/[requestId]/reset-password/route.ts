@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { employeeIdToInternalEmail, isValidRole, passwordResetSchema } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, requireAdmin, resolveRole, json } from "@/lib/apiUtils";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 type RouteContext = { params: { requestId: string } };
 
@@ -184,6 +185,14 @@ export async function POST(req: Request, { params }: RouteContext) {
       requestId,
       createdAt: resetAt,
       createdBy: decodedToken.uid
+    });
+
+    await syncTelegramApprovalCards({
+      source: "password_reset",
+      sourceId: requestId,
+      decision: "approved",
+      actorName: String(decodedToken.name || decodedToken.email || decodedToken.uid),
+      channelLabel: "Web / Desktop ERP"
     });
 
     return json({ ok: true, message: "Password reset successfully." });

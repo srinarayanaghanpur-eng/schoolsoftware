@@ -1,5 +1,6 @@
 import { FieldPath } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { activityLogCutoffIso, pruneExpiredActivityLogs } from "@/lib/activityLogCleanup";
 import { json, requireRole } from "@/lib/apiUtils";
 
 export const runtime = "nodejs";
@@ -7,6 +8,12 @@ export const runtime = "nodejs";
 const MAX_SCAN = 800;
 
 type RawEntry = Record<string, unknown> & { id?: string };
+
+export type ActivityDiffItem = {
+  field: string;
+  from: string;
+  to: string;
+};
 
 type ActivityEntry = {
   id: string;
@@ -21,6 +28,7 @@ type ActivityEntry = {
   deviceInfo: string;
   source: string;
   createdAt: string;
+  diffs?: ActivityDiffItem[];
 };
 
 function toIso(value: unknown): string {
@@ -34,6 +42,35 @@ function toIso(value: unknown): string {
     if (typeof seconds === "number") return new Date(seconds * 1000).toISOString();
   }
   return "";
+}
+
+function compactValue(value: unknown): string {
+  if (value === undefined || value === null || value === "") return "—";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") return value.slice(0, 80);
+  if (Array.isArray(value)) return `[${value.length} items]`;
+  return "{...}";
+}
+
+function buildDiffs(oldRaw: unknown, newRaw: unknown): ActivityDiffItem[] | undefined {
+  const oldObj = oldRaw && typeof oldRaw === "object" && !Array.isArray(oldRaw) ? (oldRaw as Record<string, unknown>) : {};
+  const newObj = newRaw && typeof newRaw === "object" && !Array.isArray(newRaw) ? (newRaw as Record<string, unknown>) : {};
+  const keys = Array.from(new Set([...Object.keys(oldObj), ...Object.keys(newObj)])).filter(
+    (k) => !/password|secret|token|updatedAt/i.test(k)
+  );
+  const diffs: ActivityDiffItem[] = [];
+  for (const key of keys.slice(0, 6)) {
+    const from = compactValue(oldObj[key]);
+    const to = compactValue(newObj[key]);
+    if (from === to) continue;
+    diffs.push({
+      field: key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim(),
+      from,
+      to
+    });
+  }
+  return diffs.length > 0 ? diffs : undefined;
 }
 
 function categoryOf(action: string): string {
@@ -81,7 +118,8 @@ function normalizeAuditLog(doc: RawEntry): ActivityEntry {
     ipAddress: String(doc.ipAddress ?? ""),
     deviceInfo: String(doc.deviceInfo ?? ""),
     source: String(doc.source ?? ""),
-    createdAt: toIso(doc.createdAt)
+    createdAt: toIso(doc.createdAt),
+    diffs: buildDiffs(doc.oldValues, doc.newValues)
   };
 }
 
@@ -104,12 +142,6 @@ function normalizeAdminAuditLog(doc: RawEntry): ActivityEntry {
   };
 }
 
-/**
- * Routes that write a detailed audit entry also emit a generic request entry
- * (source "api") from their auth guard. Once the detailed entry exists, the
- * generic one is redundant — drop it when the same actor has a detailed entry
- * within 15 seconds.
- */
 function dedupeGenericRequests(entries: ActivityEntry[]): ActivityEntry[] {
   const detailedByActor = new Map<string, string[]>();
   for (const entry of entries) {
@@ -147,26 +179,30 @@ async function loadActorNames(ids: string[]): Promise<Map<string, { name: string
         map.set(doc.id, { name, role: String(data.role ?? "") });
       }
     } catch {
-      // Names are a nicety — leave them blank if the lookup fails.
+      // Leave blank on lookup failure.
     }
   }
   return map;
 }
 
 export async function GET(req: Request) {
-  // Restricted to the settings manager; requireRole always admits super_admin.
   const token = await requireRole(req, ["settings_manager"]);
   if (!token) {
     return json({ ok: false, error: "Access denied." }, { status: 403 });
   }
 
+  // Automatic throttled 3-day cleanup sweep (runs at most once every 4 hours).
+  await pruneExpiredActivityLogs().catch(() => undefined);
+
+  const cutoffIso = activityLogCutoffIso();
   const url = new URL(req.url);
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
   const actorId = url.searchParams.get("actorId") ?? "";
   const role = url.searchParams.get("role") ?? "";
   const moduleFilter = url.searchParams.get("module") ?? "";
   const type = url.searchParams.get("type") ?? "";
-  const from = url.searchParams.get("from") ?? "";
+  const requestedFrom = url.searchParams.get("from") ?? "";
+  const from = requestedFrom && requestedFrom > cutoffIso ? requestedFrom : cutoffIso;
   const to = url.searchParams.get("to") ?? "";
   const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), 500);
   const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
@@ -175,8 +211,7 @@ export async function GET(req: Request) {
   let truncated = false;
 
   try {
-    let query: FirebaseFirestore.Query = adminDb().collection("audit_logs");
-    if (from) query = query.where("createdAt", ">=", from);
+    let query: FirebaseFirestore.Query = adminDb().collection("audit_logs").where("createdAt", ">=", from);
     if (to) query = query.where("createdAt", "<=", to);
     const snap = await query.orderBy("createdAt", "desc").limit(MAX_SCAN).get();
     truncated = snap.size >= MAX_SCAN;
@@ -188,8 +223,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    let legacyQuery: FirebaseFirestore.Query = adminDb().collection("admin_audit_logs");
-    if (from) legacyQuery = legacyQuery.where("createdAt", ">=", from);
+    let legacyQuery: FirebaseFirestore.Query = adminDb().collection("admin_audit_logs").where("createdAt", ">=", from);
     if (to) legacyQuery = legacyQuery.where("createdAt", "<=", to);
     const legacySnap = await legacyQuery.orderBy("createdAt", "desc").limit(MAX_SCAN).get();
     truncated = truncated || legacySnap.size >= MAX_SCAN;
@@ -197,14 +231,14 @@ export async function GET(req: Request) {
       entries.push(normalizeAdminAuditLog({ id: doc.id, ...doc.data() }));
     }
   } catch {
-    // Legacy logs are optional; the main audit trail still loads.
+    // Legacy logs are optional.
   }
 
   const modules = [...new Set(entries.map((entry) => entry.entityType).filter(Boolean))].sort();
 
   const filtered = dedupeGenericRequests(entries)
     .filter((entry) => {
-      if (!entry.createdAt) return false;
+      if (!entry.createdAt || entry.createdAt < cutoffIso) return false;
       if (from && entry.createdAt < from) return false;
       if (to && entry.createdAt > to) return false;
       if (actorId && entry.actorId !== actorId) return false;
@@ -241,6 +275,26 @@ export async function GET(req: Request) {
     limit,
     hasMore: offset + page.length < searched.length,
     truncated,
-    modules
+    modules,
+    retentionDays: 3,
+    cutoffIso
+  });
+}
+
+export async function DELETE(req: Request) {
+  const token = await requireRole(req, ["settings_manager"]);
+  if (!token) {
+    return json({ ok: false, error: "Access denied." }, { status: 403 });
+  }
+
+  const result = await pruneExpiredActivityLogs({ force: true });
+  return json({
+    ok: true,
+    deleted: result.deleted,
+    cutoffIso: result.cutoffIso,
+    message:
+      result.deleted > 0
+        ? `Purged ${result.deleted} expired log record(s) older than 3 days.`
+        : "No logs older than 3 days found."
   });
 }

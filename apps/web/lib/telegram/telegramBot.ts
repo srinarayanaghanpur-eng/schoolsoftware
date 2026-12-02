@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { getTelegramSettings, recordTelegramAlertStatus } from "./telegramSettings";
 import type { TelegramAlertCategory, TelegramApprovalSource } from "./telegramTypes";
 
 const CALLBACK_REFS_COLLECTION = "telegram_callback_refs";
+const ALERT_MESSAGES_COLLECTION = "telegram_alert_messages";
 
 export type InlineKeyboardButton = {
   text: string;
@@ -22,7 +24,7 @@ function escapeHtml(value: unknown): string {
     .replaceAll(">", "&gt;");
 }
 
-function sourceToCode(source: TelegramApprovalSource): "ap" | "co" | "py" | "pw" {
+function sourceToCode(source: TelegramApprovalSource): "ap" | "co" | "py" | "pw" | "lv" | "ch" {
   switch (source) {
     case "concession":
       return "co";
@@ -30,6 +32,10 @@ function sourceToCode(source: TelegramApprovalSource): "ap" | "co" | "py" | "pw"
       return "py";
     case "password_reset":
       return "pw";
+    case "leave_request":
+      return "lv";
+    case "change_request":
+      return "ch";
     default:
       return "ap";
   }
@@ -45,6 +51,10 @@ export function codeToTelegramSource(code: string): TelegramApprovalSource | nul
       return "payroll_access";
     case "pw":
       return "password_reset";
+    case "lv":
+      return "leave_request";
+    case "ch":
+      return "change_request";
     default:
       return null;
   }
@@ -134,7 +144,7 @@ export async function sendTelegramMessage(
   text: string,
   replyMarkup?: InlineKeyboardMarkup
 ) {
-  return callTelegramApi(botToken, "sendMessage", {
+  return callTelegramApi<{ message_id?: number }>(botToken, "sendMessage", {
     chat_id: String(chatId),
     text,
     parse_mode: "HTML",
@@ -201,6 +211,10 @@ function categoryBadge(category: TelegramAlertCategory | "other"): string {
       return "Password Override";
     case "attendance_override":
       return "Attendance Override";
+    case "leave_request":
+      return "Leave Request";
+    case "change_request":
+      return "Data Change Request";
     default:
       return "Admin Approval";
   }
@@ -213,6 +227,8 @@ export function normalizeAlertCategory(requestType: string): TelegramAlertCatego
   if (clean === "payroll_unlock" || clean === "payroll_access") return "payroll_unlock";
   if (clean === "password_override" || clean === "password_reset") return "password_override";
   if (clean === "attendance_override" || clean === "attendance_edit") return "attendance_override";
+  if (clean === "leave" || clean === "leave_request") return "leave_request";
+  if (clean === "change_request" || clean === "data_edit" || clean === "student_delete") return "change_request";
   return "other";
 }
 
@@ -272,6 +288,114 @@ export async function buildApprovalCardPayload(params: {
   };
 }
 
+type SentCardEntry = {
+  chatId: string;
+  messageId: number;
+  text: string;
+};
+
+function alertDocId(source: TelegramApprovalSource, sourceId: string): string {
+  return createHash("sha256").update(`${source}:${sourceId}`).digest("hex").slice(0, 28);
+}
+
+export async function recordSentTelegramAlertMessages(params: {
+  source: TelegramApprovalSource;
+  sourceId: string;
+  entries: SentCardEntry[];
+}): Promise<void> {
+  if (params.entries.length === 0) return;
+  try {
+    const ref = adminDb().collection(ALERT_MESSAGES_COLLECTION).doc(alertDocId(params.source, params.sourceId));
+    const snap = await ref.get().catch(() => null);
+    const existing = Array.isArray(snap?.data()?.messages) ? (snap!.data()!.messages as SentCardEntry[]) : [];
+    const byKey = new Map<string, SentCardEntry>();
+    for (const item of [...existing, ...params.entries]) {
+      if (!item?.chatId || !item?.messageId) continue;
+      byKey.set(`${item.chatId}:${item.messageId}`, item);
+    }
+    const merged = Array.from(byKey.values()).slice(-20);
+    await ref.set(
+      {
+        source: params.source,
+        sourceId: params.sourceId,
+        messages: merged,
+        updatedAt: new Date().toISOString(),
+        expiresAt: Timestamp.fromMillis(Date.now() + 3 * 24 * 60 * 60 * 1000)
+      },
+      { merge: true }
+    );
+  } catch {
+    // Tracking Telegram message IDs must never block ERP mutations.
+  }
+}
+
+/**
+ * Syncs a Web, Desktop, or Telegram approval decision across all previously sent
+ * Telegram chat cards so stale Approve/Reject buttons are immediately locked.
+ */
+export async function syncTelegramApprovalCards(params: {
+  source: TelegramApprovalSource;
+  sourceId: string;
+  decision: "approved" | "rejected";
+  actorName: string;
+  channelLabel: string;
+  skipChatId?: string;
+  skipMessageId?: number;
+}): Promise<void> {
+  try {
+    const settings = await getTelegramSettings();
+    if (!settings.enabled || !settings.botToken) return;
+
+    const ref = adminDb().collection(ALERT_MESSAGES_COLLECTION).doc(alertDocId(params.source, params.sourceId));
+    const snap = await ref.get().catch(() => null);
+    const entries = Array.isArray(snap?.data()?.messages) ? (snap!.data()!.messages as SentCardEntry[]) : [];
+    if (entries.length === 0) return;
+
+    const badge = params.decision === "approved" ? "✅ <b>APPROVED</b>" : "❌ <b>REJECTED</b>";
+    const footer = `\n\n${badge} via <b>${escapeHtml(params.channelLabel)}</b> by <b>${escapeHtml(params.actorName)}</b>`;
+
+    const targets = entries.filter(
+      (entry) =>
+        !(
+          params.skipChatId &&
+          params.skipMessageId &&
+          entry.chatId === String(params.skipChatId) &&
+          entry.messageId === params.skipMessageId
+        )
+    );
+
+    const miniAppBtn = settings.includeMiniAppButton ? buildMiniAppButton(settings.miniAppUrl) : null;
+    const lockedMarkup: InlineKeyboardMarkup = { inline_keyboard: miniAppBtn ? [[miniAppBtn]] : [] };
+
+    await Promise.all(
+      targets.map((entry) =>
+        editTelegramMessageText(
+          settings.botToken,
+          entry.chatId,
+          entry.messageId,
+          `${entry.text}${footer}`,
+          lockedMarkup
+        ).catch(() => undefined)
+      )
+    );
+
+    await ref
+      .set(
+        {
+          decided: true,
+          decision: params.decision,
+          decidedVia: params.channelLabel,
+          decidedBy: params.actorName,
+          decidedAt: new Date().toISOString()
+        },
+        { merge: true }
+      )
+      .catch(() => undefined);
+  } catch {
+    // Non-blocking sync.
+  }
+}
+
 /**
  * Dispatches instant Telegram approval alerts exclusively to authorized Admin Chat IDs.
  * Strictly limited to admin approvals (never notifies teachers or parents).
@@ -307,10 +431,29 @@ export async function sendTelegramApprovalAlert(params: {
     });
 
     const results = await Promise.all(
-      settings.adminChatIds.map((chatId) => sendTelegramMessage(settings.botToken, chatId, card.text, card.replyMarkup))
+      settings.adminChatIds.map(async (chatId) => ({
+        chatId,
+        res: await sendTelegramMessage(settings.botToken, chatId, card.text, card.replyMarkup)
+      }))
     );
-    const anySuccess = results.some((r) => r.ok);
-    const firstError = results.find((r) => !r.ok)?.description;
+
+    const sentEntries: SentCardEntry[] = [];
+    for (const item of results) {
+      const msgId = item.res.result?.message_id;
+      if (item.res.ok && typeof msgId === "number") {
+        sentEntries.push({ chatId: String(item.chatId), messageId: msgId, text: card.text });
+      }
+    }
+    if (sentEntries.length > 0) {
+      await recordSentTelegramAlertMessages({
+        source: params.source,
+        sourceId: params.sourceId,
+        entries: sentEntries
+      });
+    }
+
+    const anySuccess = results.some((r) => r.res.ok);
+    const firstError = results.find((r) => !r.res.ok)?.res.description;
 
     await recordTelegramAlertStatus({
       status: anySuccess ? "sent" : "failed",

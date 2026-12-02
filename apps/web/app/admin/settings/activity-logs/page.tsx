@@ -2,9 +2,16 @@
 
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
+import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { AlertCircle, Download, Loader2, RefreshCw, ScrollText, Search } from "lucide-react";
+import { AlertCircle, Download, Loader2, RefreshCw, ScrollText, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
+
+type ActivityDiffItem = {
+  field: string;
+  from: string;
+  to: string;
+};
 
 type ActivityEntry = {
   id: string;
@@ -19,6 +26,7 @@ type ActivityEntry = {
   deviceInfo: string;
   source: string;
   createdAt: string;
+  diffs?: ActivityDiffItem[];
 };
 
 type ActivityResponse = {
@@ -28,6 +36,7 @@ type ActivityResponse = {
   hasMore: boolean;
   truncated: boolean;
   modules: string[];
+  retentionDays?: number;
   error?: string;
 };
 
@@ -52,12 +61,12 @@ function categoryOf(action: string): string {
 }
 
 const BADGE_CLASS: Record<string, string> = {
-  session: "bg-[#e8f0ff] text-[#3d63c9]",
-  create: "bg-[#e6f8ef] text-[#0f8d52]",
-  update: "bg-[#fff4e1] text-[#a76a12]",
-  delete: "bg-[#ffebed] text-[#c83f4d]",
-  generate: "bg-[#f1ecff] text-[#6b47b8]",
-  other: "bg-[#eef0f6] text-[#5c6485]"
+  session: "bg-[#e8f0ff] text-[#3d63c9] dark:bg-sky-500/15 dark:text-sky-400",
+  create: "bg-[#e6f8ef] text-[#0f8d52] dark:bg-emerald-500/15 dark:text-emerald-400",
+  update: "bg-[#fff4e1] text-[#a76a12] dark:bg-amber-500/15 dark:text-amber-400",
+  delete: "bg-[#ffebed] text-[#c83f4d] dark:bg-rose-500/15 dark:text-rose-400",
+  generate: "bg-[#f1ecff] text-[#6b47b8] dark:bg-violet-500/15 dark:text-violet-400",
+  other: "bg-[#eef0f6] text-[#5c6485] dark:bg-muted dark:text-muted-foreground"
 };
 
 function moduleLabel(entry: ActivityEntry) {
@@ -94,8 +103,8 @@ function AccessNotice() {
           <AlertCircle size={22} />
         </span>
         <div>
-          <h2 className="text-lg font-extrabold text-[#1f2136]">Access denied</h2>
-          <p className="mt-1 text-sm font-medium text-[#7d86a8]">
+          <h2 className="text-lg font-extrabold text-foreground">Access denied</h2>
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             The activity log is restricted to the super admin and settings manager.
           </p>
         </div>
@@ -106,12 +115,14 @@ function AccessNotice() {
 
 export default function ActivityLogPage() {
   const { role } = useAdminSession();
+  const popup = usePopup();
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [modules, setModules] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [purging, setPurging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
@@ -165,6 +176,21 @@ export default function ActivityLogPage() {
 
   if (!canView) return <AccessNotice />;
 
+  const handlePurgeExpired = async () => {
+    setPurging(true);
+    try {
+      const res = await adminApiRequest<{ ok: boolean; deleted: number; message: string }>("/api/admin/activity-logs", {
+        method: "DELETE"
+      });
+      popup.success("3-Day Log Cleanup Complete", res.message);
+      await loadPage(0, false);
+    } catch (err) {
+      popup.error("Cleanup Failed", err instanceof AdminApiError ? err.message : "Unable to purge expired logs.");
+    } finally {
+      setPurging(false);
+    }
+  };
+
   const exportCsv = () => {
     if (!entries.length) return;
     const rows = [
@@ -205,180 +231,218 @@ export default function ActivityLogPage() {
     <>
       <PageHeader
         title="Activity Log"
-        description="Every sign-in and change made across the back office, newest first."
+        description="Audit trail of back-office logins, approvals, and data edits (last 3 days retained)."
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-secondary" onClick={() => void handlePurgeExpired()} disabled={purging || loading}>
+              {purging ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+              Purge &gt;3d Logs
+            </button>
             <button type="button" className="btn-secondary" onClick={() => void loadPage(0, false)} disabled={loading}>
-              <RefreshCw size={16} className={loading ? "animate-spin" : ""} /> Refresh
+              <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
             </button>
             <button type="button" className="btn-secondary" onClick={exportCsv} disabled={!entries.length}>
-              <Download size={16} /> Export CSV
+              <Download size={15} /> Export CSV
             </button>
           </div>
         }
       />
 
-      <section className="space-y-5 p-4 md:p-7">
-      <div className="card space-y-4 p-4 md:p-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[240px] flex-1 space-y-1 text-sm font-semibold text-[#303247]">
-            <span className="flex items-center gap-1.5">
-              <Search size={14} /> Search
-            </span>
-            <input
-              className="field"
-              placeholder="Name, action, entity, IP..."
-              value={qInput}
-              onChange={(event) => setQInput(event.target.value)}
-            />
-          </label>
-          <label className="w-40 space-y-1 text-sm font-semibold text-[#303247]">
-            Event
-            <select className="field" value={type} onChange={(event) => setType(event.target.value)}>
-              {TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
+      <section className="space-y-4 p-4 md:p-7">
+        {/* 3-Day Automatic Retention Banner */}
+        <div className="flex items-start gap-3 rounded-2xl border border-primary/25 bg-[#eef2ff] px-4 py-3 text-xs font-semibold text-primary dark:bg-primary/15">
+          <ShieldCheck size={17} className="mt-0.5 shrink-0" />
+          <p>
+            <strong>Automatic 3-day cleanup is active.</strong> Every change and sign-in is logged here, and entries older than{" "}
+            <strong>3 days (72 hours)</strong> are automatically deleted in Spark-safe batches so storage stays clean.
+          </p>
+        </div>
+
+        <div className="card space-y-4 p-4 md:p-5">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-[240px] flex-1 space-y-1 text-sm font-semibold text-foreground">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground">
+                <Search size={13} /> Search
+              </span>
+              <input
+                className="field"
+                placeholder="Name, action, entity, IP..."
+                value={qInput}
+                onChange={(event) => setQInput(event.target.value)}
+              />
+            </label>
+            <label className="w-40 space-y-1 text-xs font-bold text-muted-foreground">
+              Event
+              <select className="field mt-1" value={type} onChange={(event) => setType(event.target.value)}>
+                {TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="w-44 space-y-1 text-xs font-bold text-muted-foreground">
+              Module
+              <select className="field mt-1" value={module} onChange={(event) => setModule(event.target.value)}>
+                <option value="">All modules</option>
+                {modules.map((item) => (
+                  <option key={item} value={item}>
+                    {item.replace(/_/g, " ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="w-40 space-y-1 text-xs font-bold text-muted-foreground">
+              From
+              <input type="date" className="field mt-1" value={from} onChange={(event) => setFrom(event.target.value)} />
+            </label>
+            <label className="w-40 space-y-1 text-xs font-bold text-muted-foreground">
+              To
+              <input type="date" className="field mt-1" value={to} onChange={(event) => setTo(event.target.value)} />
+            </label>
+            {filtersActive && (
+              <button type="button" className="btn-secondary" onClick={clearFilters}>
+                Clear
+              </button>
+            )}
+          </div>
+          <p className="text-xs font-semibold text-muted-foreground">
+            {loading && !entries.length
+              ? "Loading activity..."
+              : `${total} matching event${total === 1 ? "" : "s"} in the last 3 days${
+                  truncated ? " — showing the most recent 800 entries per source" : ""
+                }`}
+          </p>
+        </div>
+
+        {error && (
+          <div className="flex items-center gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
+            <AlertCircle size={16} /> {error}
+          </div>
+        )}
+
+        <div className="card overflow-hidden">
+          {loading && !entries.length ? (
+            <div className="divide-y divide-border p-4">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex animate-pulse items-center justify-between gap-4 py-3">
+                  <div className="h-4 w-28 rounded bg-muted" />
+                  <div className="h-4 w-36 rounded bg-muted" />
+                  <div className="h-6 w-20 rounded-full bg-muted" />
+                  <div className="h-4 flex-1 rounded bg-muted" />
+                </div>
               ))}
-            </select>
-          </label>
-          <label className="w-44 space-y-1 text-sm font-semibold text-[#303247]">
-            Module
-            <select className="field" value={module} onChange={(event) => setModule(event.target.value)}>
-              <option value="">All modules</option>
-              {modules.map((item) => (
-                <option key={item} value={item}>
-                  {item.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="w-40 space-y-1 text-sm font-semibold text-[#303247]">
-            From
-            <input type="date" className="field" value={from} onChange={(event) => setFrom(event.target.value)} />
-          </label>
-          <label className="w-40 space-y-1 text-sm font-semibold text-[#303247]">
-            To
-            <input type="date" className="field" value={to} onChange={(event) => setTo(event.target.value)} />
-          </label>
-          {filtersActive && (
-            <button type="button" className="btn-secondary" onClick={clearFilters}>
-              Clear
-            </button>
+            </div>
+          ) : entries.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 p-10 text-center">
+              <ScrollText size={28} className="text-muted-foreground" />
+              <p className="text-sm font-semibold text-muted-foreground">No activity in the last 3 days matches these filters.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[840px] text-sm">
+                <thead className="border-b border-border bg-[#eef2ff] text-left text-[11px] font-extrabold uppercase tracking-wider text-primary dark:bg-primary/15">
+                  <tr>
+                    <th className="px-4 py-3">When</th>
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Activity</th>
+                    <th className="px-4 py-3">Module</th>
+                    <th className="px-4 py-3">Event Details &amp; Changes</th>
+                    <th className="px-4 py-3">IP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {entries.map((entry) => {
+                    const category = categoryOf(entry.action);
+                    const expanded = expandedId === entry.id;
+                    return (
+                      <Fragment key={entry.id}>
+                        <tr
+                          className="cursor-pointer align-top transition hover:bg-muted/40"
+                          onClick={() => setExpandedId(expanded ? null : entry.id)}
+                        >
+                          <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-foreground">{formatWhen(entry.createdAt)}</td>
+                          <td className="px-4 py-3">
+                            <div className="font-bold text-foreground">{entry.actorName || entry.actorId || "System"}</div>
+                            <div className="text-[11px] font-semibold capitalize text-muted-foreground">{roleLabel(entry.actorRole)}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-extrabold capitalize ${BADGE_CLASS[category]}`}>
+                              {verbLabel(entry.action)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs font-bold capitalize text-muted-foreground">{moduleLabel(entry)}</td>
+                          <td className="max-w-[380px] px-4 py-3 text-xs text-foreground">
+                            <p className="truncate font-semibold">{entry.description || entry.entityId || "--"}</p>
+                            {entry.diffs && entry.diffs.length > 0 && (
+                              <div className="mt-1.5 space-y-1 rounded-xl border border-border bg-muted/40 px-2.5 py-2 text-[11px]">
+                                {entry.diffs.slice(0, 3).map((d, idx) => (
+                                  <div key={`${d.field}-${idx}`} className="flex flex-wrap items-center gap-1">
+                                    <span className="font-bold capitalize text-muted-foreground">{d.field}:</span>
+                                    <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-rose-600 dark:text-rose-400">
+                                      {d.from}
+                                    </span>
+                                    <span className="text-muted-foreground">→</span>
+                                    <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                                      {d.to}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-muted-foreground">{entry.ipAddress || "--"}</td>
+                        </tr>
+                        {expanded && (
+                          <tr className="bg-muted/25">
+                            <td colSpan={6} className="px-4 py-4">
+                              <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                                <div>
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">Action</dt>
+                                  <dd className="mt-1 font-semibold text-foreground">{entry.action}</dd>
+                                </div>
+                                <div>
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">User ID</dt>
+                                  <dd className="mt-1 break-all font-semibold text-foreground">{entry.actorId || "--"}</dd>
+                                </div>
+                                <div>
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">Entity</dt>
+                                  <dd className="mt-1 break-all font-semibold text-foreground">
+                                    {entry.entityType || "--"}
+                                    {entry.entityId ? ` / ${entry.entityId}` : ""}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">Source</dt>
+                                  <dd className="mt-1 font-semibold text-foreground">{entry.source || "app"}</dd>
+                                </div>
+                                <div className="sm:col-span-2">
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">Request / Description</dt>
+                                  <dd className="mt-1 break-all font-semibold text-foreground">{entry.description || "--"}</dd>
+                                </div>
+                                <div className="sm:col-span-2">
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">Device</dt>
+                                  <dd className="mt-1 break-all font-semibold text-foreground">{entry.deviceInfo || "--"}</dd>
+                                </div>
+                              </dl>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {hasMore && (
+            <div className="border-t border-border p-4 text-center">
+              <button type="button" className="btn-secondary" onClick={() => void loadPage(offset + 100, true)} disabled={loading}>
+                {loading ? <Loader2 size={16} className="animate-spin" /> : null} Load more
+              </button>
+            </div>
           )}
         </div>
-        <p className="text-xs font-semibold text-[#7d86a8]">
-          {loading && !entries.length
-            ? "Loading activity..."
-            : `${total} matching event${total === 1 ? "" : "s"}${truncated ? " — showing the most recent 800 entries per source" : ""}`}
-        </p>
-      </div>
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#ffd5da] bg-[#ffebed] px-4 py-3 text-sm font-semibold text-[#c83f4d]">
-          <AlertCircle size={16} /> {error}
-        </div>
-      )}
-
-      <div className="card overflow-hidden">
-        {loading && !entries.length ? (
-          <div className="flex items-center justify-center gap-2 p-10 text-sm font-semibold text-[#7d86a8]">
-            <Loader2 size={18} className="animate-spin" /> Loading activity...
-          </div>
-        ) : entries.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 p-10 text-center">
-            <ScrollText size={28} className="text-[#a4abc5]" />
-            <p className="text-sm font-semibold text-[#5c6485]">No activity matches these filters.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
-              <thead className="bg-[#f6f7fb] text-left text-xs font-bold uppercase tracking-wide text-[#7d86a8]">
-                <tr>
-                  <th className="px-4 py-3">When</th>
-                  <th className="px-4 py-3">Who</th>
-                  <th className="px-4 py-3">Action</th>
-                  <th className="px-4 py-3">Module</th>
-                  <th className="px-4 py-3">Details</th>
-                  <th className="px-4 py-3">IP</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#eef0f6]">
-                {entries.map((entry) => {
-                  const category = categoryOf(entry.action);
-                  const expanded = expandedId === entry.id;
-                  return (
-                    <Fragment key={entry.id}>
-                      <tr
-                        className="cursor-pointer align-top transition hover:bg-[#f9fafd]"
-                        onClick={() => setExpandedId(expanded ? null : entry.id)}
-                      >
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-[#303247]">{formatWhen(entry.createdAt)}</td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-[#1f2136]">{entry.actorName || entry.actorId || "System"}</div>
-                          <div className="text-xs font-semibold capitalize text-[#7d86a8]">{roleLabel(entry.actorRole)}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ${BADGE_CLASS[category]}`}>
-                            {verbLabel(entry.action)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-semibold capitalize text-[#5c6485]">{moduleLabel(entry)}</td>
-                        <td className="max-w-[320px] px-4 py-3 text-[#5c6485]">
-                          <p className="truncate">{entry.description || entry.entityId || "--"}</p>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#7d86a8]">{entry.ipAddress || "--"}</td>
-                      </tr>
-                      {expanded && (
-                        <tr className="bg-[#f9fafd]">
-                          <td colSpan={6} className="px-4 py-4">
-                            <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                              <div>
-                                <dt className="font-bold uppercase tracking-wide text-[#a4abc5]">Action</dt>
-                                <dd className="mt-1 font-semibold text-[#303247]">{entry.action}</dd>
-                              </div>
-                              <div>
-                                <dt className="font-bold uppercase tracking-wide text-[#a4abc5]">User ID</dt>
-                                <dd className="mt-1 break-all font-semibold text-[#303247]">{entry.actorId || "--"}</dd>
-                              </div>
-                              <div>
-                                <dt className="font-bold uppercase tracking-wide text-[#a4abc5]">Entity</dt>
-                                <dd className="mt-1 break-all font-semibold text-[#303247]">
-                                  {entry.entityType || "--"}
-                                  {entry.entityId ? ` / ${entry.entityId}` : ""}
-                                </dd>
-                              </div>
-                              <div>
-                                <dt className="font-bold uppercase tracking-wide text-[#a4abc5]">Source</dt>
-                                <dd className="mt-1 font-semibold text-[#303247]">{entry.source || "app"}</dd>
-                              </div>
-                              <div className="sm:col-span-2">
-                                <dt className="font-bold uppercase tracking-wide text-[#a4abc5]">Request / Description</dt>
-                                <dd className="mt-1 break-all font-semibold text-[#303247]">{entry.description || "--"}</dd>
-                              </div>
-                              <div className="sm:col-span-2">
-                                <dt className="font-bold uppercase tracking-wide text-[#a4abc5]">Device</dt>
-                                <dd className="mt-1 break-all font-semibold text-[#303247]">{entry.deviceInfo || "--"}</dd>
-                              </div>
-                            </dl>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {hasMore && (
-          <div className="border-t border-[#eef0f6] p-4 text-center">
-            <button type="button" className="btn-secondary" onClick={() => void loadPage(offset + 100, true)} disabled={loading}>
-              {loading ? <Loader2 size={16} className="animate-spin" /> : null} Load more
-            </button>
-          </div>
-        )}
-      </div>
       </section>
     </>
   );

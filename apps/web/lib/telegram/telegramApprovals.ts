@@ -4,11 +4,13 @@ import { createAttendanceDocumentId, employeeIdToInternalEmail, isValidRole, typ
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { reviewApprovalRequest } from "@/lib/approvalEngine";
 import { writeAuditLog } from "@/lib/auditLog";
+import { decideChangeRequest } from "@/lib/changeApprovals";
 import { decideConcessionRequest } from "@/lib/concessionApproval";
+import { reviewLeaveRequest } from "@/lib/leaveReview";
 import { decidePayrollAccessRequest, expireStalePayrollAccessRequests, type PayrollAccessRequest } from "@/lib/payrollAccess";
 import { roleHasPermission } from "@/lib/rbacAdmin";
 import { matchAuthorizedTelegramMapping } from "./telegramAuth";
-import { normalizeAlertCategory } from "./telegramBot";
+import { normalizeAlertCategory, syncTelegramApprovalCards } from "./telegramBot";
 import { getTelegramSettings } from "./telegramSettings";
 import type { TelegramApprovalSource, TelegramPendingApprovalItem } from "./telegramTypes";
 
@@ -82,7 +84,9 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
   const db = adminDb();
   await expireStalePayrollAccessRequests().catch(() => 0);
 
-  const [approvalsSnap, concessionsSnap, payrollSnap, passwordSnap] = await Promise.all([
+  const isApprover = ["super_admin", "admin", "principal"].includes(actor.erpRole);
+
+  const [approvalsSnap, concessionsSnap, payrollSnap, passwordSnap, leaveSnap, changeSnap] = await Promise.all([
     db.collection("approval_requests").where("status", "==", "pending").limit(40).get().catch(() => null),
     db.collection("concessions").where("status", "==", "pending").limit(40).get().catch(() => null),
     actor.erpRole === "super_admin"
@@ -90,6 +94,12 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
       : Promise.resolve(null),
     actor.erpRole === "super_admin" || actor.erpRole === "admin"
       ? db.collection("password_reset_requests").where("status", "==", "open").limit(40).get().catch(() => null)
+      : Promise.resolve(null),
+    isApprover
+      ? db.collection("leave_requests").where("status", "==", "pending").limit(40).get().catch(() => null)
+      : Promise.resolve(null),
+    isApprover
+      ? db.collection("approvals").where("status", "==", "pending").limit(40).get().catch(() => null)
       : Promise.resolve(null)
   ]);
 
@@ -176,6 +186,41 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
     });
   });
 
+  leaveSnap?.docs.forEach((doc) => {
+    const d = doc.data() as Record<string, unknown>;
+    const teacherName = String(d.teacherName || d.employeeId || d.teacherId || "Staff");
+    items.push({
+      key: `leave_request:${doc.id}`,
+      source: "leave_request",
+      sourceId: doc.id,
+      category: "leave_request",
+      title: `Leave Request — ${teacherName}`,
+      subtitle: `${String(d.startDate || "")} to ${String(d.endDate || "")}`,
+      description: String(d.reason || "Casual leave application"),
+      requestedBy: teacherName,
+      requestedAt: isoDate(d.requestedAt),
+      meta: { teacherId: d.teacherId, startDate: d.startDate, endDate: d.endDate }
+    });
+  });
+
+  changeSnap?.docs.forEach((doc) => {
+    const d = doc.data() as Record<string, unknown>;
+    const entity = String(d.entity || "record").replaceAll("_", " ");
+    const action = String(d.action || "edit").toUpperCase();
+    items.push({
+      key: `change_request:${doc.id}`,
+      source: "change_request",
+      sourceId: doc.id,
+      category: "change_request",
+      title: `${action} ${entity} — ${String(d.entityId || "").slice(0, 12)}`,
+      subtitle: `Requested by ${String(d.requestedByName || d.requestedBy || "Staff")}`,
+      description: String(d.note || `${action} approval for ${entity}`),
+      requestedBy: String(d.requestedByName || d.requestedBy || "Staff"),
+      requestedAt: isoDate(d.createdAt),
+      meta: { entity: d.entity, entityId: d.entityId, action: d.action }
+    });
+  });
+
   return items.sort((a, b) => (b.requestedAt || "").localeCompare(a.requestedAt || ""));
 }
 
@@ -216,7 +261,7 @@ export async function decideTelegramApproval(params: {
   sourceId: string;
   decision: "approved" | "rejected";
   actor: AuthorizedTelegramActor;
-  channel: "telegram_bot" | "telegram_mini_app";
+  channel: "telegram_bot" | "telegram_mini_app" | "web";
   notes?: string;
   tempPassword?: string;
 }): Promise<
@@ -225,7 +270,10 @@ export async function decideTelegramApproval(params: {
 > {
   const { actor, channel, decision, source, sourceId } = params;
   const cleanNotes = (params.notes ?? "").trim();
-  const auditLabel = `${actor.erpName}${actor.telegramUsername ? ` (@${actor.telegramUsername})` : ""} via Telegram`;
+  const isTelegram = channel === "telegram_bot" || channel === "telegram_mini_app";
+  const auditLabel = isTelegram
+    ? `${actor.erpName}${actor.telegramUsername ? ` (@${actor.telegramUsername})` : ""} via Telegram`
+    : `${actor.erpName} via Web / Desktop ERP`;
 
   if (source === "approval") {
     const snap = await adminDb().collection("approval_requests").doc(sourceId).get();
@@ -456,6 +504,88 @@ export async function decideTelegramApproval(params: {
       message: `Password reset approved for ${target.loginId}.`,
       temporaryPassword: chosenPass
     };
+  }
+
+  if (source === "leave_request") {
+    if (!["super_admin", "admin", "principal"].includes(actor.erpRole)) {
+      return { ok: false, statusCode: 403, error: "Admin or Principal role required for leave approvals." };
+    }
+    const db = adminDb();
+    const snap = await db.collection("leave_requests").doc(sourceId).get();
+    if (!snap.exists) {
+      return { ok: false, statusCode: 404, error: "Leave request not found." };
+    }
+    const data = snap.data() as Record<string, unknown>;
+    if (String(data.status ?? "").toLowerCase() !== "pending") {
+      return { ok: false, statusCode: 409, error: `Leave request is already ${String(data.status || "processed")}.` };
+    }
+    const reviewRes = await reviewLeaveRequest(
+      db,
+      sourceId,
+      decision,
+      cleanNotes || auditLabel,
+      actor.erpUid
+    );
+    if (!reviewRes.ok) {
+      return { ok: false, statusCode: 400, error: reviewRes.error || "Unable to review leave request." };
+    }
+    await writeAuditLog({
+      action: decision === "approved" ? "approval.approved" : "approval.rejected",
+      entityType: "leave_request",
+      entityId: sourceId,
+      actorId: actor.erpUid,
+      actorRole: actor.erpRole,
+      reason: cleanNotes || undefined,
+      newValues: {
+        status: decision,
+        channel,
+        telegramUserId: actor.telegramUserId,
+        telegramUsername: actor.telegramUsername
+      }
+    });
+    const title = `Leave Request (${String(data.teacherName || sourceId)})`;
+    return { ok: true, title, message: `${title} ${decision}.` };
+  }
+
+  if (source === "change_request") {
+    if (!["super_admin", "admin", "principal"].includes(actor.erpRole)) {
+      return { ok: false, statusCode: 403, error: "Admin or Principal role required for change approvals." };
+    }
+    const snap = await adminDb().collection("approvals").doc(sourceId).get();
+    if (!snap.exists) {
+      return { ok: false, statusCode: 404, error: "Change request not found." };
+    }
+    const data = snap.data() as Record<string, unknown>;
+    if (String(data.status ?? "").toLowerCase() !== "pending") {
+      return { ok: false, statusCode: 409, error: `Change request is already ${String(data.status || "processed")}.` };
+    }
+    try {
+      const updated = await decideChangeRequest(sourceId, decision, actor.erpUid);
+      await adminDb()
+        .collection("approvals")
+        .doc(sourceId)
+        .set({ channel, decidedByName: actor.erpName }, { merge: true })
+        .catch(() => undefined);
+      await writeAuditLog({
+        action: decision === "approved" ? "approval.approved" : "approval.rejected",
+        entityType: String(updated.entity || "change_request"),
+        entityId: String(updated.entityId || sourceId),
+        actorId: actor.erpUid,
+        actorRole: actor.erpRole,
+        reason: cleanNotes || undefined,
+        newValues: {
+          status: decision,
+          channel,
+          telegramUserId: actor.telegramUserId,
+          telegramUsername: actor.telegramUsername
+        }
+      });
+      const title = `${String(updated.action || "Edit").toUpperCase()} ${String(updated.entity || "record")}`;
+      return { ok: true, title, message: `${title} ${decision}.` };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to process change request";
+      return { ok: false, statusCode: /already/i.test(msg) ? 409 : 400, error: msg };
+    }
   }
 
   return { ok: false, statusCode: 400, error: "Unsupported approval source." };

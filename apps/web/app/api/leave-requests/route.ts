@@ -3,6 +3,7 @@ import { leaveRequestCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAuthenticated, resolveRole, serializeDoc } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 
 async function getTeacherForToken(uid: string, teacherId?: unknown) {
   const db = adminDb();
@@ -89,6 +90,16 @@ export async function POST(req: Request) {
         status: "open",
         createdAt: requestedAt
       });
+    });
+
+    await sendTelegramApprovalAlert({
+      source: "leave_request",
+      sourceId: requestRef.id,
+      category: "leave_request",
+      title: `Leave Request — ${String(teacherData.fullName ?? teacher.id)}`,
+      requestedBy: String(teacherData.fullName ?? decodedToken.uid),
+      description: parsed.reason,
+      details: [`Dates: ${parsed.startDate} to ${parsed.endDate}`]
     });
 
     return NextResponse.json({ ok: true, requestId: requestRef.id, message: "Leave request sent to admin." });

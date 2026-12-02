@@ -16,7 +16,9 @@ export const DEFAULT_TELEGRAM_ALERTS: TelegramAlertPreferences = {
   receipt_cancel: true,
   payroll_unlock: true,
   password_override: true,
-  attendance_override: true
+  attendance_override: true,
+  leave_request: true,
+  change_request: true
 };
 
 export function defaultTelegramMiniAppUrl(): string {
@@ -90,7 +92,9 @@ function normalizeRecord(raw: Record<string, unknown> | undefined): TelegramSett
       receipt_cancel: alertsRaw.receipt_cancel !== false,
       payroll_unlock: alertsRaw.payroll_unlock !== false,
       password_override: alertsRaw.password_override !== false,
-      attendance_override: alertsRaw.attendance_override !== false
+      attendance_override: alertsRaw.attendance_override !== false,
+      leave_request: alertsRaw.leave_request !== false,
+      change_request: alertsRaw.change_request !== false
     },
     lastAlertAt: typeof data.lastAlertAt === "string" ? data.lastAlertAt : undefined,
     lastAlertStatus:
@@ -186,7 +190,9 @@ export async function saveTelegramSettings(
       receipt_cancel: input.alerts?.receipt_cancel ?? existing.alerts.receipt_cancel,
       payroll_unlock: input.alerts?.payroll_unlock ?? existing.alerts.payroll_unlock,
       password_override: input.alerts?.password_override ?? existing.alerts.password_override,
-      attendance_override: input.alerts?.attendance_override ?? existing.alerts.attendance_override
+      attendance_override: input.alerts?.attendance_override ?? existing.alerts.attendance_override,
+      leave_request: input.alerts?.leave_request ?? existing.alerts.leave_request,
+      change_request: input.alerts?.change_request ?? existing.alerts.change_request
     },
     updatedAt: new Date().toISOString(),
     updatedBy: actorUid

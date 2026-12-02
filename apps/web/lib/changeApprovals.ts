@@ -6,6 +6,7 @@ import type { Permission, Role } from "@sri-narayana/shared";
 import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { writeAuditLog } from "@/lib/auditLog";
+import { sendTelegramApprovalAlert, syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 const COLLECTION = "approvals";
 
@@ -124,6 +125,14 @@ export async function createChangeRequest(input: {
     updatedAt: now
   });
   void notifyApprovers(input.entity, input.action, input.requestedByName).catch(() => undefined);
+  await sendTelegramApprovalAlert({
+    source: "change_request",
+    sourceId: ref.id,
+    category: "change_request",
+    title: `${input.action.toUpperCase()} ${input.entity.replaceAll("_", " ")} (${input.entityId.slice(0, 12)})`,
+    requestedBy: input.requestedByName || input.requestedBy,
+    description: typeof input.note === "string" ? input.note : ""
+  });
   return ref.id;
 }
 
@@ -199,6 +208,13 @@ export async function decideChangeRequest(
     console.error("[Approvals] audit log write failed:", auditError);
   }
   const fresh = await ref.get();
+  await syncTelegramApprovalCards({
+    source: "change_request",
+    sourceId: id,
+    decision,
+    actorName: deciderUid,
+    channelLabel: "Web / Desktop ERP"
+  });
   return serialize<ChangeRequest>(fresh);
 }
 

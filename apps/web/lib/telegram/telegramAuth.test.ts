@@ -68,7 +68,9 @@ test("matchAuthorizedTelegramMapping blocks unauthorized chats and unmapped acco
       receipt_cancel: true,
       payroll_unlock: true,
       password_override: true,
-      attendance_override: true
+      attendance_override: true,
+      leave_request: true,
+      change_request: true
     }
   };
 
