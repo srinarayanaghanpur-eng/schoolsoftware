@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { authorizePortalRequest, verifyStudentLinked } from "@/lib/portalHelpers";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
+  const portalGate = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.attendance);
+  if (portalGate) return portalGate;
+
   const access = await authorizePortalRequest(req);
   if (!access.ok) {
     return NextResponse.json(

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 import { useAuth } from "@/components/AuthProvider";
 
 export default function UnauthorizedPage() {
@@ -13,15 +15,20 @@ export default function UnauthorizedPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f4f7f3] p-6">
+    <main className="grid min-h-screen place-items-center bg-background p-6 text-foreground">
       <div className="card max-w-md p-6 text-center">
-        <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-stone-500">NarayanaOS</p>
-        <h1 className="mt-2 text-2xl font-semibold">Unauthorized</h1>
-        <p className="mt-2 text-sm text-stone-500">Your account does not have access to this area.</p>
-        <button type="button" className="btn-primary mt-4" onClick={() => void backToLogin()}>
-          Back to login
-        </button>
-        <p className="mt-5 text-xs font-medium text-stone-400">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
+        <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-muted-foreground">NarayanaOS</p>
+        <h1 className="mt-2 text-2xl font-semibold text-foreground">Unauthorized</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Your account does not have access to this area.</p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <Link href="/" className="btn-secondary">
+            Go to home
+          </Link>
+          <button type="button" className="btn-primary" onClick={() => void backToLogin()}>
+            Back to login
+          </button>
+        </div>
+        <p className="mt-5 text-xs font-medium text-muted-foreground">© 2026 {SCHOOL_CONTACT.name} · Powered by NarayanaOS</p>
       </div>
     </main>
   );

@@ -138,6 +138,7 @@ const FINANCE_CALC_PREFIXES = [
 // the admin navigation or they leak into the portal sidebar (duplicate Dashboard, etc.).
 const portalNav: NavItem[] = [
   { href: "/portal", label: "Dashboard", module: "portal", icon: LayoutDashboard },
+  { href: "/portal/attendance", label: "Attendance", module: "portal", icon: ClipboardCheck },
   { href: "/portal/homework", label: "Homework", module: "portal", icon: BookOpenCheck, activePrefixes: ["/portal/homework"] },
   { href: "/portal/fees", label: "Fees", module: "portal", icon: IndianRupee },
   { href: "/portal/exams", label: "Exams", module: "portal", icon: GraduationCap },
@@ -195,6 +196,21 @@ const pageTitles: Record<string, string> = {
   "/admin/calendar": "Timetable",
   "/admin/holidays": "Holidays",
   "/admin/settings/academic-years": "Academic Years",
+  "/admin/academic-years": "Academic Years",
+  "/admin/portal": "Portal & Module Switches",
+  "/admin/templates": "Templates & Uploads",
+  "/admin/schools": "Multi-School Manager",
+  "/admin/branches": "Branches",
+  "/admin/student-attendance": "Student Attendance",
+  "/admin/face-attendance": "Face Attendance",
+  "/admin/face-attendance/enroll": "Enroll Face Attendance",
+  "/admin/fee-reports": "Fee Reports",
+  "/admin/notices/circulars": "Circulars",
+  "/admin/academics": "Academics",
+  "/admin/exams": "Examinations",
+  "/admin/library": "Library",
+  "/admin/hostel": "Hostel",
+  "/admin/inventory": "Inventory",
   "/admin/promotions": "Promotion",
   "/admin/users": "Users & Roles",
   "/admin/approvals": "Approvals",
@@ -222,6 +238,13 @@ const pageTitles: Record<string, string> = {
   "/admin/timetable": "Timetable",
   "/admin/certificates": "Certificates",
   "/admin/id-cards": "ID Cards",
+  "/admin/transport": "Transport",
+  "/admin/transport/drivers": "Drivers",
+  "/admin/transport/fuel-logs": "Fuel Logs",
+  "/admin/transport/daily-km": "Daily KM",
+  "/admin/transport/maintenance": "Maintenance",
+  "/admin/transport/insurance": "Insurance",
+  "/admin/transport/bus-finance": "Bus Finance / EMI",
   "/admin/transport/trips": "Driver Trips",
   "/admin/transport/live-map": "Live Bus Map",
   "/admin/ai-agent": "AI Agent",
@@ -231,31 +254,55 @@ const pageTitles: Record<string, string> = {
 };
 
 const routeModules: Array<{ prefix: string; module: Module }> = [
+  { prefix: "/admin/transport/bus-finance", module: "bus_finance" },
+  { prefix: "/admin/transport", module: "transport" },
   { prefix: "/admin/finance", module: "fees" },
   { prefix: "/admin/fee-concessions", module: "fees" },
   { prefix: "/admin/fee-structures", module: "fees" },
   { prefix: "/admin/fee-fine-rules", module: "fees" },
   { prefix: "/admin/fee-challans", module: "fees" },
+  { prefix: "/admin/fee-reports", module: "fees" },
   { prefix: "/admin/settings/academic-years", module: "academic_years" },
+  { prefix: "/admin/academic-years", module: "academic_years" },
   { prefix: "/admin/teachers", module: "staff" },
   { prefix: "/admin/attendance", module: "attendance" },
+  { prefix: "/admin/my-attendance", module: "attendance" },
+  { prefix: "/admin/face-attendance", module: "attendance" },
   { prefix: "/admin/reports", module: "reports" },
   { prefix: "/admin/payments", module: "fees" },
   { prefix: "/admin/fee-reminders", module: "fee_reminders" },
   { prefix: "/admin/salary", module: "payroll" },
   { prefix: "/admin/notifications", module: "communication" },
+  { prefix: "/admin/notices", module: "communication" },
+  { prefix: "/admin/messages", module: "communication" },
+  { prefix: "/admin/communications", module: "communication" },
+  { prefix: "/admin/academics", module: "academics" },
+  { prefix: "/admin/timetable", module: "academics" },
   { prefix: "/admin/calendar", module: "academics" },
   { prefix: "/admin/holidays", module: "academics" },
+  { prefix: "/admin/exams", module: "exams" },
+  { prefix: "/admin/online-exams", module: "exams" },
+  { prefix: "/admin/report-cards", module: "exams" },
+  { prefix: "/admin/homework", module: "exams" },
+  { prefix: "/admin/portal", module: "settings" },
+  { prefix: "/admin/templates", module: "settings" },
+  { prefix: "/admin/schools", module: "settings" },
+  { prefix: "/admin/branches", module: "settings" },
   { prefix: "/admin/settings", module: "settings" },
   { prefix: "/admin/biometric", module: "settings" },
   { prefix: "/admin/backup", module: "settings" },
+  { prefix: "/admin/approvals", module: "settings" },
   { prefix: "/admin/promotions", module: "promotions" },
   { prefix: "/admin/students", module: "students" },
+  { prefix: "/admin/student-attendance", module: "students" },
   { prefix: "/admin/student-records", module: "students" },
+  { prefix: "/admin/id-cards", module: "students" },
+  { prefix: "/admin/admission-form", module: "students" },
   { prefix: "/admin/parents", module: "parents" },
-  { prefix: "/admin/messages", module: "communication" },
-  { prefix: "/admin/communications", module: "communication" },
-  { prefix: "/admin/approvals", module: "settings" },
+  { prefix: "/admin/library", module: "library" },
+  { prefix: "/admin/hostel", module: "hostel" },
+  { prefix: "/admin/inventory", module: "inventory" },
+  { prefix: "/admin/certificates", module: "certificates" },
   { prefix: "/admin/users", module: "users" },
   { prefix: "/portal", module: "portal" },
   { prefix: "/admin/dashboard", module: "dashboard" },
@@ -608,22 +655,35 @@ function AcademicYearBadge() {
   );
 }
 
-function AccessDeniedState({ module, disabledByAdmin = false }: { module?: Module; disabledByAdmin?: boolean }) {
+function AccessDeniedState({
+  module,
+  disabledByAdmin = false,
+  homeHref = "/admin/dashboard"
+}: {
+  module?: Module;
+  disabledByAdmin?: boolean;
+  homeHref?: string;
+}) {
   return (
     <section className="p-4 md:p-7">
       <div className="card flex max-w-2xl items-start gap-4 p-5">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ffebed] text-[#d84d5b]">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ffebed] text-[#d84d5b] dark:bg-red-950/50 dark:text-red-400">
           <ShieldAlert size={22} />
         </span>
-        <div>
-          <h2 className="text-lg font-extrabold text-foreground">
-            {disabledByAdmin ? "Feature disabled" : "Access denied"}
-          </h2>
-          <p className="mt-1 text-sm font-medium text-muted-foreground">
-            {disabledByAdmin
-              ? "This portal or module has been turned off by the school administration."
-              : `Your role does not have permission to open ${module ? module.replace("_", " ") : "this page"}.`}
-          </p>
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-lg font-extrabold text-foreground">
+              {disabledByAdmin ? "Feature disabled" : "Access denied"}
+            </h2>
+            <p className="mt-1 text-sm font-medium text-muted-foreground">
+              {disabledByAdmin
+                ? "This portal or module has been turned off by the school administration."
+                : `Your role does not have permission to open ${module ? module.replace("_", " ") : "this page"}.`}
+            </p>
+          </div>
+          <Link href={homeHref} className="btn-secondary inline-flex w-fit items-center gap-2 text-xs">
+            Go to home
+          </Link>
         </div>
       </div>
     </section>
@@ -639,7 +699,7 @@ function AccessDeniedState({ module, disabledByAdmin = false }: { module?: Modul
  * Driven by browser online/offline events plus API_STATUS_EVENT emitted by
  * adminApiClient whenever a request fails or is served from cache.
  */
-type NetStatus = "online" | "offline" | "reconnecting" | "stale" | "failed";
+type NetStatus = "online" | "offline" | "reconnecting" | "stale" | "failed" | "quota";
 
 function OfflineBanner() {
   const [status, setStatus] = useState<NetStatus>("online");
@@ -662,13 +722,18 @@ function OfflineBanner() {
       timerRef.current = setTimeout(() => setStatus("online"), 2500);
     };
     const handleApiStatus = (event: Event) => {
-      const type = (event as CustomEvent<{ type?: string }>).detail?.type;
+      const detail = (event as CustomEvent<{ type?: string; status?: number }>).detail;
+      const type = detail?.type;
       // Browser-level offline state wins over per-request signals.
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
       if (type === "ok") {
-        setStatus((prev) => (prev === "stale" || prev === "failed" ? "online" : prev));
+        setStatus((prev) => (prev === "stale" || prev === "failed" || prev === "quota" ? "online" : prev));
       } else if (type === "stale-served" || type === "request-failed") {
-        setStatus(type === "stale-served" ? "stale" : "failed");
+        if (detail?.status === 429) {
+          setStatus("quota");
+        } else {
+          setStatus(type === "stale-served" ? "stale" : "failed");
+        }
         // Auto-dismiss: a single failed request shouldn't leave a permanent
         // red bar. It reappears if the next request fails too.
         clearTimer();
@@ -699,6 +764,11 @@ function OfflineBanner() {
     stale: {
       className: "bg-slate-600",
       text: "Connection problem — showing saved data.",
+      retry: true
+    },
+    quota: {
+      className: "bg-amber-600",
+      text: "Daily database quota paused — showing saved data or retrying shortly.",
       retry: true
     },
     failed: { className: "bg-rose-600", text: "Request failed.", retry: true }
@@ -1329,7 +1399,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 : "md:ml-[80px] lg:ml-[312px]"
         )}
       >
-        <header className="sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur md:min-h-[72px] md:gap-4 md:px-6 md:py-3 print:hidden">
+        <header className="sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center gap-2 border-b border-border bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur md:min-h-[72px] md:gap-3 md:px-6 md:py-3 print:hidden">
           <button
             ref={mobileMenuButtonRef}
             type="button"
@@ -1354,14 +1424,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             {mainNavCollapsed ? <ChevronRight size={19} /> : <ChevronLeft size={19} />}
           </button>
-          <div className="min-w-0 flex-1 md:min-w-[170px]">
+          <div className="min-w-0 flex-1 md:min-w-[140px]">
             <h1 className="truncate text-lg font-extrabold tracking-tight text-foreground md:text-xl">
               {pathname === "/admin/dashboard" ? greetingForHour(now?.getHours()) : title}
             </h1>
             <p className="truncate text-xs font-medium text-muted-foreground"><HeaderDateLabel now={now} /></p>
           </div>
           <AcademicYearBadge />
-          <LiveClock className="hidden sm:inline-flex" />
+          <LiveClock className="hidden lg:inline-flex" />
           <DarkModeToggle />
           {role && canAccessModuleFromList(role, rolePermissions, "communication") && (
             <Link
@@ -1472,7 +1542,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="page-enter min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[76px] outline-none md:pb-0 print:overflow-visible print:pb-0 print:opacity-100"
         >
           <ErrorBoundary resetKey={pathname}>
-            {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin /> : routeDenied ? <AccessDeniedState module={currentModule} /> : (<>{!contextualSubnav && <SectionTabs />}{children}</>)}
+            {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : routeDenied ? <AccessDeniedState module={currentModule} homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : (<>{!contextualSubnav && <SectionTabs />}{children}</>)}
           </ErrorBoundary>
           {isPortalRole && !sessionLoading && !signingOut && (
             <footer className="mt-6 border-t border-border bg-card/60 px-4 py-6 text-center md:px-7">
@@ -1521,7 +1591,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             );
           }
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active =
+            pathname === item.href ||
+            (item.href !== "/portal" && item.href !== "/admin/dashboard" && pathname.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.href}

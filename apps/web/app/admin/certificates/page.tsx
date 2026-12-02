@@ -5,7 +5,7 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { openInternalRoute } from "@/lib/desktopBridge";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { Plus, X, Search, Download, FileText, Eye, Printer, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -64,7 +64,7 @@ const emptyForm = {
 };
 
 export default function CertificatesPage() {
-  const { role } = useAdminSession();
+  const { hasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
 
   const [certificates, setCertificates] = useState<Certificate[]>([]);
@@ -149,7 +149,7 @@ export default function CertificatesPage() {
       c.className.includes(search)
   );
 
-  if (!hasPermission(role, "certificates.view")) {
+  if (!hasPermission("certificates.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-red-500">Access denied.</div></section>;
   }
 
@@ -180,6 +180,11 @@ export default function CertificatesPage() {
             </select>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {hasPermission("settings.view") && (
+              <Link href="/admin/templates" className="btn-secondary inline-flex items-center gap-1.5">
+                <FileText size={15} /> Template Studio
+              </Link>
+            )}
             <Link
               href="/admin/certificates/manual-template"
               onClick={(event) => {
@@ -190,7 +195,7 @@ export default function CertificatesPage() {
             >
               <Printer size={15} /> Manual Template
             </Link>
-            {hasPermission(role, "certificates.create") && (
+            {hasPermission("certificates.create") && (
               <button className="btn-primary" onClick={() => setShowForm((v) => !v)}>
                 {showForm ? <X size={16} /> : <Plus size={16} />} Issue Certificate
               </button>
@@ -311,7 +316,7 @@ export default function CertificatesPage() {
                             <Printer size={14} />
                           </span>
                         )}
-                        {c.status === "draft" && hasPermission(role, "certificates.edit") && (
+                        {c.status === "draft" && hasPermission("certificates.edit") && (
                           <button
                             onClick={() => markIssued(c.id)}
                             className="rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/20"
@@ -319,7 +324,7 @@ export default function CertificatesPage() {
                             <Eye size={12} className="inline" /> Issue
                           </button>
                         )}
-                        {hasPermission(role, "certificates.delete") && (
+                        {hasPermission("certificates.delete") && (
                           <button onClick={() => remove(c.id)} className="rounded-lg p-1.5 text-red-400 hover:bg-red-50 hover:text-red-600">
                             <Trash2 size={14} />
                           </button>

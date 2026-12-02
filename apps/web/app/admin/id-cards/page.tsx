@@ -5,7 +5,6 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES, SECTION_OPTIONS } from "@/lib/studentClasses";
-import { hasPermission } from "@sri-narayana/shared";
 import { IdCard, Printer, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -109,10 +108,10 @@ function staffCard(staff: Staff): CardPerson {
 }
 
 export default function IdCardsPage() {
-  const { role } = useAdminSession();
+  const { hasPermission } = useAdminSession();
   const toast = usePopup();
-  const canViewStudents = hasPermission(role, "students.view");
-  const canViewStaff = hasPermission(role, "staff.view");
+  const canViewStudents = hasPermission("students.view");
+  const canViewStaff = hasPermission("staff.view");
 
   const [tab, setTab] = useState<"students" | "staff">("students");
   const [className, setClassName] = useState("");

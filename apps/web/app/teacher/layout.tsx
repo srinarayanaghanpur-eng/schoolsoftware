@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { DarkModeToggle } from "@/components/DarkModeToggle";
 import { TeacherNav } from "@/components/TeacherNav";
 import { TeacherPortalGuard } from "@/components/TeacherPortalGuard";
 
-export default function TeacherLayout({ children }: { children: React.ReactNode }) {
+export default function TeacherLayout({ children }: { children: ReactNode }) {
   return (
     <AuthGate role="teacher">
       <div className="erp-app min-h-screen bg-background text-foreground">

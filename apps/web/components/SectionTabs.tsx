@@ -7,7 +7,9 @@ import { usePathname } from "next/navigation";
 // a short list of single main buttons). Finance has its own FinanceSubnav.
 const GROUPS: { href: string; label: string }[][] = [
   [
-    { href: "/admin/attendance", label: "Records" },
+    { href: "/admin/attendance", label: "Staff Attendance" },
+    { href: "/admin/face-attendance", label: "Face Attendance" },
+    { href: "/admin/student-attendance", label: "Student Attendance" },
     { href: "/admin/reports", label: "Reports" }
   ],
   [
@@ -16,11 +18,14 @@ const GROUPS: { href: string; label: string }[][] = [
   ],
   [
     { href: "/admin/settings", label: "Settings" },
+    { href: "/admin/portal", label: "Portal Switches" },
+    { href: "/admin/branches", label: "Branches" },
     { href: "/admin/biometric", label: "Biometric Devices" },
     { href: "/admin/backup", label: "Backup & Restore" }
   ],
   [
     { href: "/admin/notices", label: "Notices" },
+    { href: "/admin/notices/circulars", label: "Circulars" },
     { href: "/admin/notifications", label: "Requests & Logs" }
   ],
   [

@@ -1,6 +1,7 @@
 import { requireAdmin, json } from "@/lib/apiUtils";
 import { getBranchById, getBranches, createBranch, updateBranch } from "@/lib/branchContext";
 import { writeAuditLog } from "@/lib/auditLog";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 function cleanString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -8,6 +9,9 @@ function cleanString(value: unknown) {
 
 export async function GET(req: Request) {
   try {
+    const portalGate = await requirePortalFeature((c) => c.modules.multiSchool);
+    if (portalGate) return portalGate;
+
     const decodedToken = await requireAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Admin access required" }, { status: 403 });
@@ -23,6 +27,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const portalGate = await requirePortalFeature((c) => c.modules.multiSchool);
+    if (portalGate) return portalGate;
+
     const decodedToken = await requireAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Admin access required" }, { status: 403 });
@@ -70,6 +77,9 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const portalGate = await requirePortalFeature((c) => c.modules.multiSchool);
+    if (portalGate) return portalGate;
+
     const decodedToken = await requireAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Admin access required" }, { status: 403 });

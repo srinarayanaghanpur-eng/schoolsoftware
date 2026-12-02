@@ -22,6 +22,7 @@ const PORTAL_SWITCHES: SwitchOption<"portals">[] = [
 ];
 
 const PARENT_TAB_SWITCHES: SwitchOption<"parentTabs">[] = [
+  { key: "attendance", label: "Daily Attendance", description: "Monthly student attendance status and percentage." },
   { key: "homework", label: "Homework", description: "Daily class homework & assignments." },
   { key: "fees", label: "Fees & Payments", description: "Fee summary, online payment, and receipts." },
   { key: "exams", label: "Exams & Marks", description: "Exam schedules, marks, and hall tickets." },
@@ -64,7 +65,9 @@ const MODULE_SWITCHES: SwitchOption<"modules">[] = [
   { key: "certificates", label: "Certificates", description: "Bonafide, TC, and custom certificates." },
   { key: "reports", label: "Reports", description: "Financial, student, and operational reports." },
   { key: "aiAgent", label: "AI Assistant", description: "School AI chat, fee summaries, and drafts." },
-  { key: "academicYears", label: "Academic Years", description: "Academic session switching and setup." }
+  { key: "academicYears", label: "Academic Years", description: "Academic session switching and setup." },
+  { key: "templatesStudio", label: "Document & Template Studio", description: "Upload and customize Certificate, ID Card, Report Card, Receipt, and Admission templates." },
+  { key: "multiSchool", label: "Multi-School & Multi-Branch Mode", description: "Enable multi-school tenant registry and campus branch switching (off by default for single day schools)." }
 ];
 
 function ToggleSwitch({
@@ -154,6 +157,29 @@ export default function PortalPage() {
     }
   };
 
+  const applyDaySchoolPreset = () => {
+    if (!canEdit) return;
+    setConfig({
+      ...DEFAULT_PORTAL_CONFIG,
+      modules: {
+        ...DEFAULT_PORTAL_CONFIG.modules,
+        hostel: false,
+        multiSchool: false
+      }
+    });
+  };
+
+  const enableMultiSchoolPreset = () => {
+    if (!canEdit) return;
+    setConfig((prev) => ({
+      ...prev,
+      modules: {
+        ...prev.modules,
+        multiSchool: true
+      }
+    }));
+  };
+
   const resetDefaults = () => {
     if (!canEdit) return;
     setConfig(DEFAULT_PORTAL_CONFIG);
@@ -167,8 +193,14 @@ export default function PortalPage() {
         action={
           canEdit ? (
             <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={applyDaySchoolPreset} disabled={saving || loading}>
+                Day School preset
+              </button>
+              <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={enableMultiSchoolPreset} disabled={saving || loading}>
+                Enable Multi-School
+              </button>
               <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={resetDefaults} disabled={saving || loading}>
-                <RotateCcw size={15} /> Enable all
+                <RotateCcw size={15} /> Reset defaults
               </button>
               <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => void save()} disabled={saving || loading}>
                 {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Save switches

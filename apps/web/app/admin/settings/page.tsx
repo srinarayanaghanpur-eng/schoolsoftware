@@ -11,13 +11,17 @@ import { PaymentUpiSettings } from "@/components/PaymentUpiSettings";
 import { TeacherGpsSettings } from "@/components/TeacherGpsSettings";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
-import { DEFAULT_SETTINGS, canAccessModuleFromList, type Module } from "@sri-narayana/shared";
+import { isAdminHrefEnabled } from "@/lib/portalConfig";
+import { usePortalConfig } from "@/lib/usePortalConfig";
+import { DEFAULT_SETTINGS, SCHOOL_CONTACT, canAccessModuleFromList, type Module } from "@sri-narayana/shared";
 import {
   BellRing,
+  Building2,
   CalendarRange,
   ChevronRight,
   CreditCard,
   DatabaseBackup,
+  FileStack,
   FileText,
   Fingerprint,
   GraduationCap,
@@ -90,10 +94,24 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
         module: "settings"
       },
       {
-        label: "Module Settings",
-        href: "/admin/masters/module-toggles",
-        description: "Master list of school modules and custom toggle records.",
-        icon: SlidersHorizontal,
+        label: "Multi-School Manager",
+        href: "/admin/schools",
+        description: "Manage tenant schools, plans, and day-school / SaaS mode (toggleable in Portal Switches).",
+        icon: Building2,
+        module: "settings"
+      },
+      {
+        label: "Branches & Campuses",
+        href: "/admin/branches",
+        description: "Configure school branches when Multi-School / Multi-Branch mode is turned on.",
+        icon: Building2,
+        module: "settings"
+      },
+      {
+        label: "Setup & Masters Hub",
+        href: "/admin/masters",
+        description: "Browse all 37 configurable school registries and workflow setup tables.",
+        icon: Layers,
         module: "settings"
       },
       {
@@ -145,6 +163,20 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
     eyebrow: "Documents",
     items: [
       {
+        label: "Template Uploader Studio",
+        href: "/admin/templates",
+        description: "Upload and preview custom .docx, image, or HTML templates for certificates, IDs, receipts, and forms.",
+        icon: FileStack,
+        module: "settings"
+      },
+      {
+        label: "ID Card Designs",
+        href: "/admin/masters/id-card-designs",
+        description: "Create and customize student and staff ID card themes and orientations.",
+        icon: IdCard,
+        module: "settings"
+      },
+      {
         label: "Report Cards",
         href: "/admin/report-cards",
         description: "Report card templates and print layouts.",
@@ -159,18 +191,18 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
         module: "certificates"
       },
       {
-        label: "ID Cards",
+        label: "ID Cards Printing",
         href: "/admin/id-cards",
-        description: "ID card designs and bulk printing.",
+        description: "Bulk student and staff ID card printing.",
         icon: IdCard,
         module: "students"
       },
       {
-        label: "Admission Form",
-        href: "/admin/admission-form",
-        description: "Admission form fields and student intake flow.",
+        label: "Custom Admission Fields",
+        href: "/admin/masters/custom-fields",
+        description: "Configure custom fields collected on admission and staff forms.",
         icon: Layers,
-        module: "students"
+        module: "settings"
       }
     ]
   },
@@ -205,6 +237,7 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
 
 export default function SettingsPage() {
   const { role, permissions } = useAdminSession();
+  const { config: portalConfig } = usePortalConfig();
   const canViewActivity = role === "super_admin" || role === "settings_manager";
   const isSettingsManager = role === "settings_manager";
 
@@ -214,10 +247,12 @@ export default function SettingsPage() {
         ...group,
         items: group.items.filter(
           (item) =>
-            canAccessModuleFromList(role, permissions, item.module) && isRoleAllowedForPath(item.href, role)
+            canAccessModuleFromList(role, permissions, item.module) &&
+            isRoleAllowedForPath(item.href, role) &&
+            isAdminHrefEnabled(item.href, portalConfig)
         )
       })).filter((group) => group.items.length > 0),
-    [permissions, role]
+    [permissions, portalConfig, role]
   );
 
   return (
@@ -229,13 +264,13 @@ export default function SettingsPage() {
       <section className="space-y-6 p-4 md:p-7">
         {isSettingsManager && (
           <div className="card flex items-start gap-4 p-4">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1]">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
               <ShieldCheck size={22} />
             </span>
             <div>
-              <h2 className="font-extrabold text-[#1f2136]">Settings Manager workspace</h2>
-              <p className="mt-1 text-sm font-medium text-[#7d86a8]">
-                You can manage system setup and configuration. Sensitive approvals are routed to Super Admin for review.
+              <h2 className="font-extrabold text-foreground">Settings Manager workspace</h2>
+              <p className="mt-1 text-sm font-medium text-muted-foreground">
+                You can manage system setup, portal/module switches, and templates. Sensitive approvals are routed to Super Admin for review.
               </p>
             </div>
           </div>
@@ -244,8 +279,8 @@ export default function SettingsPage() {
         {visibleGroups.map((group) => (
           <div key={group.title} className="space-y-3">
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#9aa4c4]">{group.eyebrow}</p>
-              <h2 className="mt-1 text-lg font-extrabold text-[#1f2136]">{group.title}</h2>
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-muted-foreground">{group.eyebrow}</p>
+              <h2 className="mt-1 text-lg font-extrabold text-foreground">{group.title}</h2>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {group.items.map((item) => {
@@ -254,16 +289,16 @@ export default function SettingsPage() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="card group flex items-start gap-3 p-4 transition hover:border-[#c9d3f5]"
+                    className="card group flex items-start gap-3 p-4 transition hover:border-primary/40"
                   >
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f4f5fb] text-[#3033a1]">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted text-primary">
                       <Icon size={19} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-extrabold text-[#1f2136]">{item.label}</h3>
-                      <p className="mt-1 text-xs font-semibold leading-5 text-[#7d86a8]">{item.description}</p>
+                      <h3 className="font-extrabold text-foreground">{item.label}</h3>
+                      <p className="mt-1 text-xs font-semibold leading-5 text-muted-foreground">{item.description}</p>
                     </div>
-                    <ChevronRight size={17} className="mt-1 shrink-0 text-[#a4abc5]" />
+                    <ChevronRight size={17} className="mt-1 shrink-0 text-muted-foreground" />
                   </Link>
                 );
               })}
@@ -271,14 +306,14 @@ export default function SettingsPage() {
           </div>
         ))}
 
-        <div id="school-configuration" className="space-y-5 border-t border-[#edf0f7] pt-6">
+        <div id="school-configuration" className="space-y-5 border-t border-border pt-6">
           <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
               <Users size={19} />
             </span>
             <div>
-              <h2 className="text-lg font-extrabold text-[#1f2136]">School configuration</h2>
-              <p className="text-sm font-medium text-[#7d86a8]">
+              <h2 className="text-lg font-extrabold text-foreground">School configuration</h2>
+              <p className="text-sm font-medium text-muted-foreground">
                 Locations, attendance rules, salary policy, payments, and data safety for this school.
               </p>
             </div>
@@ -287,27 +322,27 @@ export default function SettingsPage() {
           {canViewActivity && (
             <Link
               href="/admin/settings/activity-logs"
-              className="card flex items-center justify-between gap-3 p-4 transition hover:border-[#c9d3f5]"
+              className="card flex items-center justify-between gap-3 p-4 transition hover:border-primary/40"
             >
               <div className="flex items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f1ecff] text-[#6b47b8]">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                   <ScrollText size={20} />
                 </span>
                 <div>
-                  <h2 className="font-semibold">Activity Log</h2>
-                  <p className="text-sm font-medium text-[#7d86a8]">
+                  <h2 className="font-semibold text-foreground">Activity Log</h2>
+                  <p className="text-sm font-medium text-muted-foreground">
                     See every sign-in and data change across the app — who did it, when, and from which device.
                   </p>
                 </div>
               </div>
-              <ChevronRight size={18} className="shrink-0 text-[#a4abc5]" />
+              <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
             </Link>
           )}
 
           <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
-              <h2 className="font-semibold">Management Declared Holiday</h2>
-              <p className="text-sm font-medium text-[#7d86a8]">
+              <h2 className="font-semibold text-foreground">Management Declared Holiday</h2>
+              <p className="text-sm font-medium text-muted-foreground">
                 Declare a sudden holiday (heavy rain, government order, emergency). Teacher check-in is blocked and payroll excludes the date from working days. Manage or cancel declared holidays on the Holidays page.
               </p>
             </div>
@@ -319,11 +354,11 @@ export default function SettingsPage() {
             <TeacherGpsSettings />
             <AppLockSettings />
             <div className="card space-y-3 p-4 xl:col-span-2">
-              <h2 className="font-semibold">Attendance and salary rules</h2>
+              <h2 className="font-semibold text-foreground">Attendance and salary rules</h2>
               <p className="text-xs font-medium text-muted-foreground">
                 School start time ({DEFAULT_SETTINGS.schoolStartTime} default) and grace period ({DEFAULT_SETTINGS.graceMinutes} min default) are configured and saved in the Campus GPS &amp; Geofence card above.
               </p>
-              <p className="rounded-xl bg-[#f6f8ff] px-4 py-3 text-sm font-medium text-[#4d5096]">
+              <p className="rounded-xl bg-muted px-4 py-3 text-sm font-medium text-foreground">
                 Late rule (automatic): every 3 late check-ins deduct one full day at that staff member&apos;s own daily
                 rate — e.g. daily rate ₹400 with 3 lates deducts ₹400. There is no fixed-amount late deduction.
               </p>
@@ -336,11 +371,11 @@ export default function SettingsPage() {
           <BackupErasePanel />
 
           <div className="card space-y-1 p-4">
-            <h2 className="font-semibold">About this system</h2>
-            <p className="text-sm font-medium text-[#7d86a8]">
-              Product: NarayanaOS · Institution: Sri Narayana High School
+            <h2 className="font-semibold text-foreground">About this system</h2>
+            <p className="text-sm font-medium text-muted-foreground">
+              Product: NarayanaOS · Institution: {SCHOOL_CONTACT.name}
             </p>
-            <p className="text-xs font-medium text-[#7d86a8]">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
+            <p className="text-xs font-medium text-muted-foreground">© 2026 {SCHOOL_CONTACT.name} · Powered by NarayanaOS</p>
           </div>
         </div>
       </section>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "./firebase";
 import { API_BASE_URL, API_REQUESTS_AVAILABLE, apiFetch, readJson } from "./api";
 
@@ -9,6 +10,7 @@ export type MobilePortalConfig = {
     driverPortal: boolean;
   };
   parentTabs: {
+    attendance: boolean;
     homework: boolean;
     fees: boolean;
     exams: boolean;
@@ -37,6 +39,7 @@ export type MobilePortalConfig = {
 export const DEFAULT_MOBILE_PORTAL_CONFIG: MobilePortalConfig = {
   portals: { parentPortal: true, teacherPortal: true, driverPortal: true },
   parentTabs: {
+    attendance: true,
     homework: true,
     fees: true,
     exams: true,
@@ -72,33 +75,50 @@ export function useMobilePortalConfig(): MobilePortalConfig {
       setConfig(cachedConfig);
       return;
     }
-    const user = auth.currentUser;
-    if (!user) return;
+
     let cancelled = false;
-    void user
-      .getIdToken()
-      .then((token) =>
-        apiFetch(`${API_BASE_URL}/api/settings/portals`, {
-          headers: { Authorization: `Bearer ${token}` }
+    const fetchForUser = (user: User | null) => {
+      if (!user || cancelled) return;
+      void user
+        .getIdToken()
+        .then((token) =>
+          apiFetch(`${API_BASE_URL}/api/settings/portals`, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
+        )
+        .then((res) => (res.ok ? readJson<{ ok?: boolean; config?: MobilePortalConfig }>(res) : null))
+        .then((data) => {
+          if (cancelled || !data?.config) return;
+          const merged: MobilePortalConfig = {
+            portals: { ...DEFAULT_MOBILE_PORTAL_CONFIG.portals, ...data.config.portals },
+            parentTabs: { ...DEFAULT_MOBILE_PORTAL_CONFIG.parentTabs, ...data.config.parentTabs },
+            teacherTabs: { ...DEFAULT_MOBILE_PORTAL_CONFIG.teacherTabs, ...data.config.teacherTabs },
+            modules: { ...DEFAULT_MOBILE_PORTAL_CONFIG.modules, ...data.config.modules }
+          };
+          cachedConfig = merged;
+          cachedAt = Date.now();
+          setConfig(merged);
         })
-      )
-      .then((res) => (res.ok ? readJson<{ ok?: boolean; config?: MobilePortalConfig }>(res) : null))
-      .then((data) => {
-        if (cancelled || !data?.config) return;
-        const merged: MobilePortalConfig = {
-          portals: { ...DEFAULT_MOBILE_PORTAL_CONFIG.portals, ...data.config.portals },
-          parentTabs: { ...DEFAULT_MOBILE_PORTAL_CONFIG.parentTabs, ...data.config.parentTabs },
-          teacherTabs: { ...DEFAULT_MOBILE_PORTAL_CONFIG.teacherTabs, ...data.config.teacherTabs },
-          modules: { ...DEFAULT_MOBILE_PORTAL_CONFIG.modules, ...data.config.modules }
-        };
-        cachedConfig = merged;
-        cachedAt = Date.now();
-        setConfig(merged);
-      })
-      .catch(() => undefined);
+        .catch(() => undefined);
+    };
+
+    if (auth.currentUser) {
+      fetchForUser(auth.currentUser);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        fetchForUser(user);
+        unsubscribe();
+      }
+    });
 
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 

@@ -5,6 +5,7 @@ export type PortalConfig = {
     driverPortal: boolean;
   };
   parentTabs: {
+    attendance: boolean;
     homework: boolean;
     fees: boolean;
     exams: boolean;
@@ -46,6 +47,8 @@ export type PortalConfig = {
     reports: boolean;
     aiAgent: boolean;
     academicYears: boolean;
+    templatesStudio: boolean;
+    multiSchool: boolean;
   };
 };
 
@@ -56,6 +59,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
     driverPortal: true
   },
   parentTabs: {
+    attendance: true,
     homework: true,
     fees: true,
     exams: true,
@@ -96,7 +100,9 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
     certificates: true,
     reports: true,
     aiAgent: true,
-    academicYears: true
+    academicYears: true,
+    templatesStudio: true,
+    multiSchool: false
   }
 };
 
@@ -122,6 +128,7 @@ export function normalizePortalConfig(raw: unknown): PortalConfig {
 }
 
 const PARENT_PREFIX_TO_KEY: Array<{ prefix: string; key: keyof PortalConfig["parentTabs"] }> = [
+  { prefix: "/portal/attendance", key: "attendance" },
   { prefix: "/portal/homework", key: "homework" },
   { prefix: "/portal/fees", key: "fees" },
   { prefix: "/portal/payments", key: "fees" },
@@ -147,6 +154,9 @@ const TEACHER_PREFIX_TO_KEY: Array<{ prefix: string; key: keyof PortalConfig["te
 // Ordered longest/most-specific prefix first so sub-modules (e.g. bus-finance,
 // online-exams, academic-years, fee-reminders) override broader parent prefixes.
 const ADMIN_PREFIX_TO_MODULE: Array<{ prefix: string; key: keyof PortalConfig["modules"] }> = [
+  { prefix: "/admin/schools", key: "multiSchool" },
+  { prefix: "/admin/branches", key: "multiSchool" },
+  { prefix: "/admin/templates", key: "templatesStudio" },
   { prefix: "/admin/transport/bus-finance", key: "busFinance" },
   { prefix: "/admin/transport", key: "transport" },
   { prefix: "/admin/settings/academic-years", key: "academicYears" },

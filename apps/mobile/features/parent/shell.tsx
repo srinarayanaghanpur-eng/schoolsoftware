@@ -44,6 +44,7 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
   const visibleTabs = TABS.filter((tab) => {
     if (!cfg.portals.parentPortal) return tab.href === "/parent/profile";
     if (tab.href === "/parent/fees") return cfg.parentTabs.fees;
+    if (tab.href === "/parent/attendance") return cfg.parentTabs.attendance;
     if (tab.href === "/parent/homework") return cfg.parentTabs.homework;
     return true;
   });
@@ -51,6 +52,7 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
   const routeDisabled =
     !cfg.portals.parentPortal ||
     (pathname.startsWith("/parent/fees") && !cfg.parentTabs.fees) ||
+    (pathname.startsWith("/parent/attendance") && !cfg.parentTabs.attendance) ||
     (pathname.startsWith("/parent/homework") && !cfg.parentTabs.homework) ||
     (pathname.startsWith("/parent/hall-ticket") && !cfg.parentTabs.exams);
 

@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { Search, Printer, Download, Eye, FileText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -27,7 +27,7 @@ const statusStyles: Record<string, string> = {
 };
 
 export default function ReportCardsPage() {
-  const { role } = useAdminSession();
+  const { hasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,7 +49,7 @@ export default function ReportCardsPage() {
     !searchTerm || e.name.toLowerCase().includes(searchTerm.toLowerCase()) || e.className.includes(searchTerm)
   );
 
-  if (!hasPermission(role, "exams.view")) {
+  if (!hasPermission("exams.view") && !hasPermission("settings.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-red-500">Access denied.</div></section>;
   }
 

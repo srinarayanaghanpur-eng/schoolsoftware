@@ -1,19 +1,25 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
+import { BrandLoader } from "@/components/BrandLoader";
 import { isPortalPathEnabled } from "@/lib/portalConfig";
 import { usePortalConfig } from "@/lib/usePortalConfig";
 
-export function TeacherPortalGuard({ children }: { children: React.ReactNode }) {
+export function TeacherPortalGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { config } = usePortalConfig();
+  const { config, loaded } = usePortalConfig();
+
+  if (!loaded) {
+    return <BrandLoader message="Checking teacher portal access…" />;
+  }
 
   if (!isPortalPathEnabled(pathname, config)) {
     return (
       <section className="mx-auto max-w-2xl p-6 md:p-10">
         <div className="card flex items-start gap-4 p-5">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ffebed] text-[#d84d5b]">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ffebed] text-[#d84d5b] dark:bg-red-950/50 dark:text-red-400">
             <ShieldAlert size={22} />
           </span>
           <div>

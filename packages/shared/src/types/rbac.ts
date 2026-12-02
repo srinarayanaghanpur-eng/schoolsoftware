@@ -211,6 +211,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly (Permission | typeof ALL)[]
     "hostel.view", "hostel.create", "hostel.edit", "hostel.delete",
     "inventory.view", "inventory.create", "inventory.edit", "inventory.delete",
     "communication.view", "communication.create", "communication.edit", "communication.delete",
+    "certificates.view", "certificates.create", "certificates.edit",
     "academic_years.view", "academic_years.create", "academic_years.edit", "academic_years.delete",
     "ai_agent.view", "ai_agent.settings", "ai_agent.logs", "ai_agent.quota"
   ],

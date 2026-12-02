@@ -10,12 +10,12 @@ export default function PortalError({
   return (
     <div className="flex min-h-[50vh] items-center justify-center px-4 py-10">
       <div className="card w-full max-w-md p-8 text-center">
-        <h2 className="text-lg font-extrabold text-[#1f2136]">Something went wrong</h2>
-        <p className="mt-2 text-sm font-medium text-[#7d86a8]">
+        <h2 className="text-lg font-extrabold text-foreground">Something went wrong</h2>
+        <p className="mt-2 text-sm font-medium text-muted-foreground">
           An unexpected error occurred while loading this page.
         </p>
         {error?.digest ? (
-          <p className="mt-3 break-all rounded-xl bg-[#f3f4fb] px-3 py-2 font-mono text-xs text-[#7d86a8]">
+          <p className="mt-3 break-all rounded-xl bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
             Ref: {error.digest}
           </p>
         ) : null}

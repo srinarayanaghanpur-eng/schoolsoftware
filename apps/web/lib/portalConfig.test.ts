@@ -52,4 +52,9 @@ test("isAdminHrefEnabled respects specific module overrides and keeps core admin
   assert.equal(isAdminHrefEnabled("/admin/portal", cfg), true);
   assert.equal(isAdminHrefEnabled("/admin/settings", cfg), true);
   assert.equal(isAdminHrefEnabled("/admin/dashboard", DEFAULT_PORTAL_CONFIG), true);
+  // Day-school default preserves multi-school features off until enabled.
+  assert.equal(DEFAULT_PORTAL_CONFIG.modules.multiSchool, false);
+  assert.equal(isAdminHrefEnabled("/admin/schools", DEFAULT_PORTAL_CONFIG), false);
+  assert.equal(isAdminHrefEnabled("/admin/branches", DEFAULT_PORTAL_CONFIG), false);
+  assert.equal(isAdminHrefEnabled("/admin/schools", normalizePortalConfig({ modules: { multiSchool: true } })), true);
 });

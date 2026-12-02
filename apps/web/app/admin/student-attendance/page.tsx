@@ -13,7 +13,6 @@ import {
   type StudentAttendanceStatus,
   type StudentAttendanceSummary
 } from "@/lib/studentAttendance";
-import { hasPermission } from "@sri-narayana/shared";
 import { CheckCheck, RefreshCw, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -55,13 +54,13 @@ function todayKey() {
 }
 
 export default function StudentAttendancePage() {
-  const { role } = useAdminSession();
+  const { hasPermission } = useAdminSession();
   const toast = usePopup();
   const { selectedYear } = useAcademicYears();
   const { sectionsFor } = useClassSections();
 
-  const canView = hasPermission(role, "students.view");
-  const canEdit = hasPermission(role, "students.edit");
+  const canView = hasPermission("students.view");
+  const canEdit = hasPermission("students.edit");
 
   const [date, setDate] = useState(todayKey());
   const [classId, setClassId] = useState("1");

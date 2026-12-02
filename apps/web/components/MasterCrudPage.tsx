@@ -4,10 +4,11 @@ import { PageHeader } from "@/components/PageHeader";
 import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import type { MasterConfig, MasterField } from "@/lib/masterConfig";
+import { MASTER_CONFIGS, type MasterConfig, type MasterField } from "@/lib/masterConfig";
 import type { Permission } from "@sri-narayana/shared";
-import { hasPermission } from "@sri-narayana/shared";
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, Layers, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type MasterRow = Record<string, unknown> & { id: string };
@@ -40,7 +41,8 @@ function inputType(field: MasterField): string {
 }
 
 export function MasterCrudPage({ config }: { config: MasterConfig }) {
-  const { role } = useAdminSession();
+  const router = useRouter();
+  const { hasPermission } = useAdminSession();
   const popup = usePopup();
   const [items, setItems] = useState<MasterRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,9 +53,14 @@ export function MasterCrudPage({ config }: { config: MasterConfig }) {
   const [saving, setSaving] = useState(false);
   const [values, setValues] = useState<FormValues>(() => defaultsFor(config));
 
-  const canView = hasPermission(role, `${config.module}.view` as Permission);
-  const canCreate = hasPermission(role, `${config.module}.create` as Permission);
-  const canEdit = hasPermission(role, `${config.module}.edit` as Permission);
+  const canView = hasPermission(`${config.module}.view` as Permission);
+  const canCreate = hasPermission(`${config.module}.create` as Permission);
+  const canEdit = hasPermission(`${config.module}.edit` as Permission);
+
+  const switchableMasters = useMemo(
+    () => MASTER_CONFIGS.filter((item) => hasPermission(`${item.module}.view` as Permission)),
+    [hasPermission]
+  );
 
   const endpoint = `/api/admin/masters/${config.slug}`;
 
@@ -156,8 +163,16 @@ export function MasterCrudPage({ config }: { config: MasterConfig }) {
 
   if (!canView) {
     return (
-      <section className="p-7">
-        <div className="card p-5 font-semibold text-red-500">Access denied.</div>
+      <section className="p-4 md:p-7">
+        <div className="card max-w-xl space-y-3 p-6">
+          <p className="text-base font-extrabold text-foreground">Access denied</p>
+          <p className="text-sm font-medium text-muted-foreground">
+            Your role does not have permission to view {config.title}.
+          </p>
+          <Link href="/admin/masters" className="btn-secondary inline-flex w-fit items-center gap-2">
+            <ArrowLeft size={15} /> Back to Setup &amp; Masters
+          </Link>
+        </div>
       </section>
     );
   }
@@ -167,7 +182,34 @@ export function MasterCrudPage({ config }: { config: MasterConfig }) {
       <PageHeader title={config.title} description={config.description} />
 
       <section className="space-y-4 p-4 md:p-7">
-        {error && <div className="card border-l-4 border-l-red-500 p-4 text-sm font-semibold text-red-500">{error}</div>}
+        <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <Link href="/admin/masters" className="inline-flex items-center gap-2 text-xs font-extrabold text-primary hover:underline">
+            <ArrowLeft size={14} /> All Setup &amp; Masters
+          </Link>
+          <div className="flex items-center gap-2">
+            <Layers size={14} className="text-muted-foreground" />
+            <label htmlFor="master-switcher" className="text-xs font-bold text-muted-foreground">Switch master</label>
+            <select
+              id="master-switcher"
+              className="field !w-auto !py-1.5 text-xs font-bold"
+              value={config.slug}
+              onChange={(event) => router.push(`/admin/masters/${event.target.value}`)}
+            >
+              {switchableMasters.map((item) => (
+                <option key={item.slug} value={item.slug}>{item.title}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {error && (
+          <div className="card flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-destructive p-4 text-sm font-semibold text-destructive">
+            <span>{error}</span>
+            <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => { setLoading(true); void load(); }}>
+              Retry
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative max-w-xs flex-1">

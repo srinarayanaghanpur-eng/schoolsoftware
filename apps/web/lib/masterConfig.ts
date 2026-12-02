@@ -280,7 +280,7 @@ export const MASTER_CONFIGS: readonly MasterConfig[] = [
     collection: "id_card_designs",
     title: "ID Card Designs",
     description: "Templates used when printing student and staff ID cards.",
-    module: "students",
+    module: "settings",
     sortBy: "name",
     fields: [
       { key: "name", label: "Design", type: "text", required: true },
