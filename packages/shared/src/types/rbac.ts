@@ -68,21 +68,30 @@ export type PermissionGroup = {
 
 export const PERMISSION_MATRIX: readonly PermissionGroup[] = [
   { key: "dashboard", label: "Dashboard", permissions: ["dashboard.view"] },
-  { key: "students", label: "Students", permissions: ["students.view", "students.create", "students.edit", "students.delete"] },
+  { key: "students", label: "Students", permissions: ["students.view", "students.create", "students.edit", "students.delete", "students.export"] },
   { key: "parents", label: "Parents", permissions: ["parents.view", "parents.create", "parents.edit", "parents.delete"] },
   { key: "staff", label: "Staff", permissions: ["staff.view", "staff.create", "staff.edit", "staff.delete"] },
-  { key: "attendance", label: "Attendance", permissions: ["attendance.view", "attendance.create", "attendance.edit", "attendance.delete"] },
+  { key: "attendance", label: "Attendance", permissions: ["attendance.view", "attendance.create", "attendance.edit", "attendance.delete", "attendance.approve", "attendance.export"] },
+  { key: "academics", label: "Academics", permissions: ["academics.view", "academics.create", "academics.edit", "academics.delete"] },
+  { key: "exams", label: "Exams & Marks", permissions: ["exams.view", "exams.create", "exams.edit", "exams.delete", "exams.approve", "exams.export"] },
+  { key: "promotions", label: "Promotions", permissions: ["promotions.view", "promotions.create", "promotions.edit", "promotions.delete", "promotions.approve"] },
   { key: "fees", label: "Fees & Finance", permissions: ["fees.view", "fees.create", "fees.edit", "fees.delete", "fees.approve", "fees.export"] },
   { key: "fee_reminders", label: "Fee Reminders", permissions: ["fee_reminders.view", "fee_reminders.manage_settings", "fee_reminders.send_test", "fee_reminders.retry_failed", "fee_reminders.export_logs"] },
   { key: "salary", label: "Salary & Payroll", permissions: ["salary.view", "salary.create", "salary.edit", "salary.delete", "payroll.view", "payroll.create", "payroll.edit", "payroll.approve"] },
+  { key: "transport", label: "Transport", permissions: ["transport.view", "transport.create", "transport.edit", "transport.delete"] },
+  { key: "bus_finance", label: "Bus Finance", permissions: ["bus_finance.view", "bus_finance.create", "bus_finance.edit", "bus_finance.delete", "bus_finance.export"] },
   { key: "driver", label: "Driver", permissions: ["driver.view", "driver.dashboard", "driver.profile.view", "driver.vehicle.view_own", "driver.trip.create", "driver.trip.view_own"] },
-  { key: "exams", label: "Exams & Marks", permissions: ["exams.view", "exams.create", "exams.edit", "exams.delete", "exams.approve", "exams.export"] },
   { key: "communication", label: "Communication", permissions: ["communication.view", "communication.create", "communication.edit", "communication.delete"] },
+  { key: "library", label: "Library", permissions: ["library.view", "library.create", "library.edit", "library.delete"] },
+  { key: "hostel", label: "Hostel", permissions: ["hostel.view", "hostel.create", "hostel.edit", "hostel.delete"] },
+  { key: "inventory", label: "Inventory", permissions: ["inventory.view", "inventory.create", "inventory.edit", "inventory.delete"] },
+  { key: "certificates", label: "Certificates", permissions: ["certificates.view", "certificates.create", "certificates.edit", "certificates.delete"] },
+  { key: "academic_years", label: "Academic Years", permissions: ["academic_years.view", "academic_years.create", "academic_years.edit", "academic_years.delete"] },
   { key: "reports", label: "Reports", permissions: ["reports.view", "reports.export"] },
-  { key: "settings", label: "Settings", permissions: ["settings.view", "settings.create", "settings.edit", "settings.delete", "settings.bulk_upload"] },
-  { key: "users", label: "Users & Roles", permissions: ["users.view", "users.create", "users.edit", "users.delete", "roles.view", "roles.edit", "roles.manage", "permissions.view", "permissions.edit", "permissions.manage"] },
   { key: "ai_agent", label: "AI Agent", permissions: ["ai_agent.view", "ai_agent.chat", "ai_agent.settings", "ai_agent.logs", "ai_agent.generate_notice", "ai_agent.generate_fee_message", "ai_agent.summarize_reports", "ai_agent.quota"] },
-  { key: "certificates", label: "Certificates", permissions: ["certificates.view", "certificates.create", "certificates.edit", "certificates.delete"] }
+  { key: "portal", label: "Parent Portal", permissions: ["portal.view"] },
+  { key: "settings", label: "Settings", permissions: ["settings.view", "settings.create", "settings.edit", "settings.delete", "settings.bulk_upload"] },
+  { key: "users", label: "Users & Roles", permissions: ["users.view", "users.create", "users.edit", "users.delete", "roles.view", "roles.edit", "roles.manage", "permissions.view", "permissions.edit", "permissions.manage"] }
 ] as const;
 
 export const SUPER_ADMIN_CRITICAL_PERMISSIONS: readonly Permission[] = [

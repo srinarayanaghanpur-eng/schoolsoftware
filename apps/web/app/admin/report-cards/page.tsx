@@ -58,19 +58,24 @@ export default function ReportCardsPage() {
       <PageHeader title="Report Cards" description="View and print report cards for published exams" />
 
       <section className="space-y-4 p-4 md:p-7">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 max-w-xs">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              className="field !pl-9"
-              placeholder="Search exams..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-xs">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                className="field !pl-9"
+                placeholder="Search exams..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            {!selectedYear?.id && (
+              <div className="text-sm font-semibold text-amber-600">Select an academic year to load exams.</div>
+            )}
           </div>
-          {!selectedYear?.id && (
-            <div className="text-sm font-semibold text-amber-600">Select an academic year to load exams.</div>
-          )}
+          <Link href="/admin/report-cards/templates" className="btn-secondary text-sm">
+            <FileText size={15} /> Report Card Templates
+          </Link>
         </div>
 
         {loading ? (
@@ -107,7 +112,7 @@ export default function ReportCardsPage() {
                     <Eye size={15} /> View Marks
                   </Link>
                   <Link
-                    href={`/receipts/print/${exam.id}?type=report-card`}
+                    href={`/admin/exams/${exam.id}?view=report-card`}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-100 px-3 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400"
                   >
                     <Printer size={15} /> Report Card

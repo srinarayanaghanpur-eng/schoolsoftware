@@ -5,7 +5,9 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES, SECTION_OPTIONS } from "@/lib/studentClasses";
-import { IdCard, Printer, RefreshCw, Search } from "lucide-react";
+import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { useActiveTemplate } from "@/lib/useActiveTemplate";
+import { Download, IdCard, Printer, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 type Student = {
@@ -121,7 +123,8 @@ export default function IdCardsPage() {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
-  const [printRequest, setPrintRequest] = useState<{ people: CardPerson[]; token: number } | null>(null);
+  const [printRequest, setPrintRequest] = useState<{ people: CardPerson[]; token: number; mode?: "print" | "pdf" } | null>(null);
+  const { template: activeIdCardTemplate } = useActiveTemplate("id_card");
 
   async function loadStudents() {
     setLoading(true);
@@ -161,9 +164,28 @@ export default function IdCardsPage() {
 
   useEffect(() => {
     if (!printRequest) return;
-    const timer = window.setTimeout(() => window.print(), 80);
+    const timer = window.setTimeout(async () => {
+      if (printRequest.mode === "pdf") {
+        const pdf = await savePagePdf(`ID-Cards-${tab}.pdf`);
+        if (pdf) {
+          if (!pdf.ok && !pdf.canceled) toast.error("PDF error", pdf.error || "Could not save PDF");
+          return;
+        }
+        const previousTitle = document.title;
+        document.title = `ID-Cards-${tab}`;
+        try {
+          await printCurrentPage();
+        } finally {
+          window.setTimeout(() => {
+            document.title = previousTitle;
+          }, 600);
+        }
+        return;
+      }
+      await printCurrentPage();
+    }, 80);
     return () => window.clearTimeout(timer);
-  }, [printRequest]);
+  }, [printRequest, tab, toast]);
 
   const visibleStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -189,16 +211,16 @@ export default function IdCardsPage() {
     });
   }
 
-  function printPeople(people: CardPerson[]) {
+  function printPeople(people: CardPerson[], mode: "print" | "pdf" = "print") {
     if (people.length === 0) { toast.error("Select at least one card to print"); return; }
-    setPrintRequest({ people, token: Date.now() });
+    setPrintRequest({ people, token: Date.now(), mode });
   }
 
-  function printSelected() {
+  function printSelected(mode: "print" | "pdf" = "print") {
     const people = tab === "students"
       ? students.filter((s) => selected.has(s.id)).map(studentCard)
       : staff.filter((s) => selected.has(s.id)).map(staffCard);
-    printPeople(people);
+    printPeople(people, mode);
   }
 
   if (!canViewStudents && !canViewStaff) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
@@ -289,7 +311,13 @@ export default function IdCardsPage() {
             <input type="checkbox" checked={allSelected} onChange={toggleAll} /> Select all shown
           </label>
           <span className="text-sm text-stone-500">{selected.size} selected</span>
-          <button className="btn-primary" onClick={printSelected} disabled={selected.size === 0}><Printer size={16} /> Print cards</button>
+          <button className="btn-primary" onClick={() => printSelected("print")} disabled={selected.size === 0}><Printer size={16} /> Print cards</button>
+          <button className="btn-secondary" onClick={() => printSelected("pdf")} disabled={selected.size === 0}><Download size={16} /> Download PDF</button>
+          {activeIdCardTemplate && (
+            <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">
+              Template: {activeIdCardTemplate.name}
+            </span>
+          )}
           <span className="text-xs text-stone-500">Click any card below to open print preview. CR80 cards print 9 per A4 page.</span>
         </div>
 

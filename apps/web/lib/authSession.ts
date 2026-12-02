@@ -44,19 +44,36 @@ export function destinationForRole(role: Role): string {
   return "/admin/dashboard";
 }
 
-export async function loadPermissionsForRole(role: Role): Promise<Permission[] | undefined> {
+const ROLE_PERMISSIONS_CLIENT_TTL_MS = 60_000;
+const clientRolePermsCache = new Map<Role, { permissions: Permission[] | undefined; expiresAt: number }>();
+
+export function invalidateClientRolePermissionsCache(role?: Role): void {
+  if (role) clientRolePermsCache.delete(role);
+  else clientRolePermsCache.clear();
+}
+
+export async function loadPermissionsForRole(role: Role, bypassCache = false): Promise<Permission[] | undefined> {
+  const cached = !bypassCache ? clientRolePermsCache.get(role) : undefined;
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.permissions;
+  }
   try {
     const snapshot = await getDoc(doc(db, "roles", role));
-    if (!snapshot.exists()) return undefined;
+    if (!snapshot.exists()) {
+      clientRolePermsCache.set(role, { permissions: undefined, expiresAt: Date.now() + ROLE_PERMISSIONS_CLIENT_TTL_MS });
+      return undefined;
+    }
     const data = snapshot.data() as { permissions?: unknown };
     const raw = Array.isArray(data.permissions) ? data.permissions.filter((item): item is string => typeof item === "string") : [];
-    return raw.includes(ALL) ? [...ALL_KNOWN_PERMISSIONS] : raw;
+    const resolved = raw.includes(ALL) ? [...ALL_KNOWN_PERMISSIONS] : raw;
+    clientRolePermsCache.set(role, { permissions: resolved, expiresAt: Date.now() + ROLE_PERMISSIONS_CLIENT_TTL_MS });
+    return resolved;
   } catch {
     return undefined;
   }
 }
 
-export async function resolveAuthSessionUser(user: User): Promise<ResolvedAuthSession> {
+export async function resolveAuthSessionUser(user: User, options: { forceRefresh?: boolean } = {}): Promise<ResolvedAuthSession> {
   if (!isFirebaseConfigured) {
     throw new AuthSessionError("not-configured", "Firebase is not configured yet. Add Firebase environment values to enable login.");
   }
@@ -65,8 +82,12 @@ export async function resolveAuthSessionUser(user: User): Promise<ResolvedAuthSe
   let claims: Record<string, unknown> | undefined;
 
   try {
-    claims = await refreshClaims(user);
-    const snapshot = await getDoc(doc(db, "users", user.uid));
+    // Run cached claim read and Firestore user profile lookup in parallel instead of a serial waterfall.
+    const [resolvedClaims, snapshot] = await Promise.all([
+      refreshClaims(user, Boolean(options.forceRefresh)),
+      getDoc(doc(db, "users", user.uid))
+    ]);
+    claims = resolvedClaims;
     if (!snapshot.exists()) {
       throw new AuthSessionError("profile-missing", "Your login profile is missing. Please contact admin.");
     }
@@ -91,7 +112,7 @@ export async function resolveAuthSessionUser(user: User): Promise<ResolvedAuthSe
       ? data.name.trim()
       : user.displayName?.trim() || user.email || "User";
 
-  const permissions = await loadPermissionsForRole(role);
+  const permissions = await loadPermissionsForRole(role, Boolean(options.forceRefresh));
 
   return {
     profile: {

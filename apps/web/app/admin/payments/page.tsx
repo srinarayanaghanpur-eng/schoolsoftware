@@ -9,7 +9,6 @@ import { PageHeader } from "@/components/PageHeader"; import { usePopup } from "
 import { PaginationControls } from "@/components/PaginationControls";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
-import { hasPermission } from "@sri-narayana/shared";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { openInternalRoute } from "@/lib/desktopBridge";
 import { UpiQr, DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE_NAME } from "@/components/UpiQr";
@@ -86,10 +85,10 @@ function formatPaymentDate(value: unknown) {
 }
 
 export default function PaymentsPage() {
-  const { role, profile } = useAdminSession();
+  const { role, profile, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const canRecordPayment = Boolean(role && hasPermission(role, "fees.create"));
-  const canCancelPayment = Boolean(role && hasPermission(role, "fees.create"));
+  const canRecordPayment = Boolean(role && dynamicHasPermission( "fees.create"));
+  const canCancelPayment = Boolean(role && dynamicHasPermission( "fees.create"));
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -735,10 +734,10 @@ function PaymentForm({
               <Printer size={14} /> Print Receipt
             </a>
             <a
-              href={`/receipts/print/${receiptTargetId}`}
+              href={`/receipts/print/${receiptTargetId}?download=1`}
               onClick={(event) => {
                 event.preventDefault();
-                openInternalRoute(`/receipts/print/${receiptTargetId}`);
+                openInternalRoute(`/receipts/print/${receiptTargetId}?download=1`);
               }}
               className="btn-secondary text-xs"
             >

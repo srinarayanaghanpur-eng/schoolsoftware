@@ -5,7 +5,7 @@ import { DeclareHolidayModal } from "@/components/DeclareHolidayModal";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { auth } from "@sri-narayana/shared/firebase/client";
-import { hasPermission, isHolidayActive, type Holiday } from "@sri-narayana/shared";
+import { isHolidayActive, type Holiday } from "@sri-narayana/shared";
 import type { LucideIcon } from "lucide-react";
 import { BellRing, CalendarOff, ClipboardCheck, FileClock, KeyRound, Megaphone, Send } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -29,7 +29,7 @@ type Section = {
 };
 
 export default function CommunicationPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const isSuperAdmin = role === "super_admin";
   const [counts, setCounts] = useState<Counts>({ notices: 0, passwordRequests: 0, leaveRequests: 0, attendanceAudits: 0, managementHolidays: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +65,7 @@ export default function CommunicationPage() {
     void load();
   }, []);
 
-  if (!hasPermission(role, "communication.view")) {
+  if (!dynamicHasPermission( "communication.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

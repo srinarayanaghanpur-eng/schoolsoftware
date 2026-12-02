@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
@@ -6,7 +6,7 @@ import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { academicYearCreateSchema, hasPermission, type AcademicYear } from "@sri-narayana/shared";
+import { academicYearCreateSchema, type AcademicYear } from "@sri-narayana/shared";
 import { AlertCircle, CalendarRange, CheckCircle2, Edit3, Plus, Power, Trash2, X } from "lucide-react";
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
@@ -60,7 +60,7 @@ function AccessNotice() {
 }
 
 export default function AcademicYearsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, loading, error, accessDenied, refreshYears, activateYear } = useAcademicYears();
   const [showForm, setShowForm] = useState(false);
   const [editingYear, setEditingYear] = useState<AcademicYear | null>(null);
@@ -71,7 +71,7 @@ export default function AcademicYearsPage() {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const popup = usePopup();
 
-  const canView = Boolean(role && hasPermission(role, "academic_years.view"));
+  const canView = Boolean(role && dynamicHasPermission( "academic_years.view"));
   // Management is super_admin only (per-login year model: the year is chosen at
   // login, and only the super admin maintains the list of years).
   const canWrite = Boolean(canView && role === "super_admin");

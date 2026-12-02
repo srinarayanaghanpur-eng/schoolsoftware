@@ -11,7 +11,6 @@ import {
   openGoogleMessagesReminder,
   openWhatsAppReminder
 } from "@/lib/feeReminderHelpers";
-import { hasPermission } from "@sri-narayana/shared";
 import {
   AlertCircle,
   ChevronRight,
@@ -103,9 +102,9 @@ function detailLine(label: string, value: string) {
 }
 
 export default function RemindersPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const canSend = hasPermission(role, "fees.create");
+  const canSend = dynamicHasPermission( "fees.create");
   const [classes, setClasses] = useState<ClassReminderDues[]>([]);
   const [selectedClassKey, setSelectedClassKey] = useState<string | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
@@ -277,7 +276,7 @@ export default function RemindersPage() {
     }
   }
 
-  if (!hasPermission(role, "fees.view")) {
+  if (!dynamicHasPermission( "fees.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

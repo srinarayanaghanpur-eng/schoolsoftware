@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Save, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -99,7 +98,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
 }
 
 export default function FeeReminderSettingsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [settings, setSettings] = useState<FeeReminderSettings>(defaultSettings);
   const [loading, setLoading] = useState(true);
@@ -154,7 +153,7 @@ export default function FeeReminderSettingsPage() {
     }
   }
 
-  if (!hasPermission(role, "fee_reminders.manage_settings")) {
+  if (!dynamicHasPermission( "fee_reminders.manage_settings")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

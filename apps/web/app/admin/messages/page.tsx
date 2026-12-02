@@ -3,7 +3,6 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { MessageSquare, Reply, SendHorizonal } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -32,7 +31,7 @@ const STATUS_TONES: Record<string, string> = {
 };
 
 export default function MessagesPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [messages, setMessages] = useState<Message[]>([]);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<string>("open");
@@ -64,7 +63,7 @@ export default function MessagesPage() {
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to send reply"); }
   }
 
-  if (!hasPermission(role, "communication.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "communication.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,9 +13,9 @@ type Student = { id: string; studentName?: string; class?: string; section?: str
 type Mark = { studentId: string; subject: string; marksObtained: number };
 
 export default function MarksEntryPage({ params }: { params: { id: string } }) {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const canEdit = hasPermission(role, "exams.edit");
+  const canEdit = dynamicHasPermission( "exams.edit");
   const [exam, setExam] = useState<Exam | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [subject, setSubject] = useState("Maths");
@@ -68,7 +67,7 @@ export default function MarksEntryPage({ params }: { params: { id: string } }) {
     finally { setSaving(false); }
   }
 
-  if (!hasPermission(role, "exams.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "exams.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

@@ -5,7 +5,6 @@ import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Printer, Search, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -44,7 +43,7 @@ function isoDate(offsetDays = 7) {
 }
 
 export default function FeeChallansPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const popup = usePopup();
   const [challans, setChallans] = useState<Challan[]>([]);
@@ -60,8 +59,8 @@ export default function FeeChallansPage() {
   const [dueDate, setDueDate] = useState(isoDate());
   const [notes, setNotes] = useState("");
 
-  const canCreate = hasPermission(role, "fees.create");
-  const canEdit = hasPermission(role, "fees.edit");
+  const canCreate = dynamicHasPermission( "fees.create");
+  const canEdit = dynamicHasPermission( "fees.edit");
   const total = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   const load = async () => {

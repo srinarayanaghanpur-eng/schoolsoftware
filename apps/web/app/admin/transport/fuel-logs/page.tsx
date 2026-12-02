@@ -3,7 +3,6 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Trash2, Fuel, IndianRupee, X } from "lucide-react";
 import { AiTransportInsight } from "@/components/AiTransportInsight";
 import { useEffect, useState, type FormEvent } from "react";
@@ -28,7 +27,7 @@ interface Vehicle {
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function FuelLogsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -81,7 +80,7 @@ export default function FuelLogsPage() {
   const totalLiters = fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).reduce((s, f) => s + f.liters, 0);
   const totalCost = fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).reduce((s, f) => s + f.totalCost, 0);
 
-  if (!hasPermission(role, "transport.view")) {
+  if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

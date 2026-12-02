@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { AlertTriangle, ArrowDownUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -17,10 +16,10 @@ const emptyItem = { name: "", category: "", stock: "", unitPrice: "", minStock: 
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function InventoryPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const toast = usePopup();
-  const canEdit = hasPermission(role, "inventory.edit");
-  const canDelete = hasPermission(role, "inventory.delete");
+  const canEdit = dynamicHasPermission( "inventory.edit");
+  const canDelete = dynamicHasPermission( "inventory.delete");
   const [items, setItems] = useState<Item[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
@@ -78,7 +77,7 @@ export default function InventoryPage() {
     catch (e) { toast.error("Failed to delete item", e instanceof AdminApiError ? e.message : undefined); }
   }
 
-  if (!hasPermission(role, "inventory.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "inventory.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   const lowStock = items.filter((x) => (x.minStock ?? 5) > 0 && x.stock <= (x.minStock ?? 5));
 

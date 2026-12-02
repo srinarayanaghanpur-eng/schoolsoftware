@@ -4,14 +4,13 @@ import { PageHeader } from "@/components/PageHeader";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { useEffect, useState } from "react";
 
 type Entry = { date: string; type: "income" | "expense"; category: string; description: string; amount: number; balance: number; source: string };
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function LedgerPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [closing, setClosing] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -30,7 +29,7 @@ export default function LedgerPage() {
   }
   useEffect(() => { void load(); /* eslint-disable-next-line */ }, []);
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

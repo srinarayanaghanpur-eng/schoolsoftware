@@ -14,7 +14,6 @@ import {
   FEE_FINE_TYPE_LABELS,
   type FeeFineRule
 } from "@/lib/feeFineRules";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, ShieldAlert, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -43,7 +42,7 @@ const emptyForm: FormState = {
 };
 
 export default function FeeFineRulesPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
   const popup = usePopup();
   const [rules, setRules] = useState<FeeFineRule[]>([]);
@@ -53,8 +52,8 @@ export default function FeeFineRulesPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
 
-  const canCreate = hasPermission(role, "fees.create");
-  const canEdit = hasPermission(role, "fees.edit");
+  const canCreate = dynamicHasPermission( "fees.create");
+  const canEdit = dynamicHasPermission( "fees.edit");
 
   const load = async () => {
     try {

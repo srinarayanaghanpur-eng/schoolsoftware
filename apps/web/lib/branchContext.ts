@@ -1,4 +1,5 @@
 import { adminDb } from "@/lib/firebaseAdmin";
+import { serializeDoc } from "@/lib/apiUtils";
 import type { BranchInfo } from "@sri-narayana/shared";
 
 export async function getBranches(): Promise<BranchInfo[]> {
@@ -7,7 +8,7 @@ export async function getBranches(): Promise<BranchInfo[]> {
     .orderBy("name", "asc")
     .get();
 
-  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as BranchInfo));
+  return snapshot.docs.map((doc) => serializeDoc<Record<string, unknown>>(doc) as unknown as BranchInfo);
 }
 
 export async function getActiveBranches(): Promise<BranchInfo[]> {
@@ -17,13 +18,13 @@ export async function getActiveBranches(): Promise<BranchInfo[]> {
     .orderBy("name", "asc")
     .get();
 
-  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as BranchInfo));
+  return snapshot.docs.map((doc) => serializeDoc<Record<string, unknown>>(doc) as unknown as BranchInfo);
 }
 
 export async function getBranchById(id: string): Promise<BranchInfo | null> {
   const snap = await adminDb().collection("branches").doc(id).get();
   if (!snap.exists) return null;
-  return { id: snap.id, ...snap.data() } as BranchInfo;
+  return serializeDoc<Record<string, unknown>>(snap) as unknown as BranchInfo;
 }
 
 export async function createBranch(data: Omit<BranchInfo, "id" | "createdAt" | "updatedAt">): Promise<string> {

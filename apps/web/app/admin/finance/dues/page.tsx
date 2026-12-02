@@ -7,7 +7,7 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { numberToIndianWords } from "@/lib/amountInWords";
 import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
-import { SCHOOL_CONTACT, hasPermission } from "@sri-narayana/shared";
+import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 import { ChevronDown, ChevronRight, FileStack, MessageCircle, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -47,7 +47,7 @@ function openWhatsApp(s: DueStudent, className: string) {
 }
 
 export default function DuesPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const popup = usePopup();
   const [classes, setClasses] = useState<ClassDues[]>([]);
@@ -59,7 +59,7 @@ export default function DuesPage() {
   const [generating, setGenerating] = useState(false);
   const [slipClassId, setSlipClassId] = useState("");
   const [slipDueDate, setSlipDueDate] = useState(isoDate());
-  const canGenerate = hasPermission(role, "fees.create");
+  const canGenerate = dynamicHasPermission( "fees.create");
 
   useEffect(() => {
     if (!selectedYear?.id) {
@@ -114,7 +114,7 @@ export default function DuesPage() {
     }
   };
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

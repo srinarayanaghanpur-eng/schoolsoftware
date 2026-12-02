@@ -7,7 +7,6 @@ import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -32,7 +31,7 @@ const kindLabels: Record<Assignment["kind"], string> = {
 };
 
 export default function SubjectAssignmentsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const { sectionsFor } = useClassSections();
   const popup = usePopup();
@@ -52,8 +51,8 @@ export default function SubjectAssignmentsPage() {
     periodsPerWeek: "5"
   });
 
-  const canCreate = hasPermission(role, "academics.create");
-  const canEdit = hasPermission(role, "academics.edit");
+  const canCreate = dynamicHasPermission( "academics.create");
+  const canEdit = dynamicHasPermission( "academics.edit");
 
   const load = async () => {
     try {

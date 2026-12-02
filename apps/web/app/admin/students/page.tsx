@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, IndianRupee, ReceiptText, AlertCircle } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, IndianRupee, ReceiptText, AlertCircle, Search, UserPlus, Pencil, FileText, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
-import { hasPermission } from "@sri-narayana/shared";
+import { useAcademicYears } from "@/components/AcademicYearContext";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import {
   CLASS_SELECTOR_CLASSES,
@@ -61,13 +62,84 @@ function formatAmount(amount: number | undefined): string {
   return `₹${value.toLocaleString("en-IN")}`;
 }
 
+type SearchStudentResult = {
+  id: string;
+  studentName?: string;
+  admissionNumber?: string;
+  class?: string;
+  section?: string;
+  fatherName?: string;
+  phone?: string;
+};
+
 export default function StudentsOverviewPage() {
-  const { role } = useAdminSession();
-  const canViewFees = Boolean(role && hasPermission(role, "fees.view"));
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const { selectedYear } = useAcademicYears();
+  const canViewFees = Boolean(role && dynamicHasPermission( "fees.view"));
+  const canCreateStudent = Boolean(role && dynamicHasPermission("students.create"));
+  const canEditStudent = Boolean(role && dynamicHasPermission("students.edit"));
 
   const [fees, setFees] = useState<RecentPayment[]>([]);
   const [feesLoading, setFeesLoading] = useState(false);
   const [feesError, setFeesError] = useState("");
+  const [admitClassId, setAdmitClassId] = useState(CLASS_SELECTOR_CLASSES[0]?.id ?? "1");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchStudentResult[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Support deep links `/admin/students?edit=<id>` by resolving the student's class.
+  useEffect(() => {
+    const editId = searchParams.get("edit");
+    if (!editId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminApiRequest<{ success?: boolean; data?: { class?: string } }>(
+          `/api/admin/students/${encodeURIComponent(editId)}`
+        );
+        if (!cancelled && res.data?.class) {
+          router.replace(`/admin/students/${classIdToSlug(res.data.class)}?edit=${encodeURIComponent(editId)}`);
+        }
+      } catch {
+        // Ignore invalid edit id
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router, searchParams]);
+
+  // Global debounced search across all classes
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q, pageSize: "8" });
+        if (selectedYear?.id) params.set("academicYearId", selectedYear.id);
+        const res = await adminApiRequest<{ data?: SearchStudentResult[]; students?: SearchStudentResult[] }>(
+          `/api/admin/students?${params.toString()}`
+        );
+        if (!cancelled) setSearchResults(res.data ?? res.students ?? []);
+      } catch {
+        if (!cancelled) setSearchResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, selectedYear?.id]);
 
   useEffect(() => {
     if (!canViewFees) return;
@@ -131,9 +203,108 @@ export default function StudentsOverviewPage() {
       <PageHeader
         title="Students"
         description="Pick a class to open its student list — every class has its own page (e.g. /admin/students/class-1)."
+        action={
+          canCreateStudent ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Class for new admission"
+                className="field !h-10 !py-1.5 text-sm font-semibold"
+                value={admitClassId}
+                onChange={(e) => setAdmitClassId(e.target.value)}
+              >
+                {CLASS_SELECTOR_CLASSES.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+              <Link
+                href={`/admin/students/${classIdToSlug(admitClassId)}?add=1`}
+                className="btn-primary whitespace-nowrap text-sm"
+              >
+                <UserPlus size={16} /> Admit Student
+              </Link>
+            </div>
+          ) : undefined
+        }
       />
 
       <section className="space-y-6 p-4 md:p-6 lg:p-8">
+        <div className="card p-4 md:p-5">
+          <div className="relative">
+            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8490b9]" />
+            <input
+              type="text"
+              className="field pl-10 pr-9"
+              placeholder="Quick search student across all classes by name, admission number, or phone…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-[#8490b9] hover:text-[#1f2136]"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          {searchQuery.trim().length >= 2 && (
+            <div className="mt-3">
+              {searching ? (
+                <p className="text-xs font-semibold text-[#7d86a8]">Searching students…</p>
+              ) : searchResults.length === 0 ? (
+                <p className="text-xs font-semibold text-[#7d86a8]">No students found matching &ldquo;{searchQuery.trim()}&rdquo;.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {searchResults.map((st) => {
+                    const clsId = String(st.class ?? "1");
+                    const clsSlug = classIdToSlug(clsId);
+                    return (
+                      <div
+                        key={st.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#e7eaf6] bg-[#fafbff] px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <Link
+                            href={`/admin/student/${st.id}`}
+                            className="block truncate text-sm font-extrabold text-[#1f2136] hover:text-[#3033a1]"
+                          >
+                            {st.studentName || "Student"}
+                          </Link>
+                          <p className="truncate text-xs font-semibold text-[#7d86a8]">
+                            {st.admissionNumber || "—"} · {CLASS_LABELS[clsId] ?? clsId}
+                            {st.section ? `-${st.section}` : ""}
+                            {st.fatherName ? ` · S/o ${st.fatherName}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Link
+                            href={`/admin/admission-form/${st.id}`}
+                            className="rounded-lg border border-[#dfe3f2] bg-white px-2 py-1 text-xs font-bold text-[#303247] hover:bg-[#eef0fb]"
+                            title="Admission Form / Print"
+                          >
+                            <FileText size={13} className="inline" />
+                          </Link>
+                          {canEditStudent && (
+                            <Link
+                              href={`/admin/students/${clsSlug}?edit=${st.id}`}
+                              className="rounded-lg border border-[#dfe3f2] bg-white px-2.5 py-1 text-xs font-bold text-[#3033a1] hover:bg-[#eef0fb]"
+                              title="Edit student"
+                            >
+                              <Pencil size={13} className="inline" /> Edit
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="card p-4 md:p-5">
           <div className="mb-3 flex items-center gap-2">
             <h3 className="text-sm font-extrabold text-[#1f2136]">Classes</h3>

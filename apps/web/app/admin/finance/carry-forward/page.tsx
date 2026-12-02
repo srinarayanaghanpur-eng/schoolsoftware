@@ -5,7 +5,6 @@ import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { ArrowRightLeft, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
@@ -26,7 +25,7 @@ type Preview = {
 };
 
 export default function CarryForwardPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years } = useAcademicYears();
   const popup = usePopup();
   const [source, setSource] = useState("");
@@ -37,7 +36,7 @@ export default function CarryForwardPage() {
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
 
-  const canApply = hasPermission(role, "fees.edit");
+  const canApply = dynamicHasPermission( "fees.edit");
 
   const loadPreview = async () => {
     if (!source) {

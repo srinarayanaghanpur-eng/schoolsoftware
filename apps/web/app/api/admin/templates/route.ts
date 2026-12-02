@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { enforceBodyLimit, errorMessage, json, requirePermission } from "@/lib/apiUtils";
+import { enforceBodyLimit, errorMessage, json, requirePermission, serializeDoc } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
 import { logFirestoreRead } from "@/lib/firestoreReadLogger";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
@@ -9,6 +9,7 @@ import { getSchoolId } from "@/lib/schoolScope";
 import {
   clearTemplatesCache,
   getTemplatesCache,
+  mergeBuiltInTemplates,
   sanitizeTemplateHtml,
   setTemplatesCache,
   TEMPLATE_CATEGORIES
@@ -35,13 +36,19 @@ export async function GET(req: Request) {
 
   const auth =
     (await requirePermission(req, "settings.view")) ??
-    (await requirePermission(req, "certificates.view"));
+    (await requirePermission(req, "certificates.view")) ??
+    (await requirePermission(req, "students.view")) ??
+    (await requirePermission(req, "fees.view")) ??
+    (await requirePermission(req, "exams.view"));
   if (!auth) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
+  const categoryFilter = new URL(req.url).searchParams.get("category") || "";
   const schoolId = getSchoolId(auth);
   const cached = getTemplatesCache(schoolId);
   if (cached) {
-    return json({ ok: true, templates: cached, cached: true });
+    const merged = mergeBuiltInTemplates(cached);
+    const filtered = categoryFilter ? merged.filter((item) => item.category === categoryFilter) : merged;
+    return json({ ok: true, templates: filtered, cached: true });
   }
 
   try {
@@ -50,11 +57,13 @@ export async function GET(req: Request) {
     logFirestoreRead("TemplatesAPI", COLLECTION, snap, { schoolId });
 
     const items: Array<Record<string, unknown> & { id: string }> = snap.docs
-      .map((doc) => ({ id: doc.id, ...(doc.data() as Record<string, unknown>) }) as Record<string, unknown> & { id: string })
+      .map((doc) => serializeDoc<Record<string, unknown>>(doc))
       .filter((row) => !row.schoolId || row.schoolId === schoolId);
 
     setTemplatesCache(schoolId, items);
-    return json({ ok: true, templates: items });
+    const merged = mergeBuiltInTemplates(items);
+    const filtered = categoryFilter ? merged.filter((item) => item.category === categoryFilter) : merged;
+    return json({ ok: true, templates: filtered });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load templates") }, { status: 500 });
   }

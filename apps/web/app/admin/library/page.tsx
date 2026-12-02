@@ -6,7 +6,6 @@ import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { defaultDueDate, libraryFine, overdueDays } from "@/lib/libraryFines";
-import { hasPermission } from "@sri-narayana/shared";
 import { BookOpen, Pencil, Plus, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -19,10 +18,10 @@ const emptyBook = { title: "", author: "", isbn: "", category: "", copies: "1" }
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function LibraryPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const toast = usePopup();
-  const canDelete = hasPermission(role, "library.delete");
-  const canEdit = hasPermission(role, "library.edit");
+  const canDelete = dynamicHasPermission( "library.delete");
+  const canEdit = dynamicHasPermission( "library.edit");
   const [books, setBooks] = useState<Book[]>([]);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [history, setHistory] = useState<Issue[]>([]);
@@ -114,7 +113,7 @@ export default function LibraryPage() {
     catch (e) { toast.error("Failed to delete book", e instanceof AdminApiError ? e.message : undefined); }
   }
 
-  if (!hasPermission(role, "library.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "library.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   const filtered = books.filter((b) => `${b.title} ${b.author || ""} ${b.isbn || ""} ${b.category || ""}`.toLowerCase().includes(search.trim().toLowerCase()));
   const overdue = issues.filter((i) => overdueDays(i.dueDate) > 0).length;

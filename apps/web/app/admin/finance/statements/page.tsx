@@ -5,7 +5,6 @@ import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { printCurrentPage } from "@/lib/desktopBridge";
-import { hasPermission } from "@sri-narayana/shared";
 import { Download, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -20,7 +19,7 @@ function fmt(d: string) {
 }
 
 export default function StatementsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedId, setSelectedId] = useState("");
@@ -82,7 +81,7 @@ export default function StatementsPage() {
     const a = document.createElement("a"); a.href = url; a.download = `statement-${student.admissionNumber}.csv`; a.click();
   };
 
-  if (!hasPermission(role, "fees.view")) {
+  if (!dynamicHasPermission( "fees.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

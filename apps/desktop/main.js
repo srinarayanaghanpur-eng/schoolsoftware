@@ -1023,6 +1023,23 @@ function registerIpcHandlers() {
     return { ok: true };
   });
 
+  ipcMain.handle("window:getZoom", (event) => {
+    if (!isTrustedSender(event)) return { ok: false, factor: 1 };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return { ok: false, factor: 1 };
+    return { ok: true, factor: win.webContents.getZoomFactor() };
+  });
+
+  ipcMain.handle("window:setZoom", (event, factor) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return { ok: false };
+    const num = Number(factor);
+    const clamped = Number.isFinite(num) ? Math.min(1.4, Math.max(0.65, num)) : 1;
+    win.webContents.setZoomFactor(clamped);
+    return { ok: true, factor: clamped };
+  });
+
   ipcMain.handle("nav:back", (event) => {
     if (!isTrustedSender(event)) return { ok: false };
     const win = BrowserWindow.fromWebContents(event.sender);

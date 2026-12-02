@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Pencil, Trash2, X, Check } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -38,7 +37,7 @@ const emptyForm = {
 };
 
 export default function TimetablePage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
 
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -141,7 +140,7 @@ export default function TimetablePage() {
     }
   };
 
-  if (!hasPermission(role, "academics.view")) {
+  if (!dynamicHasPermission( "academics.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-red-500">Access denied.</div></section>;
   }
 
@@ -257,7 +256,7 @@ export default function TimetablePage() {
                     <th key={i} className="min-w-[140px] border bg-card px-3 py-2 text-left text-xs font-bold text-muted-foreground">
                       <div className="flex items-center justify-between">
                         <span>{day}</span>
-                        {entries.some((e) => e.dayOfWeek === i) && hasPermission(role, "academics.delete") && (
+                        {entries.some((e) => e.dayOfWeek === i) && dynamicHasPermission( "academics.delete") && (
                           <button
                             onClick={() => clearDay(i)}
                             className="text-red-400 hover:text-red-600"
@@ -299,7 +298,7 @@ export default function TimetablePage() {
                               {entry.room && (
                                 <div className="text-[11px] text-muted-foreground">Room {entry.room}</div>
                               )}
-                              {hasPermission(role, "academics.edit") && (
+                              {dynamicHasPermission( "academics.edit") && (
                                 <div className="absolute right-1 top-1 hidden gap-0.5 group-hover:flex">
                                   <button
                                     onClick={() => openEdit(entry)}
@@ -317,7 +316,7 @@ export default function TimetablePage() {
                               )}
                             </div>
                           ) : (
-                            hasPermission(role, "academics.create") && (
+                            dynamicHasPermission( "academics.create") && (
                               <button
                                 onClick={() => openAdd(day, period)}
                                 className="flex h-full w-full items-center justify-center rounded-lg p-3 text-muted-foreground/40 transition hover:bg-secondary/50 hover:text-muted-foreground"

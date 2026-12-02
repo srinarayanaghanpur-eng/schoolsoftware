@@ -3,7 +3,6 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Trash2, Gauge, X } from "lucide-react";
 import { AiTransportInsight } from "@/components/AiTransportInsight";
 import { useEffect, useState, type FormEvent } from "react";
@@ -21,7 +20,7 @@ interface DailyKmLog {
 interface Vehicle { id: string; regNo: string; }
 
 export default function DailyKmPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [logs, setLogs] = useState<DailyKmLog[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -69,7 +68,7 @@ export default function DailyKmPage() {
   const selectedIds = vehicleFilter === "all" ? Object.keys(vehicleMap) : [vehicleFilter];
   const totalKm = logs.filter(l => selectedIds.includes(l.vehicleId)).reduce((s, l) => s + l.kmRun, 0);
 
-  if (!hasPermission(role, "transport.view")) {
+  if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

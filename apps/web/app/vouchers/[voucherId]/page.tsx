@@ -50,7 +50,7 @@ export default function VoucherPreviewPage() {
                 <Link className="btn-primary" href={`/vouchers/print/${voucher.id}?copies=4`}>
                   <Printer size={16} /> Print Voucher
                 </Link>
-                <Link className="btn-secondary" href={`/vouchers/print/${voucher.id}?copies=1&autoPrint=1`}>
+                <Link className="btn-secondary" href={`/vouchers/print/${voucher.id}?copies=1&download=1`}>
                   <FileDown size={16} /> Download PDF
                 </Link>
                 <Link className="btn-secondary" href="/admin/finance/expenses">

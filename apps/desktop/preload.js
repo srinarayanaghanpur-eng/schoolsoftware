@@ -34,6 +34,8 @@ const narayana = {
     toggleMaximize: () => ipcRenderer.invoke("window:toggleMaximize"),
     toggleFullscreen: () => ipcRenderer.invoke("window:toggleFullscreen"),
     minimize: () => ipcRenderer.invoke("window:minimize"),
+    getZoom: () => ipcRenderer.invoke("window:getZoom"),
+    setZoom: (factor) => ipcRenderer.invoke("window:setZoom", factor),
     onStateChange: (callback) => {
       const listener = (_event, state) => callback(state);
       ipcRenderer.on("window:state", listener);

@@ -1,9 +1,9 @@
 "use client";
 
-import { isValidRole, type UserRole } from "@sri-narayana/shared";
+import { ALL, isValidRole, type UserRole } from "@sri-narayana/shared";
 import { useAuth } from "@/components/AuthProvider";
 import { consumeLogoutRedirect } from "@/lib/authStorage";
-import { rolesForPath } from "@/lib/routeAccess";
+import { BACK_OFFICE_ROLES, rolesForPath } from "@/lib/routeAccess";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
 import AppLoader from "./AppLoader";
@@ -27,8 +27,24 @@ export function AuthGate({
     return rolesForPath(pathname) ?? [];
   }, [role, roles, pathname]);
   const router = useRouter();
-  const { status, role: actualRole } = useAuth();
+  const { status, role: actualRole, permissions } = useAuth();
   const redirectRef = useRef<string | null>(null);
+
+  const hasDynamicBackOfficeGrant = useMemo(() => {
+    if (role || roles) return false;
+    if (!actualRole || !BACK_OFFICE_ROLES.includes(actualRole)) return false;
+    if (!pathname.startsWith("/admin")) return false;
+    if (pathname.startsWith("/admin/schools") || pathname.startsWith("/admin/settings/academic-years") || pathname.startsWith("/admin/settings/activity-logs")) {
+      return false;
+    }
+    return Boolean(permissions && (permissions.includes(ALL) || permissions.some((p) => p.endsWith(".view"))));
+  }, [actualRole, pathname, permissions, role, roles]);
+
+  const roleAllowed = useMemo(() => {
+    if (allowedRoles.length === 0) return true;
+    if (!isValidRole(actualRole)) return false;
+    return allowedRoles.includes(actualRole) || hasDynamicBackOfficeGrant;
+  }, [actualRole, allowedRoles, hasDynamicBackOfficeGrant]);
 
   useEffect(() => {
     redirectRef.current = null;
@@ -53,16 +69,16 @@ export function AuthGate({
       return;
     }
 
-    if (allowedRoles.length > 0 && (!isValidRole(actualRole) || !allowedRoles.includes(actualRole))) {
+    if (!roleAllowed) {
       redirectOnce(actualRole === "driver" ? "/use-mobile-app?role=driver" : "/unauthorized");
     }
-  }, [actualRole, allowedRoles, router, status]);
+  }, [actualRole, roleAllowed, router, status]);
 
   if (
     status === "checking" ||
     status === "unauthenticated" ||
     status === "error" ||
-    (allowedRoles.length > 0 && (!isValidRole(actualRole) || !allowedRoles.includes(actualRole)))
+    !roleAllowed
   ) {
     return <AppLoader message="Checking your session…" />;
   }

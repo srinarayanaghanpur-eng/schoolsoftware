@@ -6,7 +6,7 @@ import { useAcademicYears } from "@/components/AcademicYearContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_SELECTOR_CLASSES, SECTION_OPTIONS } from "@/lib/studentClasses";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { BarChart3, CheckCircle2, Loader2, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -58,14 +58,14 @@ function blankForm(academicYearId: string) {
 }
 
 export default function OnlineExamsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
   const toast = usePopup();
   const notify = (message: string, kind: "success" | "error") => (kind === "success" ? toast.success(message) : toast.error(message));
-  const canCreate = hasPermission(role, "exams.create");
-  const canEdit = hasPermission(role, "exams.edit");
-  const canDelete = hasPermission(role, "exams.delete");
-  const canView = hasPermission(role, "exams.view");
+  const canCreate = dynamicHasPermission( "exams.create");
+  const canEdit = dynamicHasPermission( "exams.edit");
+  const canDelete = dynamicHasPermission( "exams.delete");
+  const canView = dynamicHasPermission( "exams.view");
 
   const [exams, setExams] = useState<OnlineExam[]>([]);
   const [error, setError] = useState("");

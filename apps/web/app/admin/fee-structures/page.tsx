@@ -1,10 +1,10 @@
-﻿"use client";
+"use client";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { PageHeader } from "@/components/PageHeader";
 import { adminApiRequest } from "@/lib/adminApiClient";
-import { feeStructureCreateSchema, hasPermission, type FeeHead, type FeeStructure } from "@sri-narayana/shared";
+import { feeStructureCreateSchema, type FeeHead, type FeeStructure } from "@sri-narayana/shared";
 import { Edit3, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -60,7 +60,7 @@ function formFromStructure(structure: FeeStructure): FeeStructureForm {
 }
 
 export default function FeeStructuresPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear, years } = useAcademicYears();
   const [academicYearId, setAcademicYearId] = useState("");
   const [classFilter, setClassFilter] = useState("");
@@ -75,8 +75,8 @@ export default function FeeStructuresPage() {
   const deepLink = useRef<{ className: string; add: boolean } | null>(null);
   const deepLinkHandled = useRef(false);
 
-  const canCreate = Boolean(role && hasPermission(role, "fees.create"));
-  const canEdit = Boolean(role && hasPermission(role, "fees.edit"));
+  const canCreate = Boolean(role && dynamicHasPermission( "fees.create"));
+  const canEdit = Boolean(role && dynamicHasPermission( "fees.edit"));
   const formTotal = useMemo(() => form?.heads.reduce((sum, head) => sum + Number(head.amount || 0), 0) ?? 0, [form]);
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { numberToIndianWords } from "@/lib/amountInWords";
-import { SCHOOL_CONTACT, hasPermission, formatLabel } from "@sri-narayana/shared";
+import { SCHOOL_CONTACT, formatLabel } from "@sri-narayana/shared";
 import { Check, Plus, Printer, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -22,8 +22,8 @@ const statusTone: Record<string, string> = { pending: "bg-[#fff4df] text-[#b8791
 
 export default function ExpensesPage() {
   const router = useRouter();
-  const { role } = useAdminSession();
-  const canApprove = hasPermission(role, "fees.approve");
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const canApprove = dynamicHasPermission( "fees.approve");
   const [items, setItems] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -54,7 +54,7 @@ export default function ExpensesPage() {
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
   }
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

@@ -7,7 +7,6 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
-import { hasPermission } from "@sri-narayana/shared";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { uploadFile } from "@/lib/uploadService";
 import { EMI_PAYMENT_MODES, type BusFinance, type BusEmiPayment } from "@/types/busFinance.types";
@@ -24,9 +23,9 @@ const EMI_STATUS_STYLE: Record<string, string> = {
 export default function BusFinanceDetailPage() {
   const params = useParams();
   const id = String(params.id);
-  const { role } = useAdminSession();
-  const canView = Boolean(role && hasPermission(role, "bus_finance.view"));
-  const canEdit = Boolean(role && hasPermission(role, "bus_finance.edit"));
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const canView = Boolean(role && dynamicHasPermission( "bus_finance.view"));
+  const canEdit = Boolean(role && dynamicHasPermission( "bus_finance.edit"));
 
   const [record, setRecord] = useState<BusFinance | null>(null);
   const [schedule, setSchedule] = useState<BusEmiPayment[]>([]);

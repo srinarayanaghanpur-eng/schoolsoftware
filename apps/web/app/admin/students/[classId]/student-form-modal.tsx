@@ -1,5 +1,6 @@
 ﻿import { ArrowLeft, Camera, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { DatePicker } from "@/components/DatePicker";
+import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import type { TransportRoute } from "./page";
 
 export const GENDER_OPTIONS = ["Male", "Female", "Other"];
@@ -170,16 +171,21 @@ export function StudentFormModal({
 
                     <div>
                       <label className="block text-sm font-semibold text-[#303247]">Class *</label>
-                      {/* Locked to this page's class — students are always admitted into the class in the URL. */}
                       <select
                         name="class"
-                        value={routeClassId}
+                        value={formData.class || routeClassId}
                         onChange={handleChange}
                         required
-                        disabled
-                        className="field mt-1 cursor-not-allowed bg-[#f4f5fb] text-[#5a6488]"
+                        className="field mt-1"
                       >
-                        <option value={routeClassId}>{classLabel}</option>
+                        {!CLASS_SELECTOR_CLASSES.some((c) => c.id === (formData.class || routeClassId)) && (
+                          <option value={formData.class || routeClassId}>{classLabel}</option>
+                        )}
+                        {CLASS_SELECTOR_CLASSES.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
 

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requirePermission, resolveRole, enforceBodyLimit, json } from "@/lib/apiUtils";
+import { requirePermission, resolveRole, enforceBodyLimit, json, serializeDoc } from "@/lib/apiUtils";
 import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { writeAuditLog } from "@/lib/auditLog";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     if (!snapshot.exists) {
       return json({ success: false, error: 'Student not found' }, { status: 404 });
     }
-    return json({ success: true, data: { id, ...snapshot.data() } });
+    return json({ success: true, data: serializeDoc(snapshot) });
   } catch (error) {
     console.error('Error fetching student:', error);
     return json({ success: false, error: 'Failed to fetch student' }, { status: 500 });

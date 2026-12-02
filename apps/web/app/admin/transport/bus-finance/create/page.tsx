@@ -8,7 +8,6 @@ import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
-import { hasPermission } from "@sri-narayana/shared";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 
 const EMPTY = {
@@ -29,9 +28,9 @@ const EMPTY = {
 
 export default function CreateBusFinancePage() {
   const router = useRouter();
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const canCreate = Boolean(role && hasPermission(role, "bus_finance.create"));
+  const canCreate = Boolean(role && dynamicHasPermission( "bus_finance.create"));
 
   const [form, setForm] = useState({ ...EMPTY });
   const [loading, setLoading] = useState(false);

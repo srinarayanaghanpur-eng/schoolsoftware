@@ -72,11 +72,54 @@ export async function GET(request: NextRequest) {
     let inMemorySearch = false;
 
     if (q) {
-      // Search must be broad: partial names, middle words, admission numbers
-      // and phone digits. Firestore has no substring operator, so fetch the
-      // scoped set once and match in memory instead of prefix-only startAt.
+      const firstToken = q.toLowerCase().split(/\s+/).find((part) => part.length >= 2) || "";
+      // Fast path: when searching by keyword/admission/phone token with small
+      // pageSize, try indexed searchKeywords lookup before falling back to scan.
+      if (firstToken && !cursor) {
+        try {
+          const fastSnap = (await applyScope(db.collection("students"))
+            .where("searchKeywords", "array-contains", firstToken)
+            .limit(Math.max(pageSize * 4, 80))
+            .get()) as FirebaseFirestore.QuerySnapshot;
+          if (!fastSnap.empty) {
+            logFirestoreRead("StudentsAPI", "students_kw", fastSnap, { schoolId, branchId, academicYearId, classId, sectionId, q, pageSize });
+            const normalized = normalizeText(q);
+            const digits = normalized.replace(/\D/g, "");
+            const matchedDocs = fastSnap.docs.filter((d) => {
+              const data = d.data() as Record<string, unknown>;
+              const st = data.status;
+              if ((!statusFilter || statusFilter === "active") && !(st === undefined || st === "active")) return false;
+              const name = String(data.studentNameLower ?? data.studentName ?? "").toLowerCase();
+              const admission = String(data.admissionNumber ?? "").toLowerCase();
+              const phone = String(data.phone ?? "").replace(/\D/g, "");
+              const father = String(data.fatherName ?? "").toLowerCase();
+              const mother = String(data.motherName ?? "").toLowerCase();
+              const keywords = Array.isArray(data.searchKeywords) ? data.searchKeywords.map((w) => String(w).toLowerCase()) : [];
+              return (
+                name.includes(normalized) ||
+                admission.includes(normalized) ||
+                father.includes(normalized) ||
+                mother.includes(normalized) ||
+                (digits.length > 0 && phone.includes(digits)) ||
+                keywords.some((word) => word.includes(normalized))
+              );
+            });
+            if (matchedDocs.length > 0) {
+              const fastPage = matchedDocs.slice(0, pageSize).map((doc) => {
+                const { photoURL: _photo, documentURLs: _docs, ...rest } = doc.data() as Record<string, unknown>;
+                return { id: doc.id, ...rest };
+              });
+              return json({ success: true, data: fastPage, pageSize, nextCursor: null, hasMore: false });
+            }
+          }
+        } catch {
+          // Composite index may not exist for every filter combo; fall back to capped scan below.
+        }
+      }
+
+      // Fallback substring scan (capped strictly to protect Firebase read quota).
       inMemorySearch = true;
-      appliedLimit = 3000;
+      appliedLimit = pageSize <= 10 ? 400 : 1000;
       query = query.limit(appliedLimit);
     } else {
       canUseCursorPaging = true;
@@ -102,7 +145,7 @@ export async function GET(request: NextRequest) {
         // Keep every scope/filter (school, branch, year, class, section,
         // status) — dropping them would silently show the wrong students.
         const fallback: any = applyScope(db.collection('students'));
-        snapshot = await fallback.limit(q ? 3000 : 500).get();
+        snapshot = await fallback.limit(q ? (pageSize <= 10 ? 400 : 1000) : 500).get();
         sortedInMemory = true;
       } else {
         throw queryError;
@@ -307,12 +350,17 @@ export async function POST(request: NextRequest) {
     const heads = feeHeadsTotals(body.feeHeads);
     const originalFee =
       heads?.original ?? body.originalFeeAmount ?? body.annualEnrollmentFee ?? 0;
+    const rawCommitted =
+      body.committedPayableFee !== undefined && body.committedPayableFee !== "" && body.committedPayableFee !== null
+        ? body.committedPayableFee
+        : body.commitmentFee !== undefined && body.commitmentFee !== "" && body.commitmentFee !== null
+          ? body.commitmentFee
+          : body.totalFeeAmount !== undefined && body.totalFeeAmount !== "" && body.totalFeeAmount !== null
+            ? body.totalFeeAmount
+            : undefined;
     const committedPayableFee =
       heads?.committed ??
-      body.committedPayableFee ??
-      body.commitmentFee ??
-      body.totalFeeAmount ??
-      originalFee;
+      (rawCommitted !== undefined ? rawCommitted : originalFee);
     const feeFields = buildFeeFields({
       originalFee,
       payableFee: committedPayableFee,

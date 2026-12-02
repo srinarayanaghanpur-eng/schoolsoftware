@@ -2,7 +2,7 @@
 
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { adminApiRequest } from "@/lib/adminApiClient";
-import { formatLabel, hasPermission } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { auth } from "@sri-narayana/shared/firebase/client";
 import {
   AlertCircle,
@@ -123,7 +123,7 @@ function writeDashboardCache(key: string, payload: FinanceDashboardPayload) {
 }
 
 export default function FinanceDashboardPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [rangeMode, setRangeMode] = useState<RangeMode>("month");
   const [activeTab, setActiveTab] = useState("overview");
   const [data, setData] = useState<FinanceDashboardPayload | null>(null);
@@ -161,7 +161,7 @@ export default function FinanceDashboardPage() {
   }, [range.from, range.to]);
 
   useEffect(() => {
-    if (!hasPermission(role, "fees.view")) return;
+    if (!dynamicHasPermission( "fees.view")) return;
     void loadDashboard();
   }, [loadDashboard, role]);
 
@@ -181,7 +181,7 @@ export default function FinanceDashboardPage() {
     window.URL.revokeObjectURL(url);
   };
 
-  if (!hasPermission(role, "fees.view")) {
+  if (!dynamicHasPermission( "fees.view")) {
     return (
       <section className="p-4 md:p-7">
         <div className="flex max-w-2xl items-start gap-4 rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-sm">

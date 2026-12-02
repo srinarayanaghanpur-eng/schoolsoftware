@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       model: config.model,
       contents: [{ role: "user", parts: [{ text: safePrompt }] }],
       config: {
-        systemInstruction: { text: SYSTEM_PROMPT, role: undefined },
+        systemInstruction: { text: SYSTEM_PROMPT },
         temperature: Math.min(config.temperature, 0.7),
         maxOutputTokens: Math.min(config.maxOutputTokens, 1024),
       },

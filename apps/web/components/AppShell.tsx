@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BellRing,
   BookOpenCheck,
+  Building2,
   Bus,
   CalendarCheck,
   CalendarDays,
@@ -43,10 +44,12 @@ import {
   Users,
   X
 } from "lucide-react";
+import { Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ROLE_LABELS,
   SCHOOL_CONTACT,
@@ -61,6 +64,7 @@ import {
 import { auth, db, isFirebaseConfigured } from "@sri-narayana/shared/firebase/client";
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import { AcademicYearProvider, useAcademicYears } from "@/components/AcademicYearContext";
+import { ActiveSchoolProvider, useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 import { useAuth } from "@/components/AuthProvider";
 import FloatingCalculator from "@/components/finance/FloatingCalculator";
 import LogoutConfirmDialog from "@/components/LogoutConfirmDialog";
@@ -83,6 +87,7 @@ import {
   openDesktopMessagingAgent,
   printCurrentPage,
   savePagePdf,
+  setDesktopZoomFactor,
   showDesktopNotification,
   toggleDesktopFullscreen,
   toggleDesktopMaximize,
@@ -91,7 +96,7 @@ import {
 import { isAdminHrefEnabled, isPortalPathEnabled } from "@/lib/portalConfig";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
 import { lazyLoad } from "@/lib/lazyLoad";
-import { adminNavigationGroups, type NavigationGroup, type NavigationItem } from "@/lib/navigation";
+import { adminNavigationGroups, resolveActiveNav, type NavigationGroup, type NavigationItem } from "@/lib/navigation";
 import { usePortalConfig } from "@/lib/usePortalConfig";
 
 type NavChild = { href: string; label: string; module?: Module };
@@ -103,13 +108,6 @@ type NavItem = {
   children?: NavChild[];
   badge?: number;
   activePrefixes?: string[];
-};
-type ContextSubnavItem = { href: string; label: string; icon: LucideIcon; module?: Module; activePrefixes?: string[] };
-type ContextSubnav = {
-  title: string;
-  eyebrow: string;
-  matchPrefixes: string[];
-  items: ContextSubnavItem[];
 };
 const APPROVAL_BADGE_POLL_MS = 15 * 60 * 1000;
 const COMMUNICATION_BADGE_POLL_MS = 15 * 60 * 1000;
@@ -143,9 +141,9 @@ function noticeTargetsRole(audienceRoles: unknown, role: Role): boolean {
 }
 
 const MAIN_NAV_COLLAPSED_KEY = "snhs-main-nav-collapsed-v1";
-const WEB_NAV_WIDE_KEY = "snhs-web-nav-wide-v1";
-const CONTEXT_SUBNAV_COLLAPSED_KEY = "snhs-context-subnav-collapsed-v2";
-const SUB_SIDEBAR_COMPACT_QUERY = "(max-width: 1023px)";
+const SIDEBAR_COMPACT_KEY = "snhs-sidebar-compact-v2";
+const FONT_SCALE_KEY = "snhs-font-scale-v1";
+const AUTO_FIT_KEY = "snhs-auto-fit-v1";
 const FallbackIcon = Circle;
 
 function keywordsForHref(href: string): string {
@@ -309,6 +307,14 @@ const routeModules: Array<{ prefix: string; module: Module }> = [
   { prefix: "/admin/fee-reports", module: "fees" },
   { prefix: "/admin/settings/academic-years", module: "academic_years" },
   { prefix: "/admin/academic-years", module: "academic_years" },
+  { prefix: "/admin/masters/staff-loans", module: "payroll" },
+  { prefix: "/admin/masters/appraisals", module: "payroll" },
+  { prefix: "/admin/masters/salary-templates", module: "payroll" },
+  { prefix: "/admin/masters/appraisal-criteria", module: "payroll" },
+  { prefix: "/admin/masters/departments", module: "staff" },
+  { prefix: "/admin/masters/designations", module: "staff" },
+  { prefix: "/admin/masters/leave-types", module: "staff" },
+  { prefix: "/admin/masters", module: "settings" },
   { prefix: "/admin/teachers", module: "staff" },
   { prefix: "/admin/attendance", module: "attendance" },
   { prefix: "/admin/my-attendance", module: "attendance" },
@@ -383,8 +389,201 @@ function isPathActive(pathname: string, href: string, prefixes: string[] = []) {
   return pathname === href || pathname.startsWith(`${href}/`) || prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-function isSubSidebarCompactViewport() {
-  return typeof window !== "undefined" && window.matchMedia(SUB_SIDEBAR_COMPACT_QUERY).matches;
+function AccordionGroupNav({
+  group,
+  isGroupActive,
+  activeItemHref,
+  expanded,
+  rail,
+  badge,
+  forceExpand,
+  onToggle,
+  onNavigate
+}: {
+  group: NavigationGroup;
+  isGroupActive: boolean;
+  activeItemHref: string;
+  expanded: boolean;
+  rail: boolean;
+  badge?: number;
+  forceExpand?: boolean;
+  onToggle: () => void;
+  onNavigate?: () => void;
+}) {
+  const GroupIcon = group.icon ?? FallbackIcon;
+  const groupActive = isGroupActive;
+  const isOpen = forceExpand || expanded;
+  const [flyoutOpen, setFlyoutOpen] = useState(false);
+  const [flyoutCoords, setFlyoutCoords] = useState<{ left: number; top: number } | null>(null);
+  const flyoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setFlyoutOpen(false);
+  }, [activeItemHref, rail]);
+
+  const openFlyout = () => {
+    if (!rail) return;
+    if (flyoutTimerRef.current) clearTimeout(flyoutTimerRef.current);
+    if (anchorRef.current && typeof window !== "undefined") {
+      const rect = anchorRef.current.getBoundingClientRect();
+      const maxTop = Math.max(8, window.innerHeight - 360);
+      setFlyoutCoords({
+        left: Math.round(rect.right + 8),
+        top: Math.max(8, Math.min(Math.round(rect.top), maxTop))
+      });
+    }
+    setFlyoutOpen(true);
+  };
+
+  const closeFlyoutSoon = () => {
+    if (!rail) return;
+    if (flyoutTimerRef.current) clearTimeout(flyoutTimerRef.current);
+    flyoutTimerRef.current = setTimeout(() => setFlyoutOpen(false), 160);
+  };
+
+  if (rail) {
+    return (
+      <div
+        ref={anchorRef}
+        className="relative"
+        onMouseEnter={openFlyout}
+        onMouseLeave={closeFlyoutSoon}
+      >
+        <Link
+          href={group.items[0]?.href ?? group.href}
+          onClick={() => {
+            setFlyoutOpen(false);
+            onNavigate?.();
+          }}
+          aria-current={groupActive ? "page" : undefined}
+          aria-label={group.label}
+          title={group.label}
+          className={clsx(
+            "group relative flex items-center justify-center rounded-xl py-2.5 transition duration-150",
+            groupActive
+              ? "bg-white/[0.16] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
+              : "text-[#c5d0ff] hover:bg-white/[0.09] hover:text-white"
+          )}
+        >
+          {groupActive && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-[#f7c948]" />}
+          <GroupIcon size={20} strokeWidth={2.25} />
+          {badge !== undefined && badge > 0 && (
+            <span className="absolute right-2 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ffd23f] px-1 text-[9px] font-extrabold text-[#20226f]">
+              {badge > 9 ? "9+" : badge}
+            </span>
+          )}
+        </Link>
+        {flyoutOpen &&
+          flyoutCoords &&
+          group.items.length > 0 &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              onMouseEnter={openFlyout}
+              onMouseLeave={closeFlyoutSoon}
+              className="fixed z-[120] w-64 rounded-2xl border border-border bg-card p-2 text-card-foreground shadow-2xl"
+              style={{ left: flyoutCoords.left, top: flyoutCoords.top }}
+            >
+              <div className="border-b border-border px-2.5 py-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">{group.eyebrow}</p>
+                <p className="text-sm font-extrabold text-foreground">{group.label}</p>
+              </div>
+              <div className="mt-1.5 max-h-[calc(100vh-120px)] space-y-0.5 overflow-y-auto">
+                {group.items.map((item) => {
+                  const ItemIcon = item.icon ?? FallbackIcon;
+                  const active = item.href === activeItemHref;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => {
+                        setFlyoutOpen(false);
+                        onNavigate?.();
+                      }}
+                      className={clsx(
+                        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-bold transition",
+                        active
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      )}
+                    >
+                      <ItemIcon size={15} className="shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>,
+            document.body
+          )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className={clsx(
+          "group relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-bold transition duration-150",
+          groupActive
+            ? "bg-white/[0.14] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
+            : "text-[#d7defb] hover:bg-white/[0.08] hover:text-white"
+        )}
+      >
+        {groupActive && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-[#f7c948]" />}
+        <GroupIcon
+          size={18}
+          strokeWidth={2.25}
+          className={clsx("shrink-0 transition-colors", groupActive ? "text-[#ffd23f]" : "text-[#a9b7ff] group-hover:text-white")}
+        />
+        <span className="min-w-0 flex-1 truncate">{group.label}</span>
+        {badge !== undefined && badge > 0 && (
+          <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#ffd23f] px-1.5 text-[10px] font-extrabold text-[#20226f]">
+            {badge > 99 ? "99+" : badge}
+          </span>
+        )}
+        <ChevronDown
+          size={15}
+          className={clsx("shrink-0 text-[#9aa9f0] transition-transform duration-200", isOpen && "rotate-180 text-white")}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="ml-3.5 space-y-0.5 border-l border-white/15 pl-2.5">
+          {group.items.map((item) => {
+            const ItemIcon = item.icon ?? FallbackIcon;
+            const itemActive = item.href === activeItemHref;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={itemActive ? "page" : undefined}
+                className={clsx(
+                  "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold transition duration-150",
+                  itemActive
+                    ? "bg-white text-[#17217f] shadow-sm font-extrabold"
+                    : "text-[#c3cef9] hover:bg-white/[0.09] hover:text-white"
+                )}
+              >
+                <ItemIcon size={14} strokeWidth={2.2} className="shrink-0 opacity-85" />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {item.href === "/admin/approvals" && badge !== undefined && badge > 0 && (
+                  <span className="rounded-full bg-[#ffd23f] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#20226f]">
+                    {badge > 99 ? "99+" : badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function NavEntry({ item, pathname, onNavigate, rail = false }: { item: NavItem; pathname: string; onNavigate?: () => void; rail?: boolean }) {
@@ -403,16 +602,16 @@ function NavEntry({ item, pathname, onNavigate, rail = false }: { item: NavItem;
           aria-label={rail ? item.label : undefined}
           title={rail ? item.label : undefined}
           className={clsx(
-            "group relative flex flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition duration-200",
+            "group relative flex flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition duration-200",
             rail && "md:justify-center md:px-0 md:py-3",
             active
-              ? "bg-white/[0.14] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),0_8px_18px_rgba(5,8,55,0.18)]"
+              ? "bg-white/[0.16] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
               : "text-[#d7defb] hover:bg-white/[0.09] hover:text-white"
           )}
         >
-          {active && <span className="absolute inset-y-2 -left-2 w-1 rounded-r-full bg-[#f7c948] md:-left-2" />}
-          <Icon size={rail ? 21 : 19} strokeWidth={2.35} className={active ? "text-white" : "text-[#bbc6ff] group-hover:text-white"} />
-          <span className={clsx("flex-1", rail && "md:hidden")}>{item.label}</span>
+          {active && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-[#f7c948]" />}
+          <Icon size={rail ? 20 : 18} strokeWidth={2.3} className={active ? "text-[#ffd23f]" : "text-[#bbc6ff] group-hover:text-white"} />
+          <span className={clsx("flex-1 truncate", rail && "md:hidden")}>{item.label}</span>
           {item.badge !== undefined && item.badge > 0 && (
             <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#ffd23f] px-1.5 text-[10px] font-extrabold text-[#20226f]">
               {item.badge > 99 ? "99+" : item.badge}
@@ -457,169 +656,6 @@ function NavEntry({ item, pathname, onNavigate, rail = false }: { item: NavItem;
   );
 }
 
-function SubSidebarToggleButton({
-  title,
-  collapsed,
-  drawerOpen,
-  onToggle,
-  className
-}: {
-  title: string;
-  collapsed: boolean;
-  drawerOpen: boolean;
-  onToggle: () => void;
-  className?: string;
-}) {
-  const expanded = drawerOpen ? drawerOpen : !collapsed;
-  const ToggleIcon = expanded ? ChevronLeft : ChevronRight;
-  const actionLabel = expanded ? `Hide ${title} navigation` : `Show ${title} navigation`;
-
-  return (
-    <button
-      type="button"
-      aria-label={actionLabel}
-      aria-expanded={expanded}
-      data-sub-sidebar-toggle-button
-      onClick={onToggle}
-      className={clsx(
-        "grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-primary/20 bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring/40 print:hidden",
-        className
-      )}
-    >
-      <ToggleIcon size={18} strokeWidth={2.55} />
-    </button>
-  );
-}
-
-function ContextualSubnav({
-  subnav,
-  pathname,
-  collapsed,
-  drawerOpen,
-  mainNavCollapsed,
-  mainNavWide,
-  onCloseDrawer,
-  onToggle
-}: {
-  subnav: ContextSubnav;
-  pathname: string;
-  collapsed: boolean;
-  drawerOpen: boolean;
-  mainNavCollapsed: boolean;
-  mainNavWide: boolean;
-  onCloseDrawer: () => void;
-  onToggle: () => void;
-}) {
-  const railOffset = mainNavCollapsed ? "left-0" : mainNavWide ? "left-[216px]" : "left-[80px]";
-  const drawerOffset = mainNavCollapsed ? "md:left-0" : mainNavWide ? "md:left-[216px]" : "md:left-[80px]";
-  const drawerHiddenOffset = mainNavCollapsed
-    ? "md:-translate-x-full"
-    : mainNavWide
-      ? "md:-translate-x-[calc(100%+216px)]"
-      : "md:-translate-x-[calc(100%+80px)]";
-  const items = (subnav.items ?? []).filter((item): item is ContextSubnavItem => Boolean(item?.href && item.label));
-
-  const renderLinks = (onNavigate?: () => void, interactive = true) => (
-    <nav aria-label={`${subnav.title} navigation`} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
-      {items.map(({ href, label, icon, activePrefixes }) => {
-        const active = isPathActive(pathname, href, activePrefixes);
-        const Icon = icon ?? FallbackIcon;
-        return (
-          <Link
-            key={`${href}-${label}`}
-            href={href}
-            onClick={onNavigate}
-            tabIndex={interactive ? undefined : -1}
-            aria-current={active ? "page" : undefined}
-            className={clsx(
-              "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-bold transition",
-              active
-                ? "bg-accent text-accent-foreground shadow-sm ring-1 ring-border"
-                : "text-muted-foreground hover:bg-muted hover:text-accent-foreground"
-            )}
-          >
-            {active && <span className="absolute inset-y-2 -left-3 w-1 rounded-r-full bg-primary" />}
-            <span className={clsx("grid h-8 w-8 shrink-0 place-items-center rounded-lg", active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-primary")}>
-              <Icon size={16} strokeWidth={2.35} />
-            </span>
-            <span className="min-w-0 truncate">{label}</span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-
-  const header = () => (
-    <div className="flex min-h-[73px] items-start gap-3 border-b border-border px-5 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">{subnav.eyebrow}</p>
-        <h2 className="mt-0.5 truncate text-lg font-extrabold tracking-tight text-foreground">{subnav.title}</h2>
-      </div>
-      <SubSidebarToggleButton
-        title={subnav.title}
-        collapsed={collapsed}
-        drawerOpen={drawerOpen}
-        onToggle={onToggle}
-      />
-    </div>
-  );
-
-  return (
-    <>
-      <aside
-        aria-hidden={collapsed}
-        className={clsx(
-          "fixed inset-y-0 z-40 hidden w-[232px] flex-col border-r border-border bg-card shadow-xl transition-[transform,opacity] duration-300 ease-out lg:flex print:hidden",
-          railOffset,
-          collapsed ? "pointer-events-none -translate-x-full opacity-0" : "translate-x-0 opacity-100"
-        )}
-      >
-        {header()}
-        {renderLinks(undefined, !collapsed)}
-      </aside>
-
-      <aside
-        aria-hidden={!collapsed}
-        aria-label={`${subnav.title} collapsed navigation`}
-        className={clsx(
-          "fixed inset-y-0 z-30 hidden w-12 flex-col border-r border-border bg-card shadow-sm transition-[transform,opacity] duration-300 ease-out lg:flex print:hidden",
-          railOffset,
-          collapsed ? "translate-x-0 opacity-100" : "pointer-events-none -translate-x-2 opacity-0"
-        )}
-      >
-        <div className="flex min-h-[73px] items-start justify-center border-b border-border px-1.5 py-4">
-          <SubSidebarToggleButton
-            title={subnav.title}
-            collapsed={collapsed}
-            drawerOpen={false}
-            onToggle={onToggle}
-          />
-        </div>
-      </aside>
-
-      {drawerOpen && (
-        <div
-          aria-hidden="true"
-          onClick={onCloseDrawer}
-          className="fixed inset-0 z-30 bg-[#0a103a]/35 backdrop-blur-[2px] lg:hidden print:hidden"
-        />
-      )}
-
-      <aside
-        aria-hidden={!drawerOpen}
-        className={clsx(
-          "fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-out lg:hidden print:hidden",
-          drawerOffset,
-          drawerOpen ? "translate-x-0" : `pointer-events-none -translate-x-full ${drawerHiddenOffset}`
-        )}
-      >
-        {header()}
-        {renderLinks(onCloseDrawer, drawerOpen)}
-      </aside>
-    </>
-  );
-}
-
 // Academic year runs June → May, so June 2026 falls in "2026–27".
 function academicYearLabel(date: Date) {
   const year = date.getFullYear();
@@ -653,6 +689,73 @@ function HeaderDateLabel({ now }: { now: Date | null }) {
   return <>{dateText} · Academic Year {selectedYear?.name ?? academicYearLabel(now)}</>;
 }
 
+function ActiveSchoolBadge() {
+  const { schools, activeSchool, activeSchoolId, setActiveSchoolId } = useOptionalActiveSchool();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  if (schools.length === 0) return null;
+
+  return (
+    <div className="relative hidden lg:block shrink-0" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-10 max-w-[160px] items-center gap-2 rounded-xl border border-border bg-card px-3 text-left shadow-sm transition hover:border-primary/40"
+        title="Switch active school campus"
+      >
+        <Building2 size={15} className="shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-foreground">
+          {activeSchool ? activeSchool.code || activeSchool.name : "Campus"}
+        </span>
+        <ChevronDown size={14} className={`shrink-0 text-muted-foreground transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-card p-2 shadow-xl">
+          <p className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Switch active campus</p>
+          <div className="mt-1 max-h-48 overflow-y-auto space-y-0.5">
+            {schools.map((school) => (
+              <button
+                key={school.id}
+                type="button"
+                disabled={school.status === "suspended"}
+                onClick={() => {
+                  setActiveSchoolId(school.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-muted disabled:opacity-50 ${
+                  activeSchoolId === school.id ? "bg-accent font-bold text-accent-foreground" : "font-medium text-foreground"
+                }`}
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${school.status === "suspended" ? "bg-[#ed515d]" : "bg-[#13a961]"}`} />
+                <span className="flex-1 truncate">{school.name}</span>
+                <span className="text-[10px] font-mono text-muted-foreground">{school.code}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 border-t border-border pt-1.5">
+            <Link
+              href="/admin/schools"
+              onClick={() => setOpen(false)}
+              className="block rounded-lg px-3 py-1.5 text-center text-xs font-bold text-primary hover:bg-muted"
+            >
+              Manage Schools
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AcademicYearBadge() {
   const { selectedYear, loading, years, setSelectedYear } = useAcademicYears();
   const [open, setOpen] = useState(false);
@@ -667,16 +770,16 @@ function AcademicYearBadge() {
   }, []);
 
   return (
-    <div className="relative hidden md:block" ref={ref}>
+    <div className="relative hidden md:block shrink-0" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex min-w-[172px] items-center gap-2.5 rounded-lg border border-border bg-input px-3.5 py-2.5 text-left transition hover:border-accent-number"
+        className="flex h-10 max-w-[168px] items-center gap-2 rounded-xl border border-border bg-card px-3 text-left shadow-sm transition hover:border-primary/40"
         title="Switch academic year"
       >
-        <CalendarRange size={17} className="shrink-0 text-[#8490b9]" />
-        <span className="flex-1 truncate text-sm font-bold text-foreground">
-          {selectedYear ? `AY ${selectedYear.name}` : loading ? "Loading..." : "No academic year"}
+        <CalendarRange size={15} className="shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-foreground">
+          {selectedYear ? `AY ${selectedYear.name}` : loading ? "Loading..." : "No year"}
         </span>
         <ChevronDown size={14} className={`shrink-0 text-muted-foreground transition ${open ? "rotate-180" : ""}`} />
       </button>
@@ -1091,7 +1194,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [mobileNavOpen]);
 
   const [isDesktop, setIsDesktop] = useState(false);
-  const [webNavWide, setWebNavWide] = useState(false);
+  const [sidebarCompact, setSidebarCompact] = useState(false);
+  const [navFilter, setNavFilter] = useState("");
+  const [expandedGroupIds, setExpandedGroupIds] = useState<string[]>([]);
   const [windowState, setWindowState] = useState<DesktopWindowState>({
     isMaximized: false,
     isFullScreen: false,
@@ -1100,25 +1205,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
   const [mainNavCollapsed, setMainNavCollapsed] = useState(false);
   const [mainNavPreferenceLoaded, setMainNavPreferenceLoaded] = useState(false);
-  const [contextSubnavCollapsed, setContextSubnavCollapsed] = useState(false);
-  const [contextSubnavPreferenceLoaded, setContextSubnavPreferenceLoaded] = useState(false);
-  const [contextSubnavDrawerOpen, setContextSubnavDrawerOpen] = useState(false);
+  const [fontScalePct, setFontScalePct] = useState(100);
+  const [autoFitScreen, setAutoFitScreen] = useState(false);
+  const [isWebFullscreen, setIsWebFullscreen] = useState(false);
 
   useEffect(() => {
     const desktop = isDesktopApp();
     setIsDesktop(desktop);
     document.documentElement.dataset.surface = desktop ? "desktop" : "web";
-    if (!desktop) return;
+    const onFsChange = () => setIsWebFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    if (!desktop) return () => document.removeEventListener("fullscreenchange", onFsChange);
     void getDesktopWindowState().then((state) => {
       if (state) setWindowState(state);
     });
-    return onDesktopWindowState((state) => setWindowState(state));
+    const unsubState = onDesktopWindowState((state) => setWindowState(state));
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      unsubState();
+    };
   }, []);
 
   useEffect(() => {
     try {
       setMainNavCollapsed(window.localStorage.getItem(MAIN_NAV_COLLAPSED_KEY) === "true");
-      setWebNavWide(window.localStorage.getItem(WEB_NAV_WIDE_KEY) === "true");
+      setSidebarCompact(window.localStorage.getItem(SIDEBAR_COMPACT_KEY) === "true");
+      const rawFont = Number(window.localStorage.getItem(FONT_SCALE_KEY) ?? "100");
+      if (Number.isFinite(rawFont) && rawFont >= 80 && rawFont <= 130) {
+        setFontScalePct(rawFont);
+      }
+      setAutoFitScreen(window.localStorage.getItem(AUTO_FIT_KEY) === "true");
     } catch {
       // Local storage can be blocked; the UI still works for this session.
     } finally {
@@ -1129,61 +1245,74 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!mainNavPreferenceLoaded) return;
     try {
       window.localStorage.setItem(MAIN_NAV_COLLAPSED_KEY, mainNavCollapsed ? "true" : "false");
-      window.localStorage.setItem(WEB_NAV_WIDE_KEY, webNavWide ? "true" : "false");
+      window.localStorage.setItem(SIDEBAR_COMPACT_KEY, sidebarCompact ? "true" : "false");
+      window.localStorage.setItem(FONT_SCALE_KEY, String(fontScalePct));
+      window.localStorage.setItem(AUTO_FIT_KEY, autoFitScreen ? "true" : "false");
     } catch {
       // ignore
     }
-  }, [mainNavCollapsed, webNavWide, mainNavPreferenceLoaded]);
+  }, [mainNavCollapsed, sidebarCompact, fontScalePct, autoFitScreen, mainNavPreferenceLoaded]);
+
   useEffect(() => {
-    try {
-      setContextSubnavCollapsed(window.localStorage.getItem(CONTEXT_SUBNAV_COLLAPSED_KEY) === "true");
-    } catch {
-      // Local storage can be blocked; the UI still works for this session.
-    } finally {
-      setContextSubnavPreferenceLoaded(true);
-    }
-  }, []);
-  useEffect(() => {
-    if (!contextSubnavPreferenceLoaded) return;
-    try {
-      window.localStorage.setItem(CONTEXT_SUBNAV_COLLAPSED_KEY, contextSubnavCollapsed ? "true" : "false");
-    } catch {
-      // ignore
-    }
-  }, [contextSubnavCollapsed, contextSubnavPreferenceLoaded]);
-  useEffect(() => setContextSubnavDrawerOpen(false), [pathname]);
-  const zenSnapshotRef = useRef<{ main: boolean; sub: boolean } | null>(null);
+    const applyDisplayFit = () => {
+      const w = window.innerWidth;
+      const basePx = w >= 1280 ? 18 : w >= 1024 ? 17 : w >= 640 ? 16 : 15;
+      if (autoFitScreen) {
+        const fitMultiplier = w <= 960 ? 0.88 : w <= 1200 ? 0.92 : w <= 1400 ? 0.96 : 1;
+        const scaledPx = Math.round(basePx * fitMultiplier * (fontScalePct / 100) * 10) / 10;
+        document.documentElement.style.fontSize = `${scaledPx}px`;
+        if (w >= 768 && w < 1200) {
+          setSidebarCompact(true);
+        }
+        if (isDesktop) {
+          const zoom = Math.min(1.4, Math.max(0.7, Number((fitMultiplier * (fontScalePct / 100)).toFixed(2))));
+          void setDesktopZoomFactor(zoom);
+        }
+      } else {
+        if (fontScalePct === 100) {
+          document.documentElement.style.fontSize = "";
+        } else {
+          const scaledPx = Math.round(basePx * (fontScalePct / 100) * 10) / 10;
+          document.documentElement.style.fontSize = `${scaledPx}px`;
+        }
+        if (isDesktop) {
+          void setDesktopZoomFactor(1);
+        }
+      }
+    };
+
+    applyDisplayFit();
+    if (!autoFitScreen) return;
+    window.addEventListener("resize", applyDisplayFit);
+    return () => window.removeEventListener("resize", applyDisplayFit);
+  }, [autoFitScreen, fontScalePct, isDesktop]);
+  const zenSnapshotRef = useRef<{ main: boolean; compact: boolean } | null>(null);
   useEffect(() => {
     const toggleZenMode = () => {
       if (zenSnapshotRef.current) {
         const previous = zenSnapshotRef.current;
         zenSnapshotRef.current = null;
         setMainNavCollapsed(previous.main);
-        setContextSubnavCollapsed(previous.sub);
+        setSidebarCompact(previous.compact);
         return;
       }
-      zenSnapshotRef.current = { main: mainNavCollapsed, sub: contextSubnavCollapsed };
+      zenSnapshotRef.current = { main: mainNavCollapsed, compact: sidebarCompact };
       setMainNavCollapsed(true);
-      setContextSubnavCollapsed(true);
     };
     window.addEventListener(ZEN_MODE_EVENT, toggleZenMode);
     return () => window.removeEventListener(ZEN_MODE_EVENT, toggleZenMode);
-  }, [contextSubnavCollapsed, mainNavCollapsed]);
+  }, [mainNavCollapsed, sidebarCompact]);
   useEffect(() => {
-    if (!mobileNavOpen && !contextSubnavDrawerOpen) return;
+    if (!mobileNavOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      const wasMobileOpen = mobileNavOpen;
       setMobileNavOpen(false);
-      setContextSubnavDrawerOpen(false);
-      if (wasMobileOpen) {
-        window.requestAnimationFrame(() => mobileMenuButtonRef.current?.focus());
-      }
+      window.requestAnimationFrame(() => mobileMenuButtonRef.current?.focus());
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileNavOpen, contextSubnavDrawerOpen]);
+  }, [mobileNavOpen]);
 
   // The accountant has no use for the admin dashboard — send them straight to
   // Finance as their home so they don't land on (or see the URL of) /admin/dashboard.
@@ -1212,7 +1341,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () => (item: NavigationItem) => {
       if (item.module && (!role || !canAccessModuleFromList(role, rolePermissions, item.module))) return false;
       if (!isAdminHrefEnabled(item.href, portalConfig)) return false;
-      return isRoleAllowedForPath(item.href, role);
+      const itemModule = item.module ?? moduleForPath(item.href);
+      return isRoleAllowedForPath(item.href, role, rolePermissions, itemModule);
     },
     [portalConfig, role, rolePermissions]
   );
@@ -1226,40 +1356,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }))
       .filter((group) => group.items.length > 0);
   }, [allowedAdminItem, isPortalRole]);
+  const activeNav = useMemo(() => {
+    if (isPortalRole) return { groupId: "", itemHref: "" };
+    return resolveActiveNav(pathname, visibleAdminGroups);
+  }, [isPortalRole, pathname, visibleAdminGroups]);
+  const activeGroupId = activeNav.groupId;
+  useEffect(() => {
+    if (!activeGroupId) return;
+    setExpandedGroupIds([activeGroupId]);
+  }, [activeGroupId]);
+  const toggleGroupExpand = (id: string) => {
+    setExpandedGroupIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+  const filteredAdminGroups = useMemo<NavigationGroup[]>(() => {
+    const clean = navFilter.trim().toLowerCase();
+    if (!clean) return visibleAdminGroups;
+    return visibleAdminGroups
+      .map((group) => {
+        if (group.label.toLowerCase().includes(clean)) return group;
+        const matching = group.items.filter(
+          (item) =>
+            item.label.toLowerCase().includes(clean) ||
+            keywordsForHref(item.href).toLowerCase().includes(clean)
+        );
+        return { ...group, items: matching };
+      })
+      .filter((group) => group.items.length > 0);
+  }, [navFilter, visibleAdminGroups]);
   const mainNav = useMemo<NavItem[]>(() => {
     if (isPortalRole) {
       return navForRole(portalNav, role, rolePermissions).filter((item) =>
         isPortalPathEnabled(item.href, portalConfig)
       );
     }
-    return visibleAdminGroups.map((group) => {
-      const first = group.items[0];
-      return {
-        href: first.href,
-        label: group.label,
-        module: first.module ?? group.module,
-        icon: group.icon,
-        activePrefixes: group.activePrefixes,
-        badge: group.id === "admin" ? pendingApprovals : undefined
-      };
-    });
-  }, [role, rolePermissions, isPortalRole, portalConfig, visibleAdminGroups, pendingApprovals]);
-  const contextualSubnav = useMemo(() => {
-    if (isPortalRole) return null;
-    const group = adminNavigationGroups.find((candidate) =>
-      candidate.matchPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
-    );
-    if (!group) return null;
-
-    const allowedItems = group.items.filter(allowedAdminItem);
-
-    return allowedItems.length > 0
-      ? { title: group.label, eyebrow: group.eyebrow, matchPrefixes: group.matchPrefixes, items: allowedItems }
-      : null;
-  }, [pathname, isPortalRole, allowedAdminItem]);
-  useEffect(() => {
-    if (!contextualSubnav) setContextSubnavDrawerOpen(false);
-  }, [contextualSubnav]);
+    return [];
+  }, [role, rolePermissions, isPortalRole, portalConfig]);
   const bottomTabs = useMemo<Array<{ href: string; label: string; short: string; icon: LucideIcon; module?: Module; action?: "more" }>>(() => {
     const source = isPortalRole ? portalMobileTabs : adminMobileTabs;
     const allowed = source.filter((item) => {
@@ -1267,7 +1398,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (isPortalRole ? !isPortalPathEnabled(item.href, portalConfig) : !isAdminHrefEnabled(item.href, portalConfig)) {
         return false;
       }
-      return isRoleAllowedForPath(item.href, role);
+      return isRoleAllowedForPath(item.href, role, rolePermissions, item.module ?? moduleForPath(item.href));
     });
     return [...allowed, { href: "", label: "More", short: "More", icon: Menu, module: undefined, action: "more" as const }];
   }, [role, rolePermissions, isPortalRole, portalConfig]);
@@ -1278,7 +1409,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (!href || !label) return;
       if (module && (!role || !canAccessModuleFromList(role, rolePermissions, module))) return;
       if (isPortalRole ? !isPortalPathEnabled(href, portalConfig) : !isAdminHrefEnabled(href, portalConfig)) return;
-      if (!isRoleAllowedForPath(href, role)) return;
+      if (!isRoleAllowedForPath(href, role, rolePermissions, module ?? moduleForPath(href))) return;
       if (seen.has(href)) return;
       seen.add(href);
       result.push({ href, label, group, keywords: keywordsForHref(href) });
@@ -1310,9 +1441,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     !sessionLoading &&
     !signingOut &&
     ((Boolean(currentModule) && (!role || !canAccessModuleFromList(role, rolePermissions, currentModule!))) ||
-      !isRoleAllowedForPath(pathname, role));
+      !isRoleAllowedForPath(pathname, role, rolePermissions, currentModule));
   const roleLabel = role ? ROLE_LABELS[role] : "Loading...";
-  const navWide = !mainNavCollapsed && (isDesktop || webNavWide);
+  const navWide = !mainNavCollapsed && !sidebarCompact;
   const canSearchStudents = !isPortalRole && sessionValue.hasPermission("students.view");
   const notificationLabel =
     pendingCommunicationRequests > 0
@@ -1324,21 +1455,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setMainNavCollapsed((value) => !value);
   };
 
-  const toggleSubSidebar = () => {
-    setMobileNavOpen(false);
-    if (!isSubSidebarCompactViewport()) {
-      setContextSubnavDrawerOpen(false);
-      setContextSubnavCollapsed((value) => !value);
+  const toggleMaximizeOrFullscreen = async () => {
+    if (isDesktop) {
+      await toggleDesktopMaximize();
       return;
     }
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Browser fullscreen can be blocked outside user gestures; ignore safely
+    }
+  };
 
-    if (contextSubnavDrawerOpen) {
-      setContextSubnavDrawerOpen(false);
+  const handleMinimizeAction = async () => {
+    setProfileMenuOpen(false);
+    if (isDesktop) {
+      await minimizeDesktopWindow();
       return;
     }
+    window.dispatchEvent(new Event(ZEN_MODE_EVENT));
+  };
 
-    setContextSubnavCollapsed(false);
-    setContextSubnavDrawerOpen(true);
+  const handleAutoFitToggle = () => {
+    setAutoFitScreen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1200) {
+        setSidebarCompact(true);
+      } else if (!next) {
+        setSidebarCompact(false);
+      }
+      return next;
+    });
+  };
+
+  const stepFontScale = (delta: number) => {
+    setFontScalePct((prev) => Math.min(130, Math.max(80, prev + delta)));
   };
 
   const handleSignOut = async () => {
@@ -1363,7 +1518,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       // Refresh auth claims so any updated roles/permissions take effect,
       // without forcing the user to sign in again.
       if (auth.currentUser) {
-        await refreshClaims(auth.currentUser);
+        await refreshClaims(auth.currentUser, true);
       }
 
       // Best-effort: drop any cached service-worker responses too.
@@ -1383,6 +1538,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <AdminSessionProvider value={sessionValue}>
       <AcademicYearProvider>
+        <ActiveSchoolProvider>
     <div className="erp-app min-h-screen bg-background text-foreground md:flex print:block print:bg-white">
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <OfflineBanner />
@@ -1397,22 +1553,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] max-w-[85vw] flex-col overflow-hidden text-white shadow-2xl transition-[transform,visibility,width,opacity] duration-300 ease-out md:max-w-none md:visible md:translate-x-0 print:hidden",
+          "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:overflow-hidden flex w-[272px] max-w-[85vw] flex-col text-white shadow-2xl transition-[transform,visibility,width,opacity] duration-300 ease-out md:sticky md:top-0 md:z-40 md:h-screen md:max-w-none md:shrink-0 md:visible md:translate-x-0 print:hidden",
           isDesktop
             ? "border-r border-slate-800 bg-[linear-gradient(180deg,#0f172a_0%,#020617_100%)] md:shadow-[8px_0_24px_rgba(2,6,23,0.35)]"
             : "bg-[linear-gradient(180deg,#17217f_0%,#11195f_100%)] md:shadow-[12px_0_28px_rgba(18,27,105,0.12)]",
           mainNavCollapsed
-            ? "md:w-0 md:border-r-0 md:opacity-0 md:pointer-events-none"
+            ? "md:w-0 md:overflow-hidden md:border-r-0 md:opacity-0 md:pointer-events-none"
             : navWide
-              ? "md:w-[216px]"
-              : "md:w-[80px]",
-          mobileNavOpen ? "visible translate-x-0" : "invisible -translate-x-full"
+              ? "md:w-[252px] md:overflow-visible"
+              : "md:w-[72px] md:overflow-visible",
+          mobileNavOpen ? "visible translate-x-0" : "max-md:invisible max-md:-translate-x-full"
         )}
       >
         <div
           className={clsx(
-            "flex items-center gap-3 border-b border-white/10 px-4 py-4",
-            !navWide && "md:justify-center md:px-0 md:py-5"
+            "flex items-center gap-3 border-b border-white/10 px-4 py-3.5",
+            !navWide && "md:justify-center md:px-0 md:py-4"
           )}
         >
           <div className="theme-preserve-light grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white p-1 shadow-lg shadow-black/10">
@@ -1434,46 +1590,105 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
+        {!isPortalRole && (
+          <div className={clsx("border-b border-white/10 px-3 py-2.5", !navWide && "md:hidden")}>
+            <div className="relative">
+              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9db0ff]" />
+              <input
+                type="search"
+                value={navFilter}
+                onChange={(e) => setNavFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setNavFilter("");
+                }}
+                placeholder="Filter menu…"
+                aria-label="Filter navigation menu"
+                className="h-8 w-full rounded-lg border border-white/15 bg-white/[0.08] pl-8 pr-7 text-xs font-semibold text-white placeholder:text-[#9db0ff] focus:border-[#f7c948] focus:bg-white/[0.12] focus:outline-none"
+              />
+              {navFilter && (
+                <button
+                  type="button"
+                  onClick={() => setNavFilter("")}
+                  aria-label="Clear menu filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#b9c2ee] hover:text-white"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Mobile: full role-filtered navigation */}
         <nav
           id="mobile-navigation"
           ref={mobileNavRef}
           aria-label="Main navigation"
-          className="nav-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-5 md:hidden"
+          className="nav-scroll min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 md:hidden"
         >
-          {mainNav.length === 0 ? (
-            <p className="px-3 py-4 text-sm font-semibold text-[#b9c2ee]">No modules are assigned to this account.</p>
-          ) : (
-            <div className="space-y-1">
-              <p className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.13em] text-[#8fa0ed]">
-                {isPortalRole ? "Portal" : "Modules"}
-              </p>
-              {mainNav.map((item) => (
+          {isPortalRole ? (
+            mainNav.length === 0 ? (
+              <p className="px-3 py-4 text-sm font-semibold text-[#b9c2ee]">No modules are assigned to this account.</p>
+            ) : (
+              mainNav.map((item) => (
                 <NavEntry key={item.href} item={item} pathname={pathname} onNavigate={() => setMobileNavOpen(false)} />
-              ))}
-            </div>
+              ))
+            )
+          ) : filteredAdminGroups.length === 0 ? (
+            <p className="px-3 py-4 text-sm font-semibold text-[#b9c2ee]">No matching modules.</p>
+          ) : (
+            filteredAdminGroups.map((group) => (
+              <AccordionGroupNav
+                key={group.id}
+                group={group}
+                isGroupActive={group.id === activeNav.groupId}
+                activeItemHref={activeNav.itemHref}
+                rail={false}
+                expanded={expandedGroupIds.includes(group.id)}
+                forceExpand={Boolean(navFilter.trim())}
+                badge={group.id === "admin" ? pendingApprovals : undefined}
+                onToggle={() => toggleGroupExpand(group.id)}
+                onNavigate={() => setMobileNavOpen(false)}
+              />
+            ))
           )}
         </nav>
 
-        {/* Desktop & Web md+ rail / labeled sidebar */}
-        <nav aria-label="Module navigation" className="nav-scroll hidden min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 py-3 md:block">
-          {mainNav.map((item) => (
-            <NavEntry key={item.href} item={item} pathname={pathname} rail={!navWide} />
-          ))}
+        {/* Desktop & Web md+ unified accordion sidebar / compact icon rail */}
+        <nav aria-label="Module navigation" className="nav-scroll hidden min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2.5 py-3 md:block">
+          {isPortalRole ? (
+            mainNav.map((item) => (
+              <NavEntry key={item.href} item={item} pathname={pathname} rail={!navWide} />
+            ))
+          ) : filteredAdminGroups.length === 0 ? (
+            <p className="px-2 py-4 text-center text-xs font-semibold text-[#b9c2ee]">No matching menu items</p>
+          ) : (
+            filteredAdminGroups.map((group) => (
+              <AccordionGroupNav
+                key={group.id}
+                group={group}
+                isGroupActive={group.id === activeNav.groupId}
+                activeItemHref={activeNav.itemHref}
+                rail={!navWide}
+                expanded={expandedGroupIds.includes(group.id)}
+                forceExpand={Boolean(navFilter.trim())}
+                badge={group.id === "admin" ? pendingApprovals : undefined}
+                onToggle={() => toggleGroupExpand(group.id)}
+              />
+            ))
+          )}
         </nav>
         <div className="hidden items-center justify-between gap-1 border-t border-white/10 p-2 md:flex">
-          {!isDesktop && (
-            <button
-              type="button"
-              onClick={() => setWebNavWide((v) => !v)}
-              aria-label={webNavWide ? "Switch to compact icon rail" : "Expand sidebar labels"}
-              title={webNavWide ? "Switch to compact icon rail" : "Expand sidebar labels"}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-bold text-[#c5ceff] transition hover:bg-white/10 hover:text-white"
-            >
-              {webNavWide ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
-              {webNavWide && <span>Compact</span>}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setSidebarCompact((v) => !v)}
+            aria-label={sidebarCompact ? "Expand sidebar labels" : "Switch to compact icon rail"}
+            title={sidebarCompact ? "Expand sidebar labels" : "Switch to compact icon rail"}
+            className="flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-bold text-[#c5ceff] transition hover:bg-white/10 hover:text-white"
+          >
+            {sidebarCompact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            {navWide && <span>Compact</span>}
+          </button>
           <button
             type="button"
             onClick={toggleMainNav}
@@ -1487,41 +1702,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {contextualSubnav && (
-        <ContextualSubnav
-          subnav={contextualSubnav}
-          pathname={pathname}
-          collapsed={contextSubnavCollapsed}
-          drawerOpen={contextSubnavDrawerOpen}
-          mainNavCollapsed={mainNavCollapsed}
-          mainNavWide={navWide}
-          onCloseDrawer={() => setContextSubnavDrawerOpen(false)}
-          onToggle={toggleSubSidebar}
-        />
-      )}
-
       <main
         key={pathname}
-        className={clsx(
-          "flex min-w-0 flex-1 flex-col transition-[margin] duration-300 ease-out print:ml-0 print:block",
-          mainNavCollapsed
-            ? !contextualSubnav
-              ? "md:ml-0"
-              : contextSubnavCollapsed
-                ? "md:ml-0 lg:ml-[48px]"
-                : "md:ml-0 lg:ml-[232px]"
-            : navWide
-              ? !contextualSubnav
-                ? "md:ml-[216px]"
-                : contextSubnavCollapsed
-                  ? "md:ml-[216px] lg:ml-[264px]"
-                  : "md:ml-[216px] lg:ml-[448px]"
-              : !contextualSubnav
-                ? "md:ml-[80px]"
-                : contextSubnavCollapsed
-                  ? "md:ml-[80px] lg:ml-[128px]"
-                  : "md:ml-[80px] lg:ml-[312px]"
-        )}
+        className="flex min-w-0 flex-1 flex-col print:ml-0 print:block"
       >
         {isDesktop && (
           <div className="sticky top-0 z-30 flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/95 px-3 text-xs font-bold text-foreground backdrop-blur print:hidden">
@@ -1624,7 +1807,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ref={mobileMenuButtonRef}
             type="button"
             onClick={() => {
-              setContextSubnavDrawerOpen(false);
               setMobileNavOpen(true);
             }}
             aria-label="Open menu"
@@ -1640,125 +1822,194 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label={mainNavCollapsed ? "Expand main navigation" : "Collapse main navigation"}
             aria-expanded={!mainNavCollapsed}
             title={mainNavCollapsed ? "Expand main navigation" : "Collapse main navigation"}
-            className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted md:grid md:h-11 md:w-11"
+            className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted md:grid"
           >
             {mainNavCollapsed ? <ChevronRight size={19} /> : <ChevronLeft size={19} />}
           </button>
-          <div className="min-w-0 flex-1 md:min-w-[140px]">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-extrabold tracking-tight text-foreground md:text-xl">
               {pathname === "/admin/dashboard" ? greetingForHour(now?.getHours()) : title}
             </h1>
             <p className="truncate text-xs font-medium text-muted-foreground"><HeaderDateLabel now={now} /></p>
           </div>
-          <AcademicYearBadge />
-          <LiveClock className="hidden lg:inline-flex" />
-          <DarkModeToggle />
-          {role && canAccessModuleFromList(role, rolePermissions, "communication") && (
-            <Link
-              href="/admin/notifications"
-              aria-label={notificationLabel}
-              title={pendingCommunicationRequests > 0 ? `${pendingCommunicationRequests} pending request${pendingCommunicationRequests === 1 ? "" : "s"}` : "No pending requests"}
-              className="relative grid h-10 w-10 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted md:h-11 md:w-11"
-            >
-              <BellRing size={19} />
-              {pendingCommunicationRequests > 0 && (
-                <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-destructive ring-2 ring-card md:right-3 md:top-3" />
-              )}
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={handleHardRefresh}
-            disabled={refreshing}
-            aria-label="Hard refresh app data"
-            title="Hard refresh (clears cache & reloads the whole app)"
-            className="grid h-10 w-10 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 md:h-11 md:w-11"
-          >
-            <RefreshCw size={19} className={clsx(refreshing && "animate-spin")} />
-          </button>
-          <KeyboardShortcuts
-            items={shortcutItems}
-            variant="bar"
-            wide={isDesktop}
-            canSearchStudents={canSearchStudents}
-          />
-          <div ref={profileMenuRef} className="relative">
+          <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+            {portalConfig.modules.multiSchool && <ActiveSchoolBadge />}
+            <AcademicYearBadge />
+            <LiveClock className="hidden xl:inline-flex" />
+            <DarkModeToggle />
+            {role && canAccessModuleFromList(role, rolePermissions, "communication") && (
+              <Link
+                href="/admin/notifications"
+                aria-label={notificationLabel}
+                title={pendingCommunicationRequests > 0 ? `${pendingCommunicationRequests} pending request${pendingCommunicationRequests === 1 ? "" : "s"}` : "No pending requests"}
+                className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted"
+              >
+                <BellRing size={18} />
+                {pendingCommunicationRequests > 0 && (
+                  <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-destructive ring-2 ring-card" />
+                )}
+              </Link>
+            )}
             <button
               type="button"
-              onClick={() => setProfileMenuOpen((open) => !open)}
-              aria-haspopup="menu"
-              aria-expanded={profileMenuOpen}
-              aria-label="Open profile menu"
-              className="flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-1.5 text-left shadow-sm transition hover:border-primary/30 md:h-11 md:pl-2"
+              onClick={handleHardRefresh}
+              disabled={refreshing}
+              aria-label="Hard refresh app data"
+              title="Hard refresh (clears cache & reloads the whole app)"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary text-xs font-extrabold text-primary-foreground">
-                {profile ? initialsOf(profile.name) : "··"}
-              </span>
-              <span className="hidden min-w-0 xl:block">
-                <span className="block max-w-[132px] truncate text-[12px] font-extrabold leading-4 text-foreground">{profile?.name ?? "User"}</span>
-                <span className="block text-[10px] font-semibold leading-3 text-muted-foreground">{roleLabel}</span>
-              </span>
-              <ChevronDown size={16} className={clsx("shrink-0 text-muted-foreground transition", profileMenuOpen && "rotate-180")} />
+              <RefreshCw size={18} className={clsx(refreshing && "animate-spin")} />
             </button>
-            {profileMenuOpen && (
-              <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-[70] w-64 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl">
-                <div className="border-b border-border px-4 py-3">
-                  <p className="truncate text-sm font-extrabold text-foreground">{profile?.name ?? "User"}</p>
-                  <p className="truncate text-xs font-medium text-muted-foreground">{profile?.email ?? roleLabel}</p>
-                </div>
-                <div className="p-1.5">
-                  <Link
-                    href="/admin/profile"
-                    role="menuitem"
-                    onClick={() => setProfileMenuOpen(false)}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-muted"
-                  >
-                    <UserCircle size={17} /> My Profile
-                  </Link>
-                  {role && canAccessModuleFromList(role, rolePermissions, "settings") && isRoleAllowedForPath("/admin/settings", role) && (
+            <KeyboardShortcuts
+              items={shortcutItems}
+              variant="bar"
+              wide={isDesktop}
+              canSearchStudents={canSearchStudents}
+            />
+            <div ref={profileMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                aria-label="Open profile menu"
+                className="flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-1.5 text-left shadow-sm transition hover:border-primary/30 md:pl-2"
+              >
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary text-xs font-extrabold text-primary-foreground">
+                  {profile ? initialsOf(profile.name) : "··"}
+                </span>
+                <span className="hidden min-w-0 2xl:block">
+                  <span className="block max-w-[128px] truncate text-[12px] font-extrabold leading-4 text-foreground">{profile?.name ?? "User"}</span>
+                  <span className="block text-[10px] font-semibold leading-3 text-muted-foreground">{roleLabel}</span>
+                </span>
+                <ChevronDown size={15} className={clsx("shrink-0 text-muted-foreground transition", profileMenuOpen && "rotate-180")} />
+              </button>
+              {profileMenuOpen && (
+                <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-[70] w-72 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl">
+                  <div className="border-b border-border px-4 py-3">
+                    <p className="truncate text-sm font-extrabold text-foreground">{profile?.name ?? "User"}</p>
+                    <p className="truncate text-xs font-medium text-muted-foreground">{profile?.email ?? roleLabel}</p>
+                  </div>
+                  <div className="p-1.5">
                     <Link
-                      href="/admin/settings"
+                      href="/admin/profile"
                       role="menuitem"
                       onClick={() => setProfileMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-muted"
                     >
-                      <Settings size={17} /> Preferences
+                      <UserCircle size={17} /> My Profile
                     </Link>
-                  )}
+                    {role && canAccessModuleFromList(role, rolePermissions, "settings") && isRoleAllowedForPath("/admin/settings", role) && (
+                      <Link
+                        href="/admin/settings"
+                        role="menuitem"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-muted"
+                      >
+                        <Settings size={17} /> Preferences
+                      </Link>
+                    )}
+                  </div>
+                  <div className="space-y-2.5 border-t border-border bg-muted/35 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">Display &amp; Window</span>
+                      {autoFitScreen && (
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-extrabold text-primary">
+                          Auto-Fit On
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void toggleMaximizeOrFullscreen()}
+                        title={isDesktop ? (windowState.isMaximized ? "Restore Window" : "Maximize Window") : (isWebFullscreen ? "Exit Fullscreen" : "Maximize Screen")}
+                        className="flex items-center justify-center gap-1 rounded-lg border border-border bg-card px-2 py-1.5 text-[11px] font-bold text-foreground transition hover:border-primary/40 hover:bg-muted"
+                      >
+                        {(isDesktop ? windowState.isMaximized : isWebFullscreen) ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                        <span>{(isDesktop ? windowState.isMaximized : isWebFullscreen) ? "Restore" : "Max"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleMinimizeAction()}
+                        title={isDesktop ? "Minimize Window" : "Toggle Focus Mode (Hide Sidebar)"}
+                        className="flex items-center justify-center gap-1 rounded-lg border border-border bg-card px-2 py-1.5 text-[11px] font-bold text-foreground transition hover:border-primary/40 hover:bg-muted"
+                      >
+                        <Minus size={13} />
+                        <span>{isDesktop ? "Min" : "Focus"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleAutoFitToggle}
+                        aria-pressed={autoFitScreen}
+                        title="Automatically scale typography and navigation to fit the current window"
+                        className={clsx(
+                          "flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition",
+                          autoFitScreen
+                            ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                            : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-muted"
+                        )}
+                      >
+                        <Monitor size={13} />
+                        <span>Auto-Fit</span>
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5">
+                      <span className="text-[11px] font-bold text-muted-foreground">Font Size</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => stepFontScale(-5)}
+                          disabled={fontScalePct <= 80}
+                          aria-label="Decrease font size"
+                          title="Decrease font size"
+                          className="grid h-6 w-7 place-items-center rounded-md border border-border bg-muted/60 text-xs font-extrabold text-foreground transition hover:bg-muted disabled:opacity-40"
+                        >
+                          A-
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFontScalePct(100)}
+                          title="Reset font size to 100%"
+                          className="min-w-[44px] rounded-md px-1.5 py-0.5 text-center text-[11px] font-extrabold text-foreground hover:bg-muted"
+                        >
+                          {fontScalePct}%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => stepFontScale(5)}
+                          disabled={fontScalePct >= 130}
+                          aria-label="Increase font size"
+                          title="Increase font size"
+                          className="grid h-6 w-7 place-items-center rounded-md border border-border bg-muted/60 text-xs font-extrabold text-foreground transition hover:bg-muted disabled:opacity-40"
+                        >
+                          A+
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="border-t border-border p-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setConfirmingSignOut(true);
+                      }}
+                      disabled={signingOut}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-destructive transition hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <LogOut size={17} /> Sign out
+                    </button>
+                  </div>
                 </div>
-                <div className="border-t border-border p-1.5">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      setConfirmingSignOut(true);
-                    }}
-                    disabled={signingOut}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-destructive transition hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <LogOut size={17} /> Sign out
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </header>
-        {contextualSubnav && (
-          <div className="flex min-h-[56px] items-center gap-3 border-b border-border bg-card px-3 py-2 shadow-sm md:px-6 lg:hidden print:hidden">
-            <SubSidebarToggleButton
-              title={contextualSubnav.title}
-              collapsed={!contextSubnavDrawerOpen}
-              drawerOpen={contextSubnavDrawerOpen}
-              onToggle={toggleSubSidebar}
-              className="h-10 w-10"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">{contextualSubnav.eyebrow}</p>
-              <p className="truncate text-sm font-extrabold text-foreground">{contextualSubnav.title}</p>
+              )}
             </div>
           </div>
-        )}
+        </header>
         <div
           key={pathname}
           id="main-content"
@@ -1810,7 +2061,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key="more"
                 type="button"
                 onClick={() => {
-                  setContextSubnavDrawerOpen(false);
                   setMobileNavOpen(true);
                 }}
                 aria-label="Open all modules"
@@ -1856,6 +2106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onCancel={() => setConfirmingSignOut(false)}
         onConfirm={() => void handleSignOut()}
       />
+        </ActiveSchoolProvider>
       </AcademicYearProvider>
     </AdminSessionProvider>
   );

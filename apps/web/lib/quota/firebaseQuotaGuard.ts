@@ -154,44 +154,54 @@ export async function getFeeDueSummary(schoolId: string, academicYearId: string)
 
 export async function buildFeeDueSummary(schoolId: string, academicYearId: string): Promise<Record<string, unknown>> {
   const db = adminDb();
-  const dueSnap = await db
-    .collection("fee_dues")
-    .where("status", "==", "pending")
-    .limit(500)
-    .get();
+  let resolvedYearId = academicYearId;
+  if (!resolvedYearId || resolvedYearId === "current") {
+    const aySnap = await db.collection("academic_years").where("isActive", "==", true).limit(1).get().catch(() => null);
+    resolvedYearId = aySnap?.docs[0]?.id ?? "";
+  }
+
+  let q: FirebaseFirestore.Query = db.collection("studentFeeSummaries").where("dueAmount", ">", 0);
+  if (resolvedYearId) q = q.where("academicYearId", "==", resolvedYearId);
+  if (schoolId && schoolId !== "default-school") q = q.where("schoolId", "==", schoolId);
+  const dueSnap = await q.limit(1000).get();
 
   let totalDueAmount = 0;
-  const studentIds = new Set<string>();
+  let totalDueStudents = 0;
   const classWiseDue: Record<string, { count: number; total: number }> = {};
-  const feeTypeWiseDue: Record<string, number> = {};
+  const topDueCases: Array<{ studentId: string; studentName: string; className: string; totalDue: number }> = [];
 
   dueSnap.docs.forEach((doc) => {
     const d = doc.data() as Record<string, unknown>;
-    const amount = Number(d.amount || d.dueAmount || 0);
-    const cls = String(d.className || d.class || "Unknown");
-    const feeType = String(d.feeType || "Fee");
-    const studentId = String(d.studentId || "");
-
+    const amount = Number(d.dueAmount ?? 0);
+    if (amount <= 0) return;
+    totalDueStudents += 1;
     totalDueAmount += amount;
-    if (studentId) studentIds.add(studentId);
-
+    const cls = String(d.className || d.class || "Unknown");
     if (!classWiseDue[cls]) classWiseDue[cls] = { count: 0, total: 0 };
     classWiseDue[cls].count += 1;
     classWiseDue[cls].total += amount;
 
-    feeTypeWiseDue[feeType] = (feeTypeWiseDue[feeType] || 0) + amount;
+    topDueCases.push({
+      studentId: String(d.studentId || doc.id),
+      studentName: String(d.studentName || "Student"),
+      className: cls,
+      totalDue: amount
+    });
   });
 
+  topDueCases.sort((a, b) => b.totalDue - a.totalDue);
+
   const summary = {
-    totalDueStudents: studentIds.size,
+    academicYearId: resolvedYearId || academicYearId,
+    totalDueStudents,
     totalDueAmount,
     classWiseDue,
-    feeTypeWiseDue,
-    updatedAt: new Date().toISOString(),
+    topDueCases: topDueCases.slice(0, 15),
+    updatedAt: new Date().toISOString()
   };
 
   const docId = `${schoolId}_${academicYearId}`;
-  await db.collection("feeDueSummary").doc(docId).set(summary, { merge: true });
+  await db.collection("feeDueSummary").doc(docId).set(summary, { merge: true }).catch(() => {});
 
   return summary;
 }

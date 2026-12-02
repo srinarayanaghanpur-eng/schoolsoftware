@@ -4,6 +4,7 @@
   "devCommand": "npm run dev:web",
   "outputDirectory": "apps/web/.next",
   "framework": "nextjs",
+  "regions": ["bom1"],
   "headers": [
     {
       "source": "/(.*)",

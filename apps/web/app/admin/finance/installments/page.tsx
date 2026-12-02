@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -23,7 +22,7 @@ const statusBadge: Record<string, string> = {
 };
 
 export default function InstallmentsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [plans, setPlans] = useState<InstallmentPlan[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -114,9 +113,9 @@ export default function InstallmentsPage() {
     }
   }
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
-  const canCreate = hasPermission(role, "fees.create");
+  const canCreate = dynamicHasPermission( "fees.create");
   const selectedStudent = students.find((s) => s.id === form.studentId);
   const perInstallment = form.totalAmount && form.numInstallments ? Math.round(Number(form.totalAmount) / Number(form.numInstallments)) : 0;
 

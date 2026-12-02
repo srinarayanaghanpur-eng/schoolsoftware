@@ -20,12 +20,13 @@ type ForceRefreshUser = {
  * caller can't resolve the role, and the user is wrongly bounced to
  * "access denied" / a stuck loading screen.
  */
-export async function refreshClaims(user: unknown): Promise<Record<string, unknown> | undefined> {
+export async function refreshClaims(user: unknown, forceRefresh = false): Promise<Record<string, unknown> | undefined> {
   if (!user) return undefined;
   const u = user as ForceRefreshUser;
   try {
-    return (await u.getIdTokenResult(true)).claims;
+    return (await u.getIdTokenResult(forceRefresh)).claims;
   } catch {
+    if (!forceRefresh) return undefined;
     try {
       return (await u.getIdTokenResult(false)).claims;
     } catch {

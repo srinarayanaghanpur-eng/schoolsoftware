@@ -6,7 +6,6 @@ import { Plus, Eye, IndianRupee, Bus, AlertTriangle, CalendarClock } from "lucid
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
-import { hasPermission } from "@sri-narayana/shared";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { usePopup } from "@/components/CenterPopup";
 import type { BusFinance } from "@/types/busFinance.types";
@@ -24,12 +23,12 @@ interface OverdueRow { overdueAmount?: number }
 interface MonthlyRow { emiAmount?: number; status?: string }
 
 export default function BusFinancePage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const canView = Boolean(role && hasPermission(role, "bus_finance.view"));
-  const canCreate = Boolean(role && hasPermission(role, "bus_finance.create"));
-  const canDelete = Boolean(role && hasPermission(role, "bus_finance.delete"));
-  const canEdit = Boolean(role && hasPermission(role, "bus_finance.edit"));
+  const canView = Boolean(role && dynamicHasPermission( "bus_finance.view"));
+  const canCreate = Boolean(role && dynamicHasPermission( "bus_finance.create"));
+  const canDelete = Boolean(role && dynamicHasPermission( "bus_finance.delete"));
+  const canEdit = Boolean(role && dynamicHasPermission( "bus_finance.edit"));
 
   const [records, setRecords] = useState<BusFinance[]>([]);
   const [overdueAmount, setOverdueAmount] = useState(0);

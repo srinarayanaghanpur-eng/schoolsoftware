@@ -8,7 +8,7 @@ import { clearAdminApiCacheForSignOut } from "@/lib/adminApiClient";
 import { clearAuthStorage, markLogoutRedirect } from "@/lib/authStorage";
 import { syncDesktopAuthToken } from "@/lib/desktopBridge";
 import { clearPayrollSessionId } from "@/lib/payrollSessionClient";
-import { resolveAuthSessionUser, type AuthProfile } from "@/lib/authSession";
+import { invalidateClientRolePermissionsCache, resolveAuthSessionUser, type AuthProfile } from "@/lib/authSession";
 import { clearServerSession, establishServerSession } from "@/lib/sessionCookieClient";
 
 export type AuthStatus = "checking" | "unauthenticated" | "authenticated" | "error";
@@ -168,11 +168,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleRbacUpdate = () => {
-      if (auth.currentUser) void resolveCurrentUser(auth.currentUser);
+      invalidateClientRolePermissionsCache();
+      if (auth.currentUser) {
+        void resolveAuthSessionUser(auth.currentUser, { forceRefresh: true }).then((session) => {
+          setState({
+            status: "authenticated",
+            profile: session.profile,
+            role: session.role,
+            permissions: session.permissions,
+            error: null
+          });
+        }).catch(() => {});
+      }
     };
     window.addEventListener("snhs-rbac-updated", handleRbacUpdate);
     return () => window.removeEventListener("snhs-rbac-updated", handleRbacUpdate);
-  }, [resolveCurrentUser]);
+  }, []);
 
   const clearAuthError = useCallback(() => {
     forcedErrorRef.current = null;

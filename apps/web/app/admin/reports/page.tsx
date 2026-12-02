@@ -13,7 +13,6 @@ import { useClassSections } from "@/lib/useClassSections";
 import { isAdminHrefEnabled } from "@/lib/portalConfig";
 import { usePortalConfig } from "@/lib/usePortalConfig";
 import { auth } from "@sri-narayana/shared/firebase/client";
-import { hasPermission } from "@sri-narayana/shared";
 import type { AcademicYear, AttendanceRecord, SalaryReport, Teacher } from "@sri-narayana/shared";
 import { buildDailyAttendanceRows, buildSalaryRows } from "@sri-narayana/shared/services/reports";
 import {
@@ -815,16 +814,16 @@ function AttendanceReportsSection({ canViewSalary }: { canViewSalary: boolean })
 }
 
 export default function ReportsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { config: portalConfig } = usePortalConfig();
   const { years, selectedYear, setSelectedYear } = useAcademicYears();
   const { sectionsFor } = useClassSections();
 
-  const canViewReports = Boolean(role && hasPermission(role, "reports.view"));
-  const canViewFees = Boolean(role && hasPermission(role, "fees.view"));
-  const canViewBus = Boolean(role && hasPermission(role, "bus_finance.export") && portalConfig.modules.busFinance);
-  const canViewAttendance = Boolean(role && hasPermission(role, "attendance.view"));
-  const canViewSalary = Boolean(role && hasPermission(role, "salary.view"));
+  const canViewReports = Boolean(role && dynamicHasPermission( "reports.view"));
+  const canViewFees = Boolean(role && dynamicHasPermission( "fees.view"));
+  const canViewBus = Boolean(role && dynamicHasPermission( "bus_finance.export") && portalConfig.modules.busFinance);
+  const canViewAttendance = Boolean(role && dynamicHasPermission( "attendance.view"));
+  const canViewSalary = Boolean(role && dynamicHasPermission( "salary.view"));
 
   const categoryReports = useMemo<Record<CategoryKey, ReportDefinition[]>>(() => {
     const enabled = (list: ReportDefinition[]) =>

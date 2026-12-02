@@ -7,6 +7,8 @@
 
 import React, { useEffect, useState, memo } from 'react';
 import dynamic from 'next/dynamic';
+import { adminApiRequest } from '@/lib/adminApiClient';
+import { downloadCsv, printReport, type ReportRow } from '@/components/reports/reportUtils';
 
 // Recharts is client-only and heavy — load each primitive dynamically so the
 // initial admin bundle stays lean (follows app/portal/exams/page.tsx pattern).
@@ -591,59 +593,87 @@ export const SalarySummary = memo(SalarySummaryInner);
 // Export Component (generates CSV/PDF)
 // ============================================================================
 
+const REPORT_ENDPOINT_MAP: Record<string, string> = {
+  'class-wise': '/api/admin/reports/class-wise',
+  'student-wise': '/api/admin/reports/student-wise',
+  'attendance-fee': '/api/admin/reports/attendance-fee',
+  'monthly-collection': '/api/admin/reports/monthly-collection',
+  'payment-mode': '/api/admin/reports/payment-mode',
+  'user-wise': '/api/admin/reports/user-wise',
+  'academic': '/api/admin/reports/academic',
+};
+
 export const ExportReportButton: React.FC<{
   reportType: string;
   month?: string;
   date?: string;
 }> = ({ reportType, month, date }) => {
   const [loading, setLoading] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const handleExport = async (format: 'csv' | 'pdf') => {
     setLoading(true);
+    setExportError('');
     try {
-      const params = new URLSearchParams({
-        type: reportType,
-        format,
-      });
-
-      if (month) params.append('month', month);
+      const basePath = REPORT_ENDPOINT_MAP[reportType] || `/api/admin/reports/${encodeURIComponent(reportType)}`;
+      const params = new URLSearchParams();
+      if (month) {
+        params.append('month', month);
+        const yearPart = month.slice(0, 4);
+        if (/^\d{4}$/.test(yearPart)) params.append('year', yearPart);
+      }
       if (date) params.append('date', date);
+      const query = params.toString();
+      const response = await adminApiRequest<{
+        data?: ReportRow[];
+        report?: ReportRow[];
+        months?: ReportRow[];
+        rows?: ReportRow[];
+        byMode?: ReportRow[];
+      }>(`${basePath}${query ? `?${query}` : ''}`);
 
-      const response = await fetch(`/api/reports?${params.toString()}`);
+      const rows = response.data ?? response.report ?? response.months ?? response.rows ?? response.byMode ?? [];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        setExportError('No records available to export.');
+        return;
+      }
 
+      const fileDate = new Date().toISOString().slice(0, 10);
       if (format === 'csv') {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `report_${reportType}_${new Date().toISOString().slice(0, 10)}.csv`;
-        a.click();
+        downloadCsv(rows, `report_${reportType}_${fileDate}`);
       } else {
-        await response.json();
+        const title = `${reportType.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} Report`;
+        printReport(title, rows, month || date || '');
       }
     } catch (error) {
       console.error('Export failed:', error);
+      setExportError(error instanceof Error ? error.message : 'Export failed');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex gap-2">
-      <button
-        onClick={() => handleExport('csv')}
-        disabled={loading}
-        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-      >
-        {loading ? 'Exporting...' : 'Export CSV'}
-      </button>
-      <button
-        onClick={() => handleExport('pdf')}
-        disabled={loading}
-        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
-      >
-        {loading ? 'Exporting...' : 'Export PDF'}
-      </button>
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => handleExport('csv')}
+          disabled={loading}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+        >
+          {loading ? 'Exporting...' : 'Export CSV'}
+        </button>
+        <button
+          type="button"
+          onClick={() => handleExport('pdf')}
+          disabled={loading}
+          className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
+        >
+          {loading ? 'Exporting...' : 'Export PDF'}
+        </button>
+      </div>
+      {exportError && <p className="text-xs font-medium text-red-600">{exportError}</p>}
     </div>
   );
 };

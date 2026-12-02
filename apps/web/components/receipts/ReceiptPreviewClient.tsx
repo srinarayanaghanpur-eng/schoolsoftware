@@ -5,7 +5,8 @@ import Link from "next/link";
 import { ArrowLeft, Clipboard, Download, Link2, MessageCircle, Printer, Send } from "lucide-react";
 import type { DigitalFeeReceiptRecord } from "@/lib/receiptService";
 import { adminApiRequest } from "@/lib/adminApiClient";
-import { printCurrentPage } from "@/lib/desktopBridge";
+import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { useActiveTemplate } from "@/lib/useActiveTemplate";
 import { ReceiptA4Page } from "./ReceiptA4Page";
 
 function formatINR(value: number) {
@@ -42,6 +43,7 @@ function buildParentMessage(receipt: DigitalFeeReceiptRecord, receiptUrl?: strin
 export function ReceiptPreviewClient({
   receiptId,
   autoPrint = false,
+  autoDownload = false,
   printOnly = false,
   showShareActions = true,
   backHref = "/admin/payments",
@@ -49,6 +51,7 @@ export function ReceiptPreviewClient({
 }: {
   receiptId: string;
   autoPrint?: boolean;
+  autoDownload?: boolean;
   printOnly?: boolean;
   showShareActions?: boolean;
   backHref?: string;
@@ -62,6 +65,8 @@ export function ReceiptPreviewClient({
   const [linkCopied, setLinkCopied] = useState(false);
   const [receiptUrl, setReceiptUrl] = useState("");
   const [hasAutoPrinted, setHasAutoPrinted] = useState(false);
+  const [hasAutoDownloaded, setHasAutoDownloaded] = useState(false);
+  const { template: activeReceiptTemplate } = useActiveTemplate("fee_receipt");
   const receiptDocId = receipt?.id ?? "";
 
   useEffect(() => {
@@ -119,13 +124,42 @@ export function ReceiptPreviewClient({
     await printCurrentPage();
   }, [canPrint, markPrinted]);
 
+  const handleDownloadPdf = useCallback(async () => {
+    if (!canPrint) return;
+    await markPrinted().catch(() => undefined);
+    const receiptNo = receipt?.receiptNo || receiptId;
+    const fileName = `Receipt-${receiptNo}.pdf`;
+    const pdf = await savePagePdf(fileName);
+    if (pdf) {
+      if (!pdf.ok && !pdf.canceled) setError(pdf.error || "Could not save the PDF.");
+      return;
+    }
+    const previousTitle = document.title;
+    document.title = `Receipt-${receiptNo}`;
+    try {
+      await printCurrentPage();
+    } finally {
+      window.setTimeout(() => {
+        document.title = previousTitle;
+      }, 600);
+    }
+  }, [canPrint, markPrinted, receipt?.receiptNo, receiptId]);
+
   useEffect(() => {
-    if (!autoPrint || hasAutoPrinted || !receipt || !canPrint) return;
+    if (!autoPrint || autoDownload || hasAutoPrinted || !receipt || !canPrint) return;
     setHasAutoPrinted(true);
     setTimeout(() => {
       handlePrint();
     }, 250);
-  }, [autoPrint, canPrint, handlePrint, hasAutoPrinted, receipt]);
+  }, [autoDownload, autoPrint, canPrint, handlePrint, hasAutoPrinted, receipt]);
+
+  useEffect(() => {
+    if (!autoDownload || hasAutoDownloaded || !receipt || !canPrint) return;
+    setHasAutoDownloaded(true);
+    setTimeout(() => {
+      void handleDownloadPdf();
+    }, 250);
+  }, [autoDownload, canPrint, handleDownloadPdf, hasAutoDownloaded, receipt]);
 
   const copySmsText = async () => {
     if (!message) return;
@@ -169,13 +203,18 @@ export function ReceiptPreviewClient({
           <Link href={backHref} className="inline-flex items-center gap-2 text-sm font-bold text-[#3033a1] hover:underline">
             <ArrowLeft size={16} /> {backLabel}
           </Link>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {activeReceiptTemplate && (
+              <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#4e5676] ring-1 ring-[#dfe3f2]">
+                Template: {activeReceiptTemplate.name}
+              </span>
+            )}
             {canPrint && (
               <>
                 <button onClick={handlePrint} className="btn-primary text-sm">
                   <Printer size={16} /> Print Receipt
                 </button>
-                <button onClick={handlePrint} className="btn-secondary text-sm">
+                <button onClick={handleDownloadPdf} className="btn-secondary text-sm">
                   <Download size={16} /> Download PDF
                 </button>
               </>

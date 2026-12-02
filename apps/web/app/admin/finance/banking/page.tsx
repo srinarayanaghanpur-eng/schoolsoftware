@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { ArrowDownToLine, ArrowUpFromLine, Download, Landmark, Plus, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -13,7 +13,7 @@ type Txn = { id: string; type: string; amount: number; date: string; description
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function BankingPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [txns, setTxns] = useState<Txn[]>([]);
@@ -54,7 +54,7 @@ export default function BankingPage() {
     URL.revokeObjectURL(url);
   }
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

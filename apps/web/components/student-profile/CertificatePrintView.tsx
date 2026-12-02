@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
-import { getDesktopBridge, printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { useActiveTemplate } from "@/lib/useActiveTemplate";
+import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 
 const CERT_TITLES: Record<string, string> = {
   transfer: "Transfer Certificate",
@@ -78,13 +80,13 @@ export function CertificatePrintView({
   const [busy, setBusy] = useState(false);
   const [consumeError, setConsumeError] = useState("");
   const [mounted, setMounted] = useState(false);
-  const [desktopPdf, setDesktopPdf] = useState(false);
+  const [useCustomTemplate, setUseCustomTemplate] = useState(true);
   const exitRef = useRef(false);
   const consumedRef = useRef(false);
+  const { template: activeCertTemplate, isCustomOverride, renderHtml } = useActiveTemplate("certificate");
 
   useEffect(() => {
     setMounted(true);
-    setDesktopPdf(Boolean(getDesktopBridge()?.print?.pdf));
   }, []);
 
   const certData = useMemo(() => {
@@ -241,7 +243,19 @@ export function CertificatePrintView({
     setConsumeError("");
     try {
       const result = await savePagePdf(`${certificateNumber || "certificate"}.pdf`);
-      if (!result) return;
+      if (!result) {
+        await consumePrint();
+        const previousTitle = document.title;
+        document.title = `Certificate-${certificateNumber || "official"}`;
+        try {
+          await printCurrentPage();
+        } finally {
+          window.setTimeout(() => {
+            document.title = previousTitle;
+          }, 600);
+        }
+        return;
+      }
       if (!result.ok) {
         if (!result.canceled) setConsumeError(result.error || "Could not save the PDF.");
         return;
@@ -252,6 +266,10 @@ export function CertificatePrintView({
         // The PDF was saved; close even if the consume call cannot be confirmed.
       }
       closeViewer();
+    } catch (err) {
+      setConsumeError(
+        err instanceof AdminApiError ? err.message : "Could not export this certificate as PDF."
+      );
     } finally {
       setBusy(false);
     }
@@ -556,22 +574,47 @@ export function CertificatePrintView({
           {title}
           {certificateNumber ? ` · ${certificateNumber}` : ""}
         </span>
+        {activeCertTemplate && (
+          <span style={{ fontSize: "12px", color: "#4e5676", background: "#eef0f7", padding: "4px 10px", borderRadius: "999px", fontWeight: 700 }}>
+            Template: {activeCertTemplate.name}
+          </span>
+        )}
+        {isCustomOverride && activeCertTemplate?.format === "html" && (
+          <label className="cert-dup-toggle">
+            <input type="checkbox" checked={useCustomTemplate} onChange={(e) => setUseCustomTemplate(e.target.checked)} /> Use custom layout
+          </label>
+        )}
         {consumeError && <span className="cert-bar-error">{consumeError}</span>}
         <label className="cert-dup-toggle">
           <input type="checkbox" checked={duplicate} onChange={(e) => setDuplicate(e.target.checked)} /> Duplicate copy
         </label>
-        {desktopPdf && (
-          <button type="button" className="cert-btn" onClick={() => void handlePdf()} disabled={busy}>
-            <Download size={14} /> Save PDF
-          </button>
-        )}
+        <button type="button" className="cert-btn" onClick={() => void handlePdf()} disabled={busy}>
+          <Download size={14} /> Save PDF
+        </button>
         <button type="button" className="cert-btn" onClick={() => void handlePrint()} disabled={busy}>
           <Printer size={14} /> {busy ? "Preparing…" : "Print"}
         </button>
       </div>
 
       <div className="cert-wrap">
-        {isTransfer ? (
+        {isCustomOverride && activeCertTemplate?.format === "html" && useCustomTemplate ? (
+          <div className="cert-page" style={{ height: "auto", minHeight: "148mm", padding: "10mm" }}>
+            <div
+              dangerouslySetInnerHTML={{
+                __html: renderHtml({
+                  "{{schoolName}}": SCHOOL_CONTACT.name,
+                  "{{studentName}}": name || "",
+                  "{{admissionNumber}}": admissionNumber || "",
+                  "{{className}}": className || "",
+                  "{{section}}": section || "",
+                  "{{fatherName}}": fatherName || "",
+                  "{{issueDate}}": asString(certificate.issueDate) || new Date().toISOString().slice(0, 10),
+                  "{{certificateNumber}}": certificateNumber || ""
+                })
+              }}
+            />
+          </div>
+        ) : isTransfer ? (
           transferPage
         ) : (
         <div className="cert-page">

@@ -3,7 +3,7 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { ArrowLeft, BookOpen, CalendarDays, Clock, Download, FileText, Trash2, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -45,7 +45,7 @@ const statusStyles: Record<string, string> = {
 };
 
 export default function HomeworkDetailPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { id } = useParams();
   const router = useRouter();
 
@@ -106,7 +106,7 @@ export default function HomeworkDetailPage() {
     );
   }
 
-  if (!hasPermission(role, "exams.view")) {
+  if (!dynamicHasPermission( "exams.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-red-500">Access denied.</div></section>;
   }
 
@@ -178,7 +178,7 @@ export default function HomeworkDetailPage() {
                 submission={sub}
                 onGrade={grade}
                 onDelete={removeFromState}
-                canGrade={hasPermission(role, "exams.edit")}
+                canGrade={dynamicHasPermission( "exams.edit")}
               />
             ))}
           </div>

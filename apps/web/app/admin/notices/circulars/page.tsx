@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, ROLE_LABELS, ROLES, formatLabel, type Role } from "@sri-narayana/shared";
+import { ROLE_LABELS, ROLES, formatLabel, type Role } from "@sri-narayana/shared";
 import { ArrowLeft, Megaphone, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -13,8 +13,8 @@ const CHANNELS = ["app", "whatsapp", "email"] as const;
 const CATEGORIES = ["school", "branch", "class", "holiday", "exam", "event", "fee", "emergency"] as const;
 
 export default function CircularsPage() {
-  const { role } = useAdminSession();
-  const canCreate = hasPermission(role, "communication.create");
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const canCreate = dynamicHasPermission( "communication.create");
   const [notices, setNotices] = useState<Notice[]>([]);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
@@ -47,7 +47,7 @@ export default function CircularsPage() {
   }
   async function remove(id: string) { try { await adminApiRequest(`/api/admin/notices/${id}`, { method: "DELETE" }); await load(); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
 
-  if (!hasPermission(role, "communication.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "communication.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

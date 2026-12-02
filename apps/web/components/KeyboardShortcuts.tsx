@@ -120,12 +120,12 @@ export function KeyboardShortcuts({
     let cancelled = false;
     setSearchingStudents(true);
     const timer = window.setTimeout(() => {
-      void adminApiRequest<{ students?: StudentSearchResult[] }>(
+      void adminApiRequest<{ data?: StudentSearchResult[]; students?: StudentSearchResult[] }>(
         `/api/admin/students?q=${encodeURIComponent(clean)}&pageSize=6`
       )
         .then((res) => {
           if (cancelled) return;
-          const rows = Array.isArray(res?.students) ? res.students : [];
+          const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res?.students) ? res.students : [];
           setStudentHits(
             rows.slice(0, 6).map((s) => ({
               href: `/admin/student/${s.id}`,
@@ -305,10 +305,10 @@ export function KeyboardShortcuts({
         className={
           variant === "bar"
             ? clsx(
-                "flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-2.5 text-left text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground md:h-10 md:px-3",
-                wide ? "min-w-[220px] flex-1 max-w-md justify-between" : ""
+                "flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-2.5 text-left text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground",
+                wide ? "min-w-[180px] max-w-[280px] justify-between" : "justify-between"
               )
-            : "grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted md:h-11 md:w-11"
+            : "grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted"
         }
       >
         {variant === "bar" ? (

@@ -4,7 +4,7 @@ import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { Plus, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -14,8 +14,8 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 const statusTone: Record<string, string> = { unpaid: "bg-[#ffebed] text-[#ed515d]", partial: "bg-[#fff4df] text-[#b8791a]", paid: "bg-[#e6f8ef] text-[#14a762]" };
 
 export default function VendorsPage() {
-  const { role } = useAdminSession();
-  const canPay = hasPermission(role, "fees.approve");
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const canPay = dynamicHasPermission( "fees.approve");
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [error, setError] = useState("");
@@ -39,7 +39,7 @@ export default function VendorsPage() {
   async function addPurchase(e: FormEvent) { e.preventDefault(); try { await adminApiRequest("/api/admin/finance/purchases", { method: "POST", body: JSON.stringify({ ...pForm, amount: Number(pForm.amount) }) }); setPForm({ ...pForm, amount: "" }); setShowP(false); await load(); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
   async function pay(id: string, amount: number) { try { await adminApiRequest(`/api/admin/finance/purchases/${id}/pay`, { method: "POST", body: JSON.stringify({ amount, method: "bank" }) }); await load(); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

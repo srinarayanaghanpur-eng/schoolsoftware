@@ -68,6 +68,17 @@ const WORKFLOW_LINKS: Record<string, { href: string; label: string; note: string
   }
 };
 
+const MODULE_HOME_LINKS: Record<string, { href: string; label: string }> = {
+  payroll: { href: "/admin/salary", label: "Back to Salary & Payroll" },
+  staff: { href: "/admin/teachers", label: "Back to Staff Directory" },
+  students: { href: "/admin/students", label: "Back to Students" },
+  academics: { href: "/admin/academics", label: "Back to Academics" },
+  exams: { href: "/admin/exams", label: "Back to Exams & Marks" },
+  fees: { href: "/admin/finance", label: "Back to Finance Overview" },
+  attendance: { href: "/admin/attendance", label: "Back to Staff Attendance" },
+  communication: { href: "/admin/notices", label: "Back to Communication" }
+};
+
 export function MasterCrudPage({ config }: { config: MasterConfig }) {
   const router = useRouter();
   const { hasPermission } = useAdminSession();
@@ -84,10 +95,17 @@ export function MasterCrudPage({ config }: { config: MasterConfig }) {
   const canView = hasPermission(`${config.module}.view` as Permission);
   const canCreate = hasPermission(`${config.module}.create` as Permission);
   const canEdit = hasPermission(`${config.module}.edit` as Permission);
+  const canViewAllMasters = hasPermission("settings.view");
+  const homeLink = MODULE_HOME_LINKS[config.module];
 
   const switchableMasters = useMemo(
-    () => MASTER_CONFIGS.filter((item) => hasPermission(`${item.module}.view` as Permission)),
-    [hasPermission]
+    () =>
+      MASTER_CONFIGS.filter((item) => {
+        if (!hasPermission(`${item.module}.view` as Permission)) return false;
+        if (!canViewAllMasters && item.module !== config.module) return false;
+        return true;
+      }),
+    [canViewAllMasters, config.module, hasPermission]
   );
 
   const endpoint = `/api/admin/masters/${config.slug}`;
@@ -211,9 +229,22 @@ export function MasterCrudPage({ config }: { config: MasterConfig }) {
 
       <section className="space-y-4 p-4 md:p-7">
         <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <Link href="/admin/masters" className="inline-flex items-center gap-2 text-xs font-extrabold text-primary hover:underline">
-            <ArrowLeft size={14} /> All Setup &amp; Masters
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {homeLink ? (
+              <Link href={homeLink.href} className="inline-flex items-center gap-2 text-xs font-extrabold text-primary hover:underline">
+                <ArrowLeft size={14} /> {homeLink.label}
+              </Link>
+            ) : (
+              <Link href="/admin/masters" className="inline-flex items-center gap-2 text-xs font-extrabold text-primary hover:underline">
+                <ArrowLeft size={14} /> All Setup &amp; Masters
+              </Link>
+            )}
+            {homeLink && canViewAllMasters && (
+              <Link href="/admin/masters" className="text-xs font-bold text-muted-foreground hover:text-primary hover:underline">
+                Setup &amp; Masters
+              </Link>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <Layers size={14} className="text-muted-foreground" />
             <label htmlFor="master-switcher" className="text-xs font-bold text-muted-foreground">Switch master</label>

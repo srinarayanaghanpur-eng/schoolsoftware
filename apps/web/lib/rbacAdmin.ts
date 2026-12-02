@@ -153,10 +153,9 @@ export async function ensureRoleDocuments(updatedBy = "system"): Promise<RoleDoc
   return result;
 }
 
-export async function updateRolePermission(params: {
+export async function updateRolePermissionsBulk(params: {
   role: Role;
-  permission: Permission;
-  allowed: boolean;
+  updates: Array<{ permission: Permission; allowed: boolean }>;
   changedBy: string;
   changedByName?: string;
 }) {
@@ -165,10 +164,17 @@ export async function updateRolePermission(params: {
   const snap = await ref.get();
   const basePermissions = snap.exists ? normalizePermissionList(snap.data()?.permissions) : fallbackPermissionsForRole(params.role);
   const next = new Set(basePermissions);
-  const wasAllowed = next.has(params.permission);
+  const changed: Array<{ permission: Permission; action: "added" | "removed" }> = [];
 
-  if (params.allowed) next.add(params.permission);
-  else next.delete(params.permission);
+  for (const item of params.updates) {
+    const wasAllowed = next.has(item.permission);
+    if (item.allowed) next.add(item.permission);
+    else next.delete(item.permission);
+    if (wasAllowed !== item.allowed) {
+      changed.push({ permission: item.permission, action: item.allowed ? "added" : "removed" });
+    }
+  }
+
   if (params.role === "super_admin") {
     SUPER_ADMIN_CRITICAL_PERMISSIONS.forEach((permission) => next.add(permission));
   }
@@ -182,20 +188,41 @@ export async function updateRolePermission(params: {
     updatedBy: params.changedBy
   }, { merge: true });
 
-  const action = params.allowed ? "added" : "removed";
-  if (wasAllowed !== params.allowed) {
+  if (changed.length > 0) {
     await db.collection("audit_logs").add({
       type: "permission_update",
       role: params.role,
-      permission: params.permission,
-      action,
+      permission: changed.map((c) => `${c.action}:${c.permission}`).join(", "),
+      action: changed.length === 1 ? changed[0].action : "bulk_update",
       changedBy: params.changedBy,
       changedByName: params.changedByName ?? "",
       createdAt: FieldValue.serverTimestamp()
     });
   }
 
-  return { role: params.role, permission: params.permission, allowed: params.allowed, permissions, action };
+  return { role: params.role, permissions };
+}
+
+export async function updateRolePermission(params: {
+  role: Role;
+  permission: Permission;
+  allowed: boolean;
+  changedBy: string;
+  changedByName?: string;
+}) {
+  const result = await updateRolePermissionsBulk({
+    role: params.role,
+    updates: [{ permission: params.permission, allowed: params.allowed }],
+    changedBy: params.changedBy,
+    changedByName: params.changedByName
+  });
+  return {
+    role: result.role,
+    permission: params.permission,
+    allowed: params.allowed,
+    permissions: result.permissions,
+    action: params.allowed ? "added" : "removed"
+  };
 }
 
 export function parseRole(value: unknown): Role | null {

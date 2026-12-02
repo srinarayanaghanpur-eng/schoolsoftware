@@ -10,10 +10,14 @@ import AdmissionPrintStyles from "./AdmissionPrintStyles";
 import { resolveValue } from "./formatters";
 import { classIdToSlug } from "@/lib/studentClasses";
 import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { usePopup } from "@/components/CenterPopup";
+import { useActiveTemplate } from "@/lib/useActiveTemplate";
 
 export default function AdmissionFormPage() {
   const params = useParams();
   const router = useRouter();
+  const toast = usePopup();
+  const { template: activeAdmissionTemplate } = useActiveTemplate("admission_form");
 
   const { student, loading, error, lookupsLoaded, resolved, printedAt } = useAdmissionData();
   const [downloading, setDownloading] = useState(false);
@@ -41,7 +45,7 @@ export default function AdmissionFormPage() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Download failed");
+      toast.error("Download failed", err instanceof Error ? err.message : undefined);
     } finally {
       setDownloading(false);
     }
@@ -56,7 +60,7 @@ export default function AdmissionFormPage() {
     const admissionNo = resolveValue(student?.admissionNumber) || params.id;
     const pdf = await savePagePdf(`Admission-${admissionNo}.pdf`);
     if (pdf) {
-      if (!pdf.ok && !pdf.canceled) alert(pdf.error || "Could not save the PDF.");
+      if (!pdf.ok && !pdf.canceled) toast.error("PDF error", pdf.error || "Could not save the PDF.");
       return;
     }
     // Browser print-to-PDF: set a meaningful filename, then restore.
@@ -118,6 +122,11 @@ export default function AdmissionFormPage() {
         </button>
 
         <div className="af-action-right">
+          {activeAdmissionTemplate && (
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+              Template: {activeAdmissionTemplate.name}
+            </span>
+          )}
           <button onClick={handleEdit} className="af-action-btn af-action-edit">
             <Pencil size={16} />
             <span>Edit Student</span>

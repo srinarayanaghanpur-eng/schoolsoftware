@@ -3,7 +3,6 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Trash2, Wrench, IndianRupee, X } from "lucide-react";
 import { AiTransportInsight } from "@/components/AiTransportInsight";
 import { useEffect, useState, type FormEvent } from "react";
@@ -32,7 +31,7 @@ const TYPE_STYLE: Record<string, string> = {
 };
 
 export default function MaintenancePage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [logs, setLogs] = useState<MaintenanceLog[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -80,7 +79,7 @@ export default function MaintenancePage() {
   const selectedIds = vehicleFilter === "all" ? Object.keys(vehicleMap) : [vehicleFilter];
   const totalCost = logs.filter(l => selectedIds.includes(l.vehicleId)).reduce((s, l) => s + l.cost, 0);
 
-  if (!hasPermission(role, "transport.view")) {
+  if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

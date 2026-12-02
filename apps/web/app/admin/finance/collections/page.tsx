@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { ArrowDownRight, ArrowUpRight, Lock, Unlock } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -19,8 +18,8 @@ function inr(n: number) {
 function fmt(d: Date) { return d.toISOString().slice(0, 10); }
 
 export default function CollectionsPage() {
-  const { role } = useAdminSession();
-  const canClose = hasPermission(role, "fees.approve");
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const canClose = dynamicHasPermission( "fees.approve");
   const today = new Date();
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   const [from, setFrom] = useState(fmt(firstOfMonth));
@@ -65,7 +64,7 @@ export default function CollectionsPage() {
   const totalExpense = days.reduce((s, d) => s + d.expense, 0);
   const totalNet = days.reduce((s, d) => s + d.net, 0);
 
-  if (!hasPermission(role, "fees.view")) {
+  if (!dynamicHasPermission( "fees.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

@@ -3,7 +3,6 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Trash2, ShieldCheck, IndianRupee, X, AlertTriangle } from "lucide-react";
 import { AiTransportInsight } from "@/components/AiTransportInsight";
 import { useEffect, useState, type FormEvent } from "react";
@@ -24,7 +23,7 @@ interface Vehicle { id: string; regNo: string; }
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function InsurancePage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [records, setRecords] = useState<InsuranceRecord[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -77,7 +76,7 @@ export default function InsurancePage() {
     return renewal <= thirtyDays && renewal >= new Date();
   });
 
-  if (!hasPermission(role, "transport.view")) {
+  if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

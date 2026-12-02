@@ -14,7 +14,7 @@ import {
 } from "@sri-narayana/shared/services/reports";
 import { Download, FileDown, FileText } from "lucide-react";
 import { useState } from "react";
-import { downloadCsv } from "@/components/reports/reportUtils";
+import { downloadCsv, printReport } from "@/components/reports/reportUtils";
 
 async function downloadRows(rows: Record<string, unknown>[], sheetName: string, fileName: string) {
   const XLSX = await import("xlsx");
@@ -24,39 +24,8 @@ async function downloadRows(rows: Record<string, unknown>[], sheetName: string, 
   XLSX.writeFile(workbook, fileName);
 }
 
-function escapeHtml(value: unknown) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
 function openPrintableReport(title: string, rows: Record<string, unknown>[]) {
-  const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
-  const tableRows = rows
-    .map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(row[column])}</td>`).join("")}</tr>`)
-    .join("");
-  const html = `<!doctype html>
-    <html>
-      <head>
-        <title>${escapeHtml(title)}</title>
-        <link rel="stylesheet" href="/globals.css">
-      </head>
-      <body class="print-report-body">
-        <h1 class="print-report-title">${escapeHtml(title)}</h1>
-        <p class="print-report-meta">Sri Narayana High School · Powered by NarayanaOS · Generated ${new Date().toLocaleString()}</p>
-        <table class="print-report-table">
-          <thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("")}</tr></thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-        <script>window.addEventListener("load", () => window.print());</script>
-      </body>
-    </html>`;
-  const reportWindow = window.open("", "_blank", "noopener,noreferrer");
-  if (!reportWindow) return;
-  reportWindow.document.write(html);
-  reportWindow.document.close();
+  printReport(title, rows);
 }
 
 export function ExportButtons({

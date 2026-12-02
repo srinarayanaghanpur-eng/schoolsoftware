@@ -3,7 +3,9 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
+import { printHtmlDocument } from "@/components/reports/reportUtils";
+import { savePagePdf } from "@/lib/desktopBridge";
 import { Printer, Download, Search, User } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 
@@ -74,7 +76,9 @@ function HallTicketCard({ ticket, compact }: { ticket: HallTicket; compact?: boo
                   <td className="px-3 py-2 font-medium">{t.subject}</td>
                   <td className="px-3 py-2 text-muted-foreground">{t.date}</td>
                   <td className="px-3 py-2 text-muted-foreground">{t.time}</td>
-                  {t.maxMarks && <td className="px-3 py-2 text-muted-foreground">{t.maxMarks}</td>}
+                  {ticket.timetable.some((item) => item.maxMarks) && (
+                    <td className="px-3 py-2 text-muted-foreground">{t.maxMarks ?? "—"}</td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -100,7 +104,7 @@ function HallTicketCard({ ticket, compact }: { ticket: HallTicket; compact?: boo
 }
 
 export default function HallTicketPage({ params }: { params: { id: string } }) {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [tickets, setTickets] = useState<HallTicket[]>([]);
   const [exam, setExam] = useState<{ name: string; className: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -121,7 +125,7 @@ export default function HallTicketPage({ params }: { params: { id: string } }) {
     })();
   }, [params.id]);
 
-  if (!hasPermission(role, "exams.view")) {
+  if (!dynamicHasPermission( "exams.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-red-500">Access denied.</div></section>;
   }
 
@@ -129,20 +133,44 @@ export default function HallTicketPage({ params }: { params: { id: string } }) {
     !searchTerm || t.studentName?.toLowerCase().includes(searchTerm.toLowerCase()) || t.admissionNo?.includes(searchTerm)
   );
 
+  const buildPrintableHtml = (items: HallTicket[]) => `<!doctype html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>Hall Tickets - ${exam?.name || "Exam"}</title>
+        <style>
+          @page { size: A4 portrait; margin: 10mm; }
+          * { box-sizing: border-box; }
+          body { font-family: "Inter", Arial, sans-serif; color: #0f172a; margin: 0; padding: 12px; background: #fff; }
+          .ht-sheet { page-break-after: always; margin-bottom: 16px; }
+          .ht-sheet:last-child { page-break-after: auto; }
+          table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+          th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 12px; }
+          th { background: #f1f5f9; font-weight: 700; }
+          img { max-width: 100%; }
+        </style>
+      </head>
+      <body>
+        ${items
+          .map(
+            (t) =>
+              `<div class="ht-sheet">${document.getElementById(`ticket-${t.studentId}`)?.outerHTML || ""}</div>`
+          )
+          .join("")}
+      </body>
+    </html>`;
+
   const handlePrint = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-    printWindow.document.write(`
-      <html><head><title>Hall Tickets - ${exam?.name || "Exam"}</title>
-      <style>
-        body { font-family: Arial, sans-serif; padding: 20px; }
-        @media print { @page { margin: 10mm; } }
-      </style></head><body>
-      ${tickets.map((t) => `<div style="page-break-after: always;">${document.getElementById(`ticket-${t.studentId}`)?.outerHTML || ""}</div>`).join("")}
-      </body></html>
-    `);
-    printWindow.document.close();
-    setTimeout(() => printWindow.print(), 500);
+    if (filtered.length === 0) return;
+    printHtmlDocument(buildPrintableHtml(filtered));
+  };
+
+  const handleDownloadPdf = async () => {
+    if (filtered.length === 0) return;
+    const safeName = (exam?.name || "Hall-Tickets").replace(/[^\w.-]+/g, "-");
+    const pdf = await savePagePdf(`HallTickets-${safeName}.pdf`);
+    if (pdf) return;
+    printHtmlDocument(buildPrintableHtml(filtered));
   };
 
   return (
@@ -161,8 +189,11 @@ export default function HallTicketPage({ params }: { params: { id: string } }) {
             />
           </div>
           <div className="flex gap-2">
-            <button className="btn-primary" onClick={handlePrint} disabled={tickets.length === 0}>
-              <Printer size={16} /> Print All ({tickets.length})
+            <button className="btn-primary" onClick={handlePrint} disabled={filtered.length === 0}>
+              <Printer size={16} /> Print All ({filtered.length})
+            </button>
+            <button className="btn-secondary" onClick={handleDownloadPdf} disabled={filtered.length === 0}>
+              <Download size={16} /> Download PDF
             </button>
           </div>
         </div>

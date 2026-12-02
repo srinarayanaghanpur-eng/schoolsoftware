@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -22,7 +21,7 @@ function fmt(d: string | null) {
 const CLASS_OPTIONS = ["", "Nur", "KG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
 export default function DefaultersPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [data, setData] = useState<Defaulter[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +49,7 @@ export default function DefaultersPage() {
 
   useEffect(() => { fetchData(classFilter); }, [classFilter, selectedYear?.id]);
 
-  if (!hasPermission(role, "fees.view")) {
+  if (!dynamicHasPermission( "fees.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

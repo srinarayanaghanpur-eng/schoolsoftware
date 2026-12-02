@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { CheckCircle2, ClipboardList, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
@@ -17,9 +17,9 @@ const TYPES = ["unit_test", "midterm", "final", "olympiad", "other"];
 const statusTone: Record<string, string> = { scheduled: "bg-[#eef0ff] text-[#3033a1]", ongoing: "bg-[#fff4df] text-[#b8791a]", completed: "bg-[#e6f8ef] text-[#14a762]", published: "bg-[#e6f8ef] text-[#14a762]" };
 
 export default function ExamsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
-  const canApprove = hasPermission(role, "exams.approve");
+  const canApprove = dynamicHasPermission( "exams.approve");
   const [exams, setExams] = useState<Exam[]>([]);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
@@ -71,7 +71,7 @@ export default function ExamsPage() {
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
   }
 
-  if (!hasPermission(role, "exams.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "exams.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>
@@ -79,7 +79,7 @@ export default function ExamsPage() {
       <section className="space-y-4 p-4 md:p-7">
         {!selectedYear?.id && <div className="card p-5 text-sm font-semibold text-[#7d86a8]">Select an academic year to load exams.</div>}
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
-        {hasPermission(role, "exams.create") && <div className="flex justify-end"><button className="btn-primary" onClick={() => setShow((v) => !v)}>{show ? <X size={16} /> : <Plus size={16} />} New exam</button></div>}
+        {dynamicHasPermission( "exams.create") && <div className="flex justify-end"><button className="btn-primary" onClick={() => setShow((v) => !v)}>{show ? <X size={16} /> : <Plus size={16} />} New exam</button></div>}
 
         {show && (
           <div>

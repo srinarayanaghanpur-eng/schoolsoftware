@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { Plus, X, Search, CalendarDays, Clock, BookOpen, Trash2, Eye } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
@@ -27,7 +27,7 @@ const statusStyles: Record<string, string> = {
 };
 
 export default function HomeworkPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
   const [homework, setHomework] = useState<Homework[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,7 +83,7 @@ export default function HomeworkPage() {
     !search || h.title.toLowerCase().includes(search.toLowerCase()) || h.subject.toLowerCase().includes(search.toLowerCase()) || h.className.includes(search)
   );
 
-  if (!hasPermission(role, "exams.view")) {
+  if (!dynamicHasPermission( "exams.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-red-500">Access denied.</div></section>;
   }
 
@@ -113,7 +113,7 @@ export default function HomeworkPage() {
               <option value="cancelled">Cancelled</option>
             </select>
           </div>
-          {hasPermission(role, "exams.create") && (
+          {dynamicHasPermission( "exams.create") && (
             <button className="btn-primary" onClick={() => setShow((v) => !v)}>
               {show ? <X size={16} /> : <Plus size={16} />} Assign Homework
             </button>
@@ -187,7 +187,7 @@ export default function HomeworkPage() {
                     >
                       <Eye size={14} /> View
                     </Link>
-                    {hasPermission(role, "exams.delete") && (
+                    {dynamicHasPermission( "exams.delete") && (
                       <button
                         onClick={() => remove(hw.id)}
                         className="flex items-center justify-center gap-1.5 rounded-lg bg-red-100 px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400"

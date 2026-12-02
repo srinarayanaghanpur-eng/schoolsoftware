@@ -7,7 +7,6 @@ import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
-import { hasPermission } from "@sri-narayana/shared";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { printCurrentPage } from "@/lib/desktopBridge";
 
@@ -26,9 +25,9 @@ const prettify = (key: string) =>
   key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace(/\b\w/g, (c) => c.toUpperCase());
 
 export default function BusFinanceReportsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const canExport = Boolean(role && hasPermission(role, "bus_finance.export"));
+  const canExport = Boolean(role && dynamicHasPermission( "bus_finance.export"));
 
   const [type, setType] = useState<ReportType>("monthly");
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));

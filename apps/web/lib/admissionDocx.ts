@@ -226,27 +226,36 @@ async function fetchPhoto(url: string): Promise<AdmissionDocData["photo"]> {
 
 export async function getAdmissionDocData(studentId: string): Promise<AdmissionDocData> {
   const db = adminDb();
-  const [studentSnap, yearsSnap, branches, routesSnap, usersSnap] = await Promise.all([
-    db.collection("students").doc(studentId).get(),
-    db.collection("academic_years").limit(500).get(),
-    getBranches().catch(() => [] as { id: string; name: string }[]),
-    db.collection("transport_routes").limit(500).get(),
-    db.collection("users").limit(500).get()
-  ]);
+  const studentSnap = await db.collection("students").doc(studentId).get();
   if (!studentSnap.exists) throw new Error("Student not found");
   const s = (studentSnap.data() ?? {}) as Record<string, unknown>;
 
+  const ayId = str((s.academicYearId ?? s.academicYear ?? s.academicYearName) as unknown);
+  const branchId = str(s.branchId);
+  const routeId = str(s.transportRouteId);
+  const verifiedById = str(s.verifiedBy);
+  const createdById = str(s.createdBy);
+  const userIds = Array.from(new Set([verifiedById, createdById].filter(Boolean)));
+
+  const [aySnap, branchSnap, routeSnap, ...userSnaps] = await Promise.all([
+    ayId ? db.collection("academic_years").doc(ayId).get().catch(() => null) : Promise.resolve(null),
+    branchId ? db.collection("branches").doc(branchId).get().catch(() => null) : Promise.resolve(null),
+    routeId ? db.collection("transport_routes").doc(routeId).get().catch(() => null) : Promise.resolve(null),
+    ...userIds.map((uid) => db.collection("users").doc(uid).get().catch(() => null))
+  ]);
+
   const yearMap = new Map<string, string>();
-  yearsSnap.docs.forEach((d) => yearMap.set(d.id, String((d.data() as Record<string, unknown>).name ?? "")));
+  if (aySnap?.exists) yearMap.set(aySnap.id, String((aySnap.data() as Record<string, unknown>).name ?? ""));
   const branchMap = new Map<string, string>();
-  branches.forEach((b) => branchMap.set(b.id, b.name));
+  if (branchSnap?.exists) branchMap.set(branchSnap.id, String((branchSnap.data() as Record<string, unknown>).name ?? ""));
+  const routeMap = new Map<string, string>();
+  if (routeSnap?.exists) routeMap.set(routeSnap.id, String((routeSnap.data() as Record<string, unknown>).name ?? ""));
   const userMap = new Map<string, string>();
-  usersSnap.docs.forEach((d) => {
+  userSnaps.forEach((d) => {
+    if (!d?.exists) return;
     const u = d.data() as Record<string, unknown>;
     userMap.set(d.id, String(u.displayName ?? u.email ?? u.employeeId ?? d.id));
   });
-  const routeMap = new Map<string, string>();
-  routesSnap.docs.forEach((d) => routeMap.set(d.id, String((d.data() as Record<string, unknown>).name ?? "")));
 
   const prevSchool = s.previousSchool;
   const prevName = typeof prevSchool === "string" ? prevSchool : str((prevSchool as Record<string, unknown> | null)?.name);
@@ -255,8 +264,6 @@ export async function getAdmissionDocData(studentId: string): Promise<AdmissionD
   const emergency = s.emergencyContact;
   const emgOf = (key: string) =>
     typeof emergency === "string" ? (key === "phone" ? emergency : "") : str((emergency as Record<string, unknown> | null)?.[key]);
-
-  const ayId = str((s.academicYearId ?? s.academicYear ?? s.academicYearName) as unknown);
   const feeHeads = Array.isArray(s.feeHeads) ? (s.feeHeads as { name: string; amount?: unknown; committed?: unknown }[]) : null;
   const feeTypes = feeHeads
     ? feeHeads

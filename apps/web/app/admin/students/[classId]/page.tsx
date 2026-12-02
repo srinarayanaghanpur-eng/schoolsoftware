@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useRef } from "react";
 import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
@@ -10,13 +10,39 @@ import { PageHeader } from "@/components/PageHeader"; import { usePopup } from "
 import { PaginationControls } from "@/components/PaginationControls";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
-import { hasPermission } from "@sri-narayana/shared";
+import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 import { uploadFile, getStudentPhotoPath, getDocumentPath } from "@/lib/uploadService";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { useClassSections } from "@/lib/useClassSections";
 import { SectionManagerModal } from "./section-manager-modal";
 import { StudentFormModal, CUSTOM_FEE_TYPES, type StudentFormData } from "./student-form-modal";
 import { CLASS_SELECTOR_CLASSES, CLASS_LABELS, slugToClassId } from "@/lib/studentClasses";
+
+function parseDobInputValue(raw: unknown): string {
+  if (!raw) return "";
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+  }
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? "" : raw.toISOString().slice(0, 10);
+  }
+  if (typeof raw === "object") {
+    const rec = raw as { toDate?: () => Date; seconds?: number; _seconds?: number };
+    if (typeof rec.toDate === "function") {
+      const dt = rec.toDate();
+      return Number.isNaN(dt.getTime()) ? "" : dt.toISOString().slice(0, 10);
+    }
+    const sec = typeof rec.seconds === "number" ? rec.seconds : typeof rec._seconds === "number" ? rec._seconds : null;
+    if (sec !== null) {
+      const dt = new Date(sec * 1000);
+      return Number.isNaN(dt.getTime()) ? "" : dt.toISOString().slice(0, 10);
+    }
+  }
+  return "";
+}
 
 export interface FeeStructureItem {
   id?: string;
@@ -94,8 +120,9 @@ const FALLBACK_FEE_BY_CLASS: Record<string, number> = {
 };
 
 export default function StudentsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
+  const { activeSchoolId } = useOptionalActiveSchool();
   const searchParams = useSearchParams();
   const router = useRouter();
   // This page lives at /admin/students/<class-id> — the class comes from the
@@ -103,10 +130,10 @@ export default function StudentsPage() {
   // inside the page. Unknown slugs render the not-found page.
   const routeParams = useParams<{ classId?: string }>();
   const routeClassId = slugToClassId(routeParams?.classId ?? "");
-  const canCreateStudent = Boolean(role && hasPermission(role, "students.create"));
-  const canEditStudent = Boolean(role && hasPermission(role, "students.edit"));
-  const canDeleteStudent = Boolean(role && hasPermission(role, "students.delete"));
-  const canViewFees = Boolean(role && hasPermission(role, "fees.view"));
+  const canCreateStudent = Boolean(role && dynamicHasPermission( "students.create"));
+  const canEditStudent = Boolean(role && dynamicHasPermission( "students.edit"));
+  const canDeleteStudent = Boolean(role && dynamicHasPermission( "students.delete"));
+  const canViewFees = Boolean(role && dynamicHasPermission( "fees.view"));
   // Active list vs archived list. Archived students keep all history
   // (payments, attendance, marks, links) and can be restored from their profile.
   const [statusTab, setStatusTab] = useState<"active" | "archived">("active");
@@ -289,9 +316,22 @@ export default function StudentsPage() {
     }
   }, [selectedYear?.id]);
 
-  // Auto-open the form when navigated via the Admission Form sub-nav link.
+  const prevSearchTermRef = useRef("");
   useEffect(() => {
-    if (searchParams.get("admission") === "1" && canCreateStudent) {
+    if (!selectedYear?.id) return;
+    const normalized = searchTerm.trim();
+    if (normalized === prevSearchTermRef.current) return;
+    const timer = window.setTimeout(() => {
+      prevSearchTermRef.current = normalized;
+      void fetchStudents({ page: 0, cursor: null });
+    }, 320);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, selectedYear?.id]);
+
+  // Auto-open the form when navigated via the Admission Form or Admit shortcut.
+  useEffect(() => {
+    if ((searchParams.get("admission") === "1" || searchParams.get("add") === "1") && canCreateStudent) {
       openAddForm();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -313,10 +353,11 @@ export default function StudentsPage() {
 
   const fetchTransportRoutes = async () => {
     try {
-      const data = await adminApiRequest<{ success?: boolean; data?: TransportRoute[] }>(
+      const data = await adminApiRequest<{ success?: boolean; ok?: boolean; routes?: TransportRoute[]; data?: TransportRoute[] }>(
         "/api/admin/transport/routes"
       );
-      if (data.data) setTransportRoutes(data.data);
+      const list = data.routes ?? data.data;
+      if (Array.isArray(list)) setTransportRoutes(list);
     } catch { /* silently ignore */ }
   };
 
@@ -448,9 +489,12 @@ export default function StudentsPage() {
 
       const includeFeeFields = !isEditing || feeFieldsDirty;
       if (includeFeeFields) {
-        payload.annualEnrollmentFee = Number(formData.annualEnrollmentFee || 0);
-        payload.commitmentFee = Number(formData.commitmentFee || 0);
-        payload.committedPayableFee = Number(formData.commitmentFee || 0);
+        const annual = Number(formData.annualEnrollmentFee || 0);
+        const hasCustomCommitment = formData.commitmentFee.trim() !== "";
+        const committed = hasCustomCommitment ? Number(formData.commitmentFee) : annual;
+        payload.annualEnrollmentFee = annual;
+        payload.commitmentFee = committed;
+        payload.committedPayableFee = committed;
         payload.feeHeads = formData.feeHeads.length > 0 ? formData.feeHeads : undefined;
       }
 
@@ -612,7 +656,7 @@ export default function StudentsPage() {
     setNewFeeAmount("");
     setFormData({
       admissionNumber: "",
-      schoolId: "",
+      schoolId: activeSchoolId || "",
       studentName: "",
       // New admissions default to the class shown in this URL.
       class: classFilter,
@@ -656,7 +700,7 @@ export default function StudentsPage() {
       transportStopName: "",
       transportFee: "0",
       annualEnrollmentFee: academicFeeForClass(classFilter),
-      commitmentFee: "0",
+      commitmentFee: "",
       feeHeads: []
     });
     setFeeFieldsDirty(false);
@@ -732,7 +776,7 @@ export default function StudentsPage() {
       motherName: student.motherName ?? "",
       motherPhone: student.motherPhone ?? "",
       motherOccupation: student.motherOccupation ?? "",
-      dateOfBirth: typeof student.dateOfBirth === "string" ? student.dateOfBirth.slice(0, 10) : "",
+      dateOfBirth: parseDobInputValue(student.dateOfBirth),
       email: student.email ?? "",
       phone: student.phone ?? "",
       address: student.address ?? "",

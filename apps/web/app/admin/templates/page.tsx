@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Download, Eye, FileCode2, FileStack, Image as ImageIcon, Plus, Star, Trash2, Upload, X } from "lucide-react";
 import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
+import { clearClientTemplateCache } from "@/lib/useActiveTemplate";
 
 type TemplateCategory = "certificate" | "id_card" | "report_card" | "fee_receipt" | "admission_form";
 type TemplateFormat = "html" | "docx" | "image";
@@ -21,6 +23,7 @@ type DocumentTemplate = {
   content: string;
   sizeBytes?: number;
   isDefault?: boolean;
+  isBuiltIn?: boolean;
   notes?: string;
   updatedByName?: string;
 };
@@ -93,10 +96,17 @@ export default function TemplatesStudioPage() {
   const canView = hasPermission("settings.view") || hasPermission("certificates.view");
   const canEdit = hasPermission("settings.edit");
 
+  const searchParams = useSearchParams();
+  const initialCategoryParam = searchParams.get("category") as TemplateCategory | null;
+  const validInitialCategory =
+    initialCategoryParam && ["certificate", "id_card", "report_card", "fee_receipt", "admission_form"].includes(initialCategoryParam)
+      ? initialCategoryParam
+      : "all";
+
   const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeCategory, setActiveCategory] = useState<TemplateCategory | "all">("all");
+  const [activeCategory, setActiveCategory] = useState<TemplateCategory | "all">(validInitialCategory);
 
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -119,7 +129,11 @@ export default function TemplatesStudioPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await adminApiRequest<{ ok: boolean; templates: DocumentTemplate[] }>("/api/admin/templates");
+      const res = await adminApiRequest<{ ok: boolean; templates: DocumentTemplate[] }>(
+        "/api/admin/templates",
+        undefined,
+        { fresh: true }
+      );
       setTemplates(res.templates ?? []);
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : "Failed to load templates");
@@ -130,6 +144,12 @@ export default function TemplatesStudioPage() {
 
   useEffect(() => {
     void load();
+    const handleSync = () => {
+      clearClientTemplateCache();
+      void load();
+    };
+    window.addEventListener("snhs-force-sync", handleSync);
+    return () => window.removeEventListener("snhs-force-sync", handleSync);
   }, [load]);
 
   const filtered = useMemo(() => {
@@ -211,6 +231,8 @@ export default function TemplatesStudioPage() {
           notes: notes.trim()
         })
       });
+      clearClientTemplateCache();
+      window.dispatchEvent(new Event("snhs-templates-updated"));
       popup.success("Template uploaded", `${name.trim()} is now saved.`);
       setShowCreate(false);
       resetForm();
@@ -225,10 +247,12 @@ export default function TemplatesStudioPage() {
   const markDefault = async (item: DocumentTemplate) => {
     if (!canEdit) return;
     try {
-      await adminApiRequest(`/api/admin/templates/${item.id}`, {
+      await adminApiRequest(`/api/admin/templates/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
         body: JSON.stringify({ isDefault: true })
       });
+      clearClientTemplateCache();
+      window.dispatchEvent(new Event("snhs-templates-updated"));
       popup.success("Default updated", `${item.name} is now active for ${categoryLabel(item.category)}.`);
       await load();
     } catch (err) {
@@ -237,11 +261,13 @@ export default function TemplatesStudioPage() {
   };
 
   const removeTemplate = async (item: DocumentTemplate) => {
-    if (!canEdit) return;
+    if (!canEdit || item.isBuiltIn) return;
     const ok = await popup.confirm("Delete template?", `Remove “${item.name}”?`, { okLabel: "Delete", danger: true });
     if (!ok) return;
     try {
-      await adminApiRequest(`/api/admin/templates/${item.id}`, { method: "DELETE" });
+      await adminApiRequest(`/api/admin/templates/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      clearClientTemplateCache();
+      window.dispatchEvent(new Event("snhs-templates-updated"));
       popup.success("Deleted");
       await load();
     } catch (err) {
@@ -416,7 +442,7 @@ export default function TemplatesStudioPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-muted-foreground">
-                        {categoryLabel(item.category)} · {item.format.toUpperCase()}
+                        {categoryLabel(item.category)} · {item.isBuiltIn ? "Built-In" : item.format.toUpperCase()}
                       </span>
                       <h3 className="mt-2 truncate text-base font-extrabold text-foreground">{item.name}</h3>
                     </div>
@@ -454,7 +480,7 @@ export default function TemplatesStudioPage() {
                       <Star size={14} /> Set active
                     </button>
                   )}
-                  {canEdit && (
+                  {canEdit && !item.isBuiltIn && (
                     <button
                       type="button"
                       className="ml-auto rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"

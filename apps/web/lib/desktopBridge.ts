@@ -72,6 +72,8 @@ type DesktopBridge = {
     toggleMaximize: () => Promise<{ ok: boolean; isMaximized?: boolean }>;
     toggleFullscreen: () => Promise<{ ok: boolean; isFullScreen?: boolean }>;
     minimize: () => Promise<{ ok: boolean }>;
+    getZoom?: () => Promise<{ ok: boolean; factor?: number }>;
+    setZoom?: (factor: number) => Promise<{ ok: boolean; factor?: number }>;
     onStateChange: (callback: (state: DesktopWindowState) => void) => () => void;
   };
   nav?: {
@@ -239,6 +241,17 @@ export async function minimizeDesktopWindow(): Promise<void> {
     await bridge?.window?.minimize?.();
   } catch {
     // ignore
+  }
+}
+
+export async function setDesktopZoomFactor(factor: number): Promise<number | null> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.window?.setZoom) return null;
+  try {
+    const res = await bridge.window.setZoom(factor);
+    return typeof res?.factor === "number" ? res.factor : null;
+  } catch {
+    return null;
   }
 }
 

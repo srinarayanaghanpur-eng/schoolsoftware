@@ -5,7 +5,6 @@ import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_SELECTOR_CLASSES, CLASS_LABELS } from "@/lib/studentClasses";
-import { hasPermission } from "@sri-narayana/shared";
 import { Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -13,10 +12,10 @@ type Subject = { id: string; name: string; code?: string; className?: string };
 type Period = { id: string; label: string; startTime: string; endTime: string; order: number };
 
 export default function AcademicsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const toast = usePopup();
-  const canCreate = hasPermission(role, "academics.create");
-  const canEdit = hasPermission(role, "academics.edit");
+  const canCreate = dynamicHasPermission( "academics.create");
+  const canEdit = dynamicHasPermission( "academics.edit");
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -87,7 +86,7 @@ export default function AcademicsPage() {
     }
   }
 
-  if (!hasPermission(role, "academics.view")) {
+  if (!dynamicHasPermission( "academics.view")) {
     return (
       <section className="p-7">
         <div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div>

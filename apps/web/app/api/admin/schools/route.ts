@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { errorMessage, json, requireRole } from "@/lib/apiUtils";
+import { errorMessage, json, requireRole, serializeDoc } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
 import { logFirestoreRead } from "@/lib/firestoreReadLogger";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
@@ -24,6 +24,11 @@ const createSchoolSchema = z.object({
 
 const patchSchoolSchema = z.object({
   id: z.string().min(1),
+  name: z.string().trim().min(2).max(140).optional(),
+  board: z.string().trim().max(40).optional(),
+  phone: z.string().trim().max(32).optional(),
+  email: z.string().trim().max(120).optional(),
+  address: z.string().trim().max(260).optional(),
   status: z.enum(["active", "suspended"]).optional(),
   mode: z.enum(["day_school", "boarding", "hybrid"]).optional(),
   plan: z.enum(["spark_free", "standard", "enterprise"]).optional(),
@@ -41,7 +46,7 @@ export async function GET(req: Request) {
     const db = adminDb();
     const snap = await db.collection(COLLECTION).orderBy("createdAt", "desc").limit(100).get();
     logFirestoreRead("SchoolsAPI", COLLECTION, snap);
-    const schools = snap.docs.map((doc) => ({ id: doc.id, ...(doc.data() as Record<string, unknown>) }));
+    const schools = snap.docs.map((doc) => serializeDoc<Record<string, unknown>>(doc));
     return json({ ok: true, schools });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load schools") }, { status: 500 });
@@ -122,6 +127,11 @@ export async function PATCH(req: Request) {
     if (!snap.exists) return json({ ok: false, error: "School not found" }, { status: 404 });
 
     const updates: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+    if (parsed.name !== undefined) updates.name = parsed.name;
+    if (parsed.board !== undefined) updates.board = parsed.board;
+    if (parsed.phone !== undefined) updates.phone = parsed.phone;
+    if (parsed.email !== undefined) updates.email = parsed.email;
+    if (parsed.address !== undefined) updates.address = parsed.address;
     if (parsed.status !== undefined) updates.status = parsed.status;
     if (parsed.mode !== undefined) updates.mode = parsed.mode;
     if (parsed.plan !== undefined) updates.plan = parsed.plan;

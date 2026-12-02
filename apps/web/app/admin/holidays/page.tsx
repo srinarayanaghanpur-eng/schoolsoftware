@@ -5,7 +5,7 @@ import { DeclareHolidayModal } from "@/components/DeclareHolidayModal";
 import { PageHeader } from "@/components/PageHeader"; import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { auth } from "@sri-narayana/shared/firebase/client";
-import { isHolidayActive, hasPermission, type Holiday } from "@sri-narayana/shared";
+import { isHolidayActive, type Holiday } from "@sri-narayana/shared";
 import { Ban, CalendarOff, ChevronDown, ChevronUp, Edit2, Plus, Save, Trash2, X } from "lucide-react";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
@@ -27,8 +27,8 @@ function formatDate(dateStr: string) {
 }
 
 export default function HolidaysPage() {
-  const { role } = useAdminSession();
-  const canManage = Boolean(role && hasPermission(role, "settings.edit"));
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const canManage = Boolean(role && dynamicHasPermission( "settings.edit"));
   const isSuperAdmin = role === "super_admin";
 
   const [holidays, setHolidays] = useState<Holiday[]>([]);

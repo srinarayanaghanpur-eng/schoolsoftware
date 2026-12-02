@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { useEffect, useState } from "react";
 
 type TBEntry = { account: string; type: "debit" | "credit"; amount: number; nature: string };
@@ -12,7 +11,7 @@ type TBEntry = { account: string; type: "debit" | "credit"; amount: number; natu
 function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function TrialBalancePage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [debits, setDebits] = useState<TBEntry[]>([]);
   const [credits, setCredits] = useState<TBEntry[]>([]);
   const [totalDebit, setTotalDebit] = useState(0);
@@ -35,7 +34,7 @@ export default function TrialBalancePage() {
   }
   useEffect(() => { void load(); }, []);
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   const balanced = Math.abs(diff) < 0.01;
 

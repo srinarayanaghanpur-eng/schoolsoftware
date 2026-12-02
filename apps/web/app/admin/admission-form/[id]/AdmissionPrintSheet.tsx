@@ -13,6 +13,7 @@ import {
   otherDocumentNames,
 } from "./formatters";
 import { FieldBox, FormSection, ChecklistItem, SignatureLine } from "./AdmissionFieldKit";
+import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 
 export function AdmissionPrintSheet({
   r,
@@ -24,6 +25,7 @@ export function AdmissionPrintSheet({
   printedAt: Date;
 }) {
   const printRef = useRef<HTMLDivElement>(null);
+  const { schoolDisplay } = useOptionalActiveSchool();
   return (
       <div className="af-a4-wrapper">
         <div ref={printRef} className="af-a4-sheet" id="admission-form-print">
@@ -38,13 +40,13 @@ export function AdmissionPrintSheet({
               </div>
               <div className="af-school-info">
                 <h1 className="af-school-name">
-                  SRI NARAYANA HIGH SCHOOL
+                  {schoolDisplay.name}
                 </h1>
                 <p className="af-school-address">
-                  Ghanpur (M), Jayashankar Bhupalpally District
+                  {schoolDisplay.address}
                 </p>
                 <p className="af-school-contact">
-                  Phone: 6300038389 &nbsp;|&nbsp; Academic Year:{" "}
+                  Phone: {schoolDisplay.phone} &nbsp;|&nbsp; Academic Year:{" "}
                   {r.academicYearName}
                 </p>
               </div>

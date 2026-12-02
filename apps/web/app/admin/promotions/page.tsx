@@ -6,7 +6,7 @@ import { useAcademicYears } from "@/components/AcademicYearContext";
 import OverlayPortal from "@/components/OverlayPortal";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { auth } from "@sri-narayana/shared/firebase/client";
-import { hasPermission, type AcademicYear } from "@sri-narayana/shared";
+import { type AcademicYear } from "@sri-narayana/shared";
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import {
   AlertCircle, ArrowDown, ArrowRight, ArrowUpDown, Ban, CheckCircle2, ChevronDown,
@@ -110,10 +110,10 @@ function AccessNotice() {
 }
 
 export default function PromotionsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
 
-  const canView = Boolean(role && hasPermission(role, "promotions.view"));
+  const canView = Boolean(role && dynamicHasPermission( "promotions.view"));
   const canCreate = Boolean(canView && (role === "principal" || role === "super_admin"));
 
   const [tab, setTab] = useState<Tab>("promote");

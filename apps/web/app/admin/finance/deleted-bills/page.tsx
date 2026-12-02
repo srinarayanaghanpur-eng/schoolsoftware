@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission, formatLabel } from "@sri-narayana/shared";
+import { formatLabel } from "@sri-narayana/shared";
 import { useEffect, useState } from "react";
 
 type DeletedBill = { id: string; type: string; category: string; amount: number; date: string; description: string; deletedBy?: string; reason?: string };
@@ -14,7 +14,7 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 const typeTone: Record<string, string> = { expense: "bg-[#ffebed] text-[#ed515d]", payment: "bg-[#fff4df] text-[#e29813]", income: "bg-stone-100 text-stone-600" };
 
 export default function DeletedBillsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [bills, setBills] = useState<DeletedBill[]>([]);
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -33,7 +33,7 @@ export default function DeletedBillsPage() {
   }
   useEffect(() => { void load(); }, []);
 
-  if (!hasPermission(role, "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   const totalLost = bills.reduce((s, b) => s + b.amount, 0);
 

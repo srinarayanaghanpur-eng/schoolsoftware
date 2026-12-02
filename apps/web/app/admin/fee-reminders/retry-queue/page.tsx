@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { Play, RefreshCw, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -19,7 +18,7 @@ type QueueItem = {
 };
 
 export default function FeeReminderRetryQueuePage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [error, setError] = useState("");
@@ -144,7 +143,7 @@ export default function FeeReminderRetryQueuePage() {
     return Object.entries(dist).sort(([a], [b]) => Number(a) - Number(b));
   }, [items]);
 
-  if (!hasPermission(role, "fee_reminders.retry_failed")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "fee_reminders.retry_failed")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

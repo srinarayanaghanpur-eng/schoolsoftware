@@ -1,4 +1,6 @@
 import { adminDb } from "@/lib/firebaseAdmin";
+import { invalidateAiLiveContextCache } from "@/lib/ai/liveContext";
+import { clearTemplatesCache } from "@/lib/templateUtils";
 import { json, requireSuperAdmin, startTimer } from "@/lib/apiUtils";
 import { clearAdminApiCacheForSignOut } from "@/lib/adminApiClient";
 
@@ -38,6 +40,8 @@ export async function POST(req: Request) {
     if (!auth) return json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
     bumpNonce();
+    invalidateAiLiveContextCache();
+    clearTemplatesCache();
 
     const db = adminDb();
 

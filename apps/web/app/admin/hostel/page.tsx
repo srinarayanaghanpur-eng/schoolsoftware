@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import { ArrowRightLeft, LogOut, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -15,10 +14,10 @@ type Student = { id: string; studentName?: string };
 const emptyRoom = { number: "", type: "", capacity: "2" };
 
 export default function HostelPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const toast = usePopup();
-  const canEdit = hasPermission(role, "hostel.edit");
-  const canDelete = hasPermission(role, "hostel.delete");
+  const canEdit = dynamicHasPermission( "hostel.edit");
+  const canDelete = dynamicHasPermission( "hostel.delete");
   const [rooms, setRooms] = useState<Room[]>([]);
   const [allotments, setAllotments] = useState<Allotment[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -81,7 +80,7 @@ export default function HostelPage() {
     catch (e) { toast.error("Failed to delete room", e instanceof AdminApiError ? e.message : undefined); }
   }
 
-  if (!hasPermission(role, "hostel.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
+  if (!dynamicHasPermission( "hostel.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   return (
     <>

@@ -5,12 +5,19 @@ import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_LABELS } from "@/lib/studentClasses";
-import { hasPermission } from "@sri-narayana/shared";
 import { HeartPulse, LogOut, Search, ShieldAlert, Smile, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type Kind = "behavior" | "health" | "exits";
-type Student = { id: string; fullName: string; admissionNumber?: string; className?: string; section?: string };
+type Student = {
+  id: string;
+  studentName?: string;
+  fullName?: string;
+  admissionNumber?: string;
+  class?: string;
+  className?: string;
+  section?: string;
+};
 type RecordRow = Record<string, unknown> & { id: string; studentName?: string; studentId?: string };
 
 const TABS: { kind: Kind; label: string; icon: typeof Smile; endpoint: string }[] = [
@@ -41,7 +48,7 @@ const emptyForm = {
 };
 
 export default function StudentRecordsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const popup = usePopup();
   const [kind, setKind] = useState<Kind>("behavior");
   const [records, setRecords] = useState<RecordRow[]>([]);
@@ -53,7 +60,7 @@ export default function StudentRecordsPage() {
   const [searching, setSearching] = useState(false);
   const [form, setForm] = useState(emptyForm);
 
-  const canEdit = hasPermission(role, "students.edit");
+  const canEdit = dynamicHasPermission( "students.edit");
   const activeTab = useMemo(() => TABS.find((tab) => tab.kind === kind)!, [kind]);
 
   const load = async () => {
@@ -101,14 +108,16 @@ export default function StudentRecordsPage() {
   }, [studentQuery]);
 
   const pickStudent = (student: Student) => {
+    const resolvedName = student.studentName || student.fullName || "";
+    const resolvedClass = student.class || student.className || "";
     setForm((current) => ({
       ...current,
       studentId: student.id,
-      studentName: student.fullName,
+      studentName: resolvedName,
       admissionNumber: student.admissionNumber ?? "",
-      className: student.className ?? ""
+      className: resolvedClass
     }));
-    setStudentQuery(`${student.fullName}${student.admissionNumber ? ` (${student.admissionNumber})` : ""}`);
+    setStudentQuery(`${resolvedName}${student.admissionNumber ? ` (${student.admissionNumber})` : ""}`);
     setStudentResults([]);
   };
 
@@ -242,9 +251,9 @@ export default function StudentRecordsPage() {
                         className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted"
                         onClick={() => pickStudent(student)}
                       >
-                        <span className="font-semibold">{student.fullName}</span>
+                        <span className="font-semibold">{student.studentName || student.fullName || "Student"}</span>
                         <span className="text-xs text-muted-foreground">
-                          {student.admissionNumber} · {CLASS_LABELS[student.className ?? ""] ?? student.className} {student.section ?? ""}
+                          {student.admissionNumber} · {CLASS_LABELS[student.class ?? student.className ?? ""] ?? (student.class || student.className || "")} {student.section ?? ""}
                         </span>
                       </button>
                     ))}

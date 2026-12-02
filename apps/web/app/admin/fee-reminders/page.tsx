@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { hasPermission } from "@sri-narayana/shared";
 import {
   Bell,
   Users,
@@ -60,7 +59,7 @@ function StatusBadge({ label, count, icon, className }: StatusBadgeProps) {
 }
 
 export default function FeeRemindersDashboardPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,7 +105,7 @@ export default function FeeRemindersDashboardPage() {
     }
   }
 
-  if (!hasPermission(role, "fee_reminders.view")) {
+  if (!dynamicHasPermission( "fee_reminders.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
   }
 

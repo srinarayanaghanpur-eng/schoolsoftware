@@ -1,4 +1,4 @@
-import type { UserRole } from "@sri-narayana/shared";
+import { ALL, type Module, type Permission, type UserRole } from "@sri-narayana/shared";
 
 /**
  * Centralised route → allowed-roles map. This is the authoritative source of
@@ -100,9 +100,30 @@ export function rolesForPath(pathname: string): readonly UserRole[] | null {
   return best ? best.roles : null;
 }
 
-/** True if `role` may open `pathname`. Unguarded routes are allowed for everyone. */
-export function isRoleAllowedForPath(pathname: string, role: UserRole | undefined): boolean {
+const SYSTEM_SUPER_ONLY_PREFIXES = ["/admin/schools", "/admin/settings/academic-years", "/admin/settings/activity-logs"];
+
+/** True if `role` may open `pathname`. Honors dynamic role permissions when supplied. */
+export function isRoleAllowedForPath(
+  pathname: string,
+  role: UserRole | undefined,
+  permissions?: readonly Permission[],
+  moduleHint?: Module
+): boolean {
   const allowed = rolesForPath(pathname);
   if (!allowed) return true;
-  return Boolean(role && allowed.includes(role));
+  if (!role) return false;
+  if (role === "super_admin") return true;
+  if (allowed.includes(role)) return true;
+
+  // Dynamic RBAC override from Permission Matrix for back-office staff:
+  if (
+    permissions &&
+    BACK_OFFICE_ROLES.includes(role) &&
+    moduleHint &&
+    !SYSTEM_SUPER_ONLY_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))
+  ) {
+    return permissions.includes(ALL) || permissions.includes(`${moduleHint}.view`);
+  }
+
+  return false;
 }

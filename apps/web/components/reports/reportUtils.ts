@@ -113,6 +113,108 @@ function escapeHtml(value: unknown) {
     .replaceAll('"', "&quot;");
 }
 
+const REPORT_PRINT_CSS = `
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body.print-report-body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #0f172a;
+    margin: 0;
+    padding: 16px;
+    background: #ffffff;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .print-report-title {
+    margin: 0 0 4px;
+    font-size: 18px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+  .print-report-meta {
+    margin: 0 0 14px;
+    font-size: 11px;
+    color: #475569;
+  }
+  .print-report-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .print-report-table th,
+  .print-report-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .print-report-table th {
+    background: #f1f5f9;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .print-report-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+  }
+`;
+
+/**
+ * Prints an arbitrary HTML document via a hidden iframe so neither Electron Desktop's
+ * popup blocker (`setWindowOpenHandler`) nor browser popup blockers break printing.
+ */
+export function printHtmlDocument(html: string): boolean {
+  if (typeof document === "undefined") return false;
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.style.opacity = "0";
+  iframe.style.pointerEvents = "none";
+
+  const cleanup = () => {
+    window.setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 1000);
+  };
+
+  document.body.appendChild(iframe);
+  const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+  const frameWin = iframe.contentWindow;
+  if (!frameDoc || !frameWin) {
+    cleanup();
+    return false;
+  }
+
+  frameDoc.open();
+  frameDoc.write(html);
+  frameDoc.close();
+
+  let printed = false;
+  const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
+    try {
+      frameWin.focus();
+      frameWin.addEventListener("afterprint", cleanup, { once: true });
+      frameWin.print();
+    } finally {
+      window.setTimeout(cleanup, 60_000);
+    }
+  };
+
+  if (frameDoc.readyState === "complete") {
+    window.setTimeout(triggerPrint, 80);
+  } else {
+    iframe.addEventListener("load", () => window.setTimeout(triggerPrint, 80), { once: true });
+    window.setTimeout(triggerPrint, 600);
+  }
+  return true;
+}
+
 export function printReport(title: string, rows: ReportRow[], meta = "") {
   const normalized = normalizeRows(rows);
   if (normalized.length === 0) return;
@@ -123,21 +225,18 @@ export function printReport(title: string, rows: ReportRow[], meta = "") {
   const html = `<!doctype html>
     <html>
       <head>
+        <meta charset="utf-8" />
         <title>${escapeHtml(title)}</title>
-        <link rel="stylesheet" href="/globals.css">
+        <style>${REPORT_PRINT_CSS}</style>
       </head>
       <body class="print-report-body">
         <h1 class="print-report-title">${escapeHtml(title)}</h1>
-        <p class="print-report-meta">Sri Narayana High School · Powered by NarayanaOS · Generated ${new Date().toLocaleString()}${meta ? ` · ${escapeHtml(meta)}` : ""}</p>
+        <p class="print-report-meta">Sri Narayana High School · Powered by NarayanaOS · Generated ${escapeHtml(new Date().toLocaleString())}${meta ? ` · ${escapeHtml(meta)}` : ""}</p>
         <table class="print-report-table">
           <thead><tr>${columns.map((column) => `<th>${escapeHtml(prettifyKey(column))}</th>`).join("")}</tr></thead>
           <tbody>${tableRows}</tbody>
         </table>
-        <script>window.addEventListener("load", () => window.print());</script>
       </body>
     </html>`;
-  const reportWindow = window.open("", "_blank", "noopener,noreferrer");
-  if (!reportWindow) return;
-  reportWindow.document.write(html);
-  reportWindow.document.close();
+  printHtmlDocument(html);
 }

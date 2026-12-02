@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import type { DebitVoucher as DebitVoucherModel } from "@sri-narayana/shared";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, FileDown, Printer } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { DebitVoucherA4Page } from "@/components/vouchers/DebitVoucherA4Page";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { printCurrentPage } from "@/lib/desktopBridge";
+import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
 
 export default function VoucherPrintPage() {
   const params = useParams<{ voucherId: string }>();
@@ -20,11 +20,13 @@ export default function VoucherPrintPage() {
   }, [searchParams, voucherId]);
   const copies = Math.max(1, Math.min(4, Number(searchParams.get("copies") ?? "4") || 4));
   const autoPrint = searchParams.get("autoPrint") === "1";
+  const autoDownload = searchParams.get("download") === "1";
   const [vouchers, setVouchers] = useState<DebitVoucherModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [printing, setPrinting] = useState(false);
   const [error, setError] = useState("");
   const autoPrintedRef = useRef(false);
+  const autoDownloadedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,12 +66,50 @@ export default function VoucherPrintPage() {
     }
   }, [voucherId, vouchers]);
 
+  const handleDownloadPdf = useCallback(async () => {
+    if (!vouchers.length) return;
+    setPrinting(true);
+    setError("");
+    try {
+      await adminApiRequest(`/api/admin/finance/debit-vouchers/${voucherId}/print`, {
+        method: "POST",
+        body: JSON.stringify({ ids: vouchers.map((voucher) => voucher.id).filter(Boolean) })
+      });
+      const voucherLabel = vouchers[0]?.voucherNo || voucherId;
+      const pdf = await savePagePdf(`Voucher-${voucherLabel}.pdf`);
+      if (pdf) {
+        if (!pdf.ok && !pdf.canceled) setError(pdf.error || "Unable to save PDF");
+        return;
+      }
+      const previousTitle = document.title;
+      document.title = `Voucher-${voucherLabel}`;
+      try {
+        await printCurrentPage();
+      } finally {
+        window.setTimeout(() => {
+          document.title = previousTitle;
+        }, 600);
+      }
+    } catch (e) {
+      setError(e instanceof AdminApiError ? e.message : "Unable to export debit voucher PDF");
+    } finally {
+      setPrinting(false);
+    }
+  }, [voucherId, vouchers]);
+
   useEffect(() => {
-    if (!autoPrint || autoPrintedRef.current || loading || !vouchers.length) return;
+    if (!autoPrint || autoDownload || autoPrintedRef.current || loading || !vouchers.length) return;
     autoPrintedRef.current = true;
     const timer = window.setTimeout(() => void handlePrint(), 300);
     return () => window.clearTimeout(timer);
-  }, [autoPrint, handlePrint, loading, vouchers.length]);
+  }, [autoDownload, autoPrint, handlePrint, loading, vouchers.length]);
+
+  useEffect(() => {
+    if (!autoDownload || autoDownloadedRef.current || loading || !vouchers.length) return;
+    autoDownloadedRef.current = true;
+    const timer = window.setTimeout(() => void handleDownloadPdf(), 300);
+    return () => window.clearTimeout(timer);
+  }, [autoDownload, handleDownloadPdf, loading, vouchers.length]);
 
   return (
     <AuthGate roles={["super_admin", "accountant"]}>
@@ -85,6 +125,9 @@ export default function VoucherPrintPage() {
             </Link>
             <button className="btn-primary" onClick={handlePrint} disabled={printing || loading || vouchers.length === 0}>
               <Printer size={16} /> {printing ? "Preparing..." : "Print"}
+            </button>
+            <button className="btn-secondary" onClick={handleDownloadPdf} disabled={printing || loading || vouchers.length === 0}>
+              <FileDown size={16} /> {printing ? "Preparing..." : "Download PDF"}
             </button>
           </div>
         </div>

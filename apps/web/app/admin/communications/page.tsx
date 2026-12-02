@@ -14,7 +14,6 @@ import {
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { isDesktopApp, openDesktopMessagingAgent } from "@/lib/desktopBridge";
-import { hasPermission } from "@sri-narayana/shared";
 import {
   Copy,
   ExternalLink,
@@ -55,11 +54,11 @@ type LogRow = {
 const emptySettings: CommunicationSettings = { ...DEFAULT_COMMUNICATION_SETTINGS };
 
 export default function CommunicationsPage() {
-  const { role } = useAdminSession();
+  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const popup = usePopup();
   const { sectionsFor } = useClassSections();
-  const canSend = hasPermission(role, "communication.create");
-  const canEditSettings = hasPermission(role, "communication.edit");
+  const canSend = dynamicHasPermission( "communication.create");
+  const canEditSettings = dynamicHasPermission( "communication.edit");
 
   const [tab, setTab] = useState<Tab>("compose");
   const [isDesktop, setIsDesktop] = useState(false);
