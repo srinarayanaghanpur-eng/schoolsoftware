@@ -12,6 +12,7 @@ import {
 import {
   defaultTelegramMiniAppUrl,
   getTelegramSettings,
+  recordTelegramAlertStatus,
   saveTelegramSettings,
   toPublicTelegramSettings
 } from "@/lib/telegram/telegramSettings";
@@ -76,6 +77,7 @@ export async function PUT(req: Request) {
         botUsername: typeof body.botUsername === "string" ? body.botUsername : undefined,
         webhookSecret: typeof body.webhookSecret === "string" ? body.webhookSecret : undefined,
         miniAppUrl: typeof body.miniAppUrl === "string" ? body.miniAppUrl : undefined,
+        includeMiniAppButton: typeof body.includeMiniAppButton === "boolean" ? body.includeMiniAppButton : undefined,
         adminChatIds: body.adminChatIds,
         usernameMappings: body.usernameMappings,
         alerts: typeof body.alerts === "object" && body.alerts ? (body.alerts as Record<string, boolean>) : undefined,
@@ -165,14 +167,15 @@ export async function POST(req: Request) {
       if (settings.adminChatIds.length === 0) {
         return json({ ok: false, error: "Add at least one Authorized Admin Telegram Chat ID first." }, { status: 400 });
       }
-      const miniAppBtn = buildMiniAppButton(settings.miniAppUrl);
+      const miniAppBtn = settings.includeMiniAppButton ? buildMiniAppButton(settings.miniAppUrl) : null;
       const replyMarkup: InlineKeyboardMarkup | undefined = miniAppBtn
         ? { inline_keyboard: [[miniAppBtn]] }
         : undefined;
       const text = [
         "<b>✅ NarayanaOS Telegram Admin Alerts Connected</b>",
-        "You will receive instant approval requests for:",
-        "• Fee Concessions\n• Receipt Cancellations\n• Payroll Unlock\n• Password Override\n• Attendance Override"
+        "Instant approval cards with <b>Approve / Reject</b> buttons will be sent here for:",
+        "• Fee Concessions\n• Receipt Cancellations\n• Payroll Unlock\n• Password Override\n• Attendance Override",
+        "Send <code>/pending</code> anytime to inspect pending requests right in chat."
       ].join("\n\n");
 
       const deliveries = await Promise.all(
@@ -182,9 +185,14 @@ export async function POST(req: Request) {
         }))
       );
       const sentCount = deliveries.filter((d) => d.result.ok).length;
+      const firstErr = deliveries.find((d) => !d.result.ok)?.result.description || "";
+      await recordTelegramAlertStatus({
+        status: sentCount > 0 ? "sent" : "failed",
+        title: "Test Alert",
+        error: sentCount > 0 ? "" : firstErr || "Telegram rejected the test message"
+      });
       if (sentCount === 0) {
-        const firstErr = deliveries[0]?.result.description || "Telegram rejected the message";
-        return json({ ok: false, error: firstErr }, { status: 502 });
+        return json({ ok: false, error: firstErr || "Telegram rejected the message" }, { status: 502 });
       }
       return json({
         ok: true,

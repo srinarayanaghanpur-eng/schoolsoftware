@@ -82,6 +82,7 @@ function normalizeRecord(raw: Record<string, unknown> | undefined): TelegramSett
     miniAppUrl: String(data.miniAppUrl ?? defaultTelegramMiniAppUrl())
       .trim()
       .replace(/\/+$/, ""),
+    includeMiniAppButton: data.includeMiniAppButton === true,
     adminChatIds: sanitizeChatIds(data.adminChatIds),
     usernameMappings: sanitizeMappings(data.usernameMappings),
     alerts: {
@@ -91,6 +92,13 @@ function normalizeRecord(raw: Record<string, unknown> | undefined): TelegramSett
       password_override: alertsRaw.password_override !== false,
       attendance_override: alertsRaw.attendance_override !== false
     },
+    lastAlertAt: typeof data.lastAlertAt === "string" ? data.lastAlertAt : undefined,
+    lastAlertStatus:
+      data.lastAlertStatus === "sent" || data.lastAlertStatus === "failed" || data.lastAlertStatus === "skipped"
+        ? data.lastAlertStatus
+        : undefined,
+    lastAlertError: typeof data.lastAlertError === "string" ? data.lastAlertError : undefined,
+    lastAlertTitle: typeof data.lastAlertTitle === "string" ? data.lastAlertTitle : undefined,
     updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : undefined,
     updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : undefined
   };
@@ -113,9 +121,14 @@ export function toPublicTelegramSettings(record: TelegramSettingsRecord): Telegr
     hasWebhookSecret: Boolean(record.webhookSecret),
     webhookSecretPreview: maskSecret(record.webhookSecret),
     miniAppUrl: record.miniAppUrl || defaultTelegramMiniAppUrl(),
+    includeMiniAppButton: Boolean(record.includeMiniAppButton),
     adminChatIds: record.adminChatIds,
     usernameMappings: record.usernameMappings,
     alerts: record.alerts,
+    lastAlertAt: record.lastAlertAt,
+    lastAlertStatus: record.lastAlertStatus,
+    lastAlertError: record.lastAlertError,
+    lastAlertTitle: record.lastAlertTitle,
     updatedAt: record.updatedAt
   };
 }
@@ -127,6 +140,7 @@ export async function saveTelegramSettings(
     botUsername?: string;
     webhookSecret?: string;
     miniAppUrl?: string;
+    includeMiniAppButton?: boolean;
     adminChatIds?: unknown;
     usernameMappings?: unknown;
     alerts?: Partial<TelegramAlertPreferences>;
@@ -163,6 +177,7 @@ export async function saveTelegramSettings(
       typeof input.miniAppUrl === "string" && input.miniAppUrl.trim()
         ? input.miniAppUrl.trim().replace(/\/+$/, "")
         : existing.miniAppUrl || defaultTelegramMiniAppUrl(),
+    includeMiniAppButton: input.includeMiniAppButton ?? Boolean(existing.includeMiniAppButton),
     adminChatIds: input.adminChatIds !== undefined ? sanitizeChatIds(input.adminChatIds) : existing.adminChatIds,
     usernameMappings:
       input.usernameMappings !== undefined ? sanitizeMappings(input.usernameMappings) : existing.usernameMappings,
@@ -179,4 +194,24 @@ export async function saveTelegramSettings(
 
   await adminDb().collection(COLLECTION).doc(DOC_ID).set(nextRecord, { merge: true });
   return nextRecord;
+}
+
+export async function recordTelegramAlertStatus(params: {
+  status: "sent" | "failed" | "skipped";
+  title: string;
+  error?: string;
+}): Promise<void> {
+  await adminDb()
+    .collection(COLLECTION)
+    .doc(DOC_ID)
+    .set(
+      {
+        lastAlertAt: new Date().toISOString(),
+        lastAlertStatus: params.status,
+        lastAlertTitle: params.title,
+        lastAlertError: params.error ?? ""
+      },
+      { merge: true }
+    )
+    .catch(() => undefined);
 }

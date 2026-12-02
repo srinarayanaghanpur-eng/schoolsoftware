@@ -4,6 +4,7 @@ import { verifyTelegramWebhookSecret } from "@/lib/telegram/telegramAuth";
 import { authorizeTelegramErpAdmin, decideTelegramApproval, listPendingTelegramApprovals } from "@/lib/telegram/telegramApprovals";
 import {
   answerTelegramCallbackQuery,
+  buildApprovalCardPayload,
   buildMiniAppButton,
   decodeCallbackData,
   editTelegramMessageText,
@@ -11,6 +12,7 @@ import {
   type InlineKeyboardMarkup
 } from "@/lib/telegram/telegramBot";
 import { getTelegramSettings } from "@/lib/telegram/telegramSettings";
+import type { TelegramAlertCategory } from "@/lib/telegram/telegramTypes";
 
 type TelegramUpdate = {
   update_id?: number;
@@ -39,6 +41,18 @@ function escapeHtml(value: unknown): string {
     .replaceAll(">", "&gt;");
 }
 
+function commandCategory(cmd: string): TelegramAlertCategory | "all" | "help" | "myid" {
+  const clean = cmd.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  if (clean.startsWith("/myid")) return "myid";
+  if (clean.startsWith("/concessions")) return "concession";
+  if (clean.startsWith("/receipts")) return "receipt_cancel";
+  if (clean.startsWith("/payroll")) return "payroll_unlock";
+  if (clean.startsWith("/passwords")) return "password_override";
+  if (clean.startsWith("/attendance")) return "attendance_override";
+  if (clean.startsWith("/pending")) return "all";
+  return "help";
+}
+
 export async function POST(req: Request) {
   try {
     const settings = await getTelegramSettings();
@@ -54,7 +68,7 @@ export async function POST(req: Request) {
 
     const update = (await req.json().catch(() => ({}))) as TelegramUpdate;
 
-    // 1. Handle Inline Approve / Reject button taps
+    // 1. Handle Inline Approve / Reject button taps directly inside chat
     if (update.callback_query) {
       const cq = update.callback_query;
       const chatId = cq.message?.chat?.id;
@@ -96,17 +110,19 @@ export async function POST(req: Request) {
         channel: "telegram_bot"
       });
 
+      const miniAppBtn = settings.includeMiniAppButton ? buildMiniAppButton(settings.miniAppUrl) : null;
+      const resolvedMarkup: InlineKeyboardMarkup = { inline_keyboard: miniAppBtn ? [[miniAppBtn]] : [] };
+
       if (!result.ok) {
         await answerTelegramCallbackQuery(settings.botToken, cq.id, `⚠️ ${result.error}`, true);
         if (result.statusCode === 409 && chatId && cq.message?.message_id) {
-          const miniAppBtn = buildMiniAppButton(settings.miniAppUrl);
           const originalText = cq.message.text || decoded.sourceId;
           await editTelegramMessageText(
             settings.botToken,
             chatId,
             cq.message.message_id,
             `${escapeHtml(originalText)}\n\nℹ️ <i>${escapeHtml(result.error)}</i>`,
-            miniAppBtn ? { inline_keyboard: [[miniAppBtn]] } : { inline_keyboard: [] }
+            resolvedMarkup
           );
         }
         return json({ ok: true });
@@ -123,8 +139,6 @@ export async function POST(req: Request) {
         const actorTag = authRes.actor.telegramUsername
           ? `${authRes.actor.erpName} (@${authRes.actor.telegramUsername})`
           : authRes.actor.erpName;
-        const miniAppBtn = buildMiniAppButton(settings.miniAppUrl);
-        const replyMarkup: InlineKeyboardMarkup = { inline_keyboard: miniAppBtn ? [[miniAppBtn]] : [] };
         const baseText = cq.message.text ? escapeHtml(cq.message.text) : escapeHtml(result.title);
 
         await editTelegramMessageText(
@@ -132,7 +146,7 @@ export async function POST(req: Request) {
           chatId,
           cq.message.message_id,
           `${baseText}\n\n${badge} by <b>${escapeHtml(actorTag)}</b>`,
-          replyMarkup
+          resolvedMarkup
         );
 
         if (result.temporaryPassword) {
@@ -147,9 +161,25 @@ export async function POST(req: Request) {
       return json({ ok: true });
     }
 
-    // 2. Handle Admin Bot Commands (/start, /pending, /help)
+    // 2. Handle Admin Bot Commands (/start, /pending, /myid, category filters)
     if (update.message?.chat?.id && update.message.from) {
       const chatId = update.message.chat.id;
+      const cmd = commandCategory(update.message.text ?? "");
+
+      if (cmd === "myid") {
+        await sendTelegramMessage(
+          settings.botToken,
+          chatId,
+          [
+            `<b>🪪 Your Telegram Identity</b>`,
+            `Chat ID: <code>${escapeHtml(String(chatId))}</code>`,
+            `User ID: <code>${escapeHtml(String(update.message.from.id))}</code>`,
+            `Username: ${update.message.from.username ? `@${escapeHtml(update.message.from.username)}` : "<i>None set</i>"}`
+          ].join("\n")
+        );
+        return json({ ok: true });
+      }
+
       const authRes = await authorizeTelegramErpAdmin({
         chatId,
         telegramUserId: update.message.from.id,
@@ -160,26 +190,74 @@ export async function POST(req: Request) {
         await sendTelegramMessage(
           settings.botToken,
           chatId,
-          `⛔ Access restricted to authorized NarayanaOS Admins.\nReason: ${escapeHtml(authRes.error)}`
+          [
+            `⛔ Access restricted to authorized NarayanaOS Admins.`,
+            `Reason: ${escapeHtml(authRes.error)}`,
+            ``,
+            `Your Chat ID: <code>${escapeHtml(String(chatId))}</code>`,
+            `Your User ID: <code>${escapeHtml(String(update.message.from.id))}</code>`,
+            update.message.from.username ? `Username: <code>@${escapeHtml(update.message.from.username)}</code>` : ""
+          ]
+            .filter(Boolean)
+            .join("\n")
         );
         return json({ ok: true });
       }
 
       const pending = await listPendingTelegramApprovals(authRes.actor);
-      const miniAppBtn = buildMiniAppButton(settings.miniAppUrl);
-      const replyMarkup: InlineKeyboardMarkup | undefined = miniAppBtn
-        ? { inline_keyboard: [[miniAppBtn]] }
-        : undefined;
 
-      const topLines = pending.slice(0, 5).map((item, idx) => `${idx + 1}. <b>${escapeHtml(item.title)}</b> (${escapeHtml(item.requestedBy)})`);
-      const text = [
-        `<b>🛡️ NarayanaOS Admin Approvals</b>`,
-        `Signed in as <b>${escapeHtml(authRes.actor.erpName)}</b> (<code>${escapeHtml(authRes.actor.erpRole)}</code>)`,
-        `Pending requests: <b>${pending.length}</b>`,
-        ...(topLines.length > 0 ? ["", ...topLines] : ["", "✨ All caught up — no pending admin approvals."])
-      ].join("\n");
+      if (cmd === "help") {
+        const lines = [
+          `<b>🛡️ NarayanaOS Admin Approvals</b>`,
+          `Signed in as <b>${escapeHtml(authRes.actor.erpName)}</b> (<code>${escapeHtml(authRes.actor.erpRole)}</code>)`,
+          `Pending requests: <b>${pending.length}</b>`,
+          ``,
+          `<b>Commands:</b>`,
+          `/pending — Send actionable Approve/Reject cards for pending items`,
+          `/concessions — Pending fee concessions`,
+          `/receipts — Pending receipt cancellations`,
+          `/payroll — Pending payroll unlock requests`,
+          `/passwords — Pending password override requests`,
+          `/attendance — Pending attendance overrides`,
+          `/myid — Show your Telegram Chat & User ID`
+        ];
+        await sendTelegramMessage(settings.botToken, chatId, lines.join("\n"));
+        return json({ ok: true });
+      }
 
-      await sendTelegramMessage(settings.botToken, chatId, text, replyMarkup);
+      const filtered = cmd === "all" ? pending : pending.filter((item) => item.category === cmd);
+      if (filtered.length === 0) {
+        await sendTelegramMessage(settings.botToken, chatId, `✨ No pending approval requests found for this queue.`);
+        return json({ ok: true });
+      }
+
+      const cards = filtered.slice(0, 10);
+      for (const item of cards) {
+        const details: string[] = [];
+        if (typeof item.amount === "number") details.push(`Amount: ₹${item.amount.toLocaleString("en-IN")}`);
+        if (item.subtitle) details.push(item.subtitle);
+
+        const payload = await buildApprovalCardPayload({
+          source: item.source,
+          sourceId: item.sourceId,
+          category: item.category,
+          title: item.title,
+          requestedBy: item.requestedBy,
+          description: item.description,
+          details,
+          miniAppUrl: settings.miniAppUrl,
+          includeMiniAppButton: Boolean(settings.includeMiniAppButton)
+        });
+        await sendTelegramMessage(settings.botToken, chatId, payload.text, payload.replyMarkup);
+      }
+
+      if (filtered.length > 10) {
+        await sendTelegramMessage(
+          settings.botToken,
+          chatId,
+          `<i>Showing first 10 of ${filtered.length} pending requests. Tap Approve/Reject above and run /pending again for more.</i>`
+        );
+      }
     }
 
     return json({ ok: true });

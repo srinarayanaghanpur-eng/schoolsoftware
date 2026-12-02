@@ -147,7 +147,7 @@ export async function POST(req: Request) {
   });
 
   const request = await readPayrollAccessRequest(context);
-  void sendTelegramApprovalAlert({
+  await sendTelegramApprovalAlert({
     source: "payroll_access",
     sourceId: id,
     category: "payroll_unlock",

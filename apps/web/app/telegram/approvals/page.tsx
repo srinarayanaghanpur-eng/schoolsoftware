@@ -1,6 +1,7 @@
 "use client";
 
 import Script from "next/script";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
@@ -292,11 +293,31 @@ export default function TelegramApprovalsMiniAppPage() {
         )}
 
         {error && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-800">
-            <ShieldAlert size={18} className="mt-0.5 shrink-0" />
-            <div>
-              <p className="font-extrabold">Verification Required</p>
-              <p className="mt-0.5">{error}</p>
+          <div className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start gap-2.5 text-slate-800">
+              <ShieldAlert size={18} className="mt-0.5 shrink-0 text-indigo-600" />
+              <div>
+                <p className="text-sm font-extrabold">Telegram Session Required for Mobile Mini App</p>
+                <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">
+                  {error} You do <strong>not</strong> need this web page for normal mobile approvals — tap{" "}
+                  <strong>✅ Approve</strong> or <strong>❌ Reject</strong> directly inside your Telegram chat, or send{" "}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5">/pending</code> to your bot.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Link
+                href="/admin/approvals"
+                className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-indigo-700"
+              >
+                Open Approvals in NarayanaOS ERP
+              </Link>
+              <Link
+                href="/admin/settings?tab=telegram"
+                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+              >
+                Telegram Bot Settings
+              </Link>
             </div>
           </div>
         )}

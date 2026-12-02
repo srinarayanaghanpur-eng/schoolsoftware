@@ -102,7 +102,7 @@ export async function POST(req: Request) {
       });
     });
 
-    void sendTelegramApprovalAlert({
+    await sendTelegramApprovalAlert({
       source: "password_reset",
       sourceId: requestRef.id,
       category: "password_override",

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { getTelegramSettings } from "./telegramSettings";
+import { getTelegramSettings, recordTelegramAlertStatus } from "./telegramSettings";
 import type { TelegramAlertCategory, TelegramApprovalSource } from "./telegramTypes";
 
 const CALLBACK_REFS_COLLECTION = "telegram_callback_refs";
@@ -113,7 +113,7 @@ async function callTelegramApi<T = unknown>(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body ?? {}),
-    signal: AbortSignal.timeout(10_000)
+    signal: AbortSignal.timeout(4_500)
   });
 
   const payload = (await response.json().catch(() => ({}))) as {
@@ -226,6 +226,52 @@ export function buildMiniAppButton(baseUrl: string, focus?: string): InlineKeybo
   };
 }
 
+export async function buildApprovalCardPayload(params: {
+  source: TelegramApprovalSource;
+  sourceId: string;
+  category: TelegramAlertCategory | "other";
+  title: string;
+  requestedBy: string;
+  description?: string;
+  details?: string[];
+  miniAppUrl?: string;
+  includeMiniAppButton?: boolean;
+}): Promise<{ text: string; replyMarkup: InlineKeyboardMarkup }> {
+  const { approveData, rejectData } = await encodeCallbackPair(params.source, params.sourceId);
+  const keyboard: InlineKeyboardButton[][] = [
+    [
+      { text: "✅ Approve", callback_data: approveData },
+      { text: "❌ Reject", callback_data: rejectData }
+    ]
+  ];
+
+  if (params.includeMiniAppButton && params.miniAppUrl) {
+    const miniAppBtn = buildMiniAppButton(params.miniAppUrl, `${params.source}:${params.sourceId}`);
+    if (miniAppBtn) keyboard.push([miniAppBtn]);
+  }
+
+  const lines = [
+    `<b>🔔 Admin Approval Required</b>`,
+    `<b>Type:</b> ${escapeHtml(categoryBadge(params.category))}`,
+    `<b>Request:</b> ${escapeHtml(params.title)}`,
+    `<b>Requested By:</b> ${escapeHtml(params.requestedBy)}`
+  ];
+  if (params.description) {
+    lines.push(`<b>Notes:</b> ${escapeHtml(params.description)}`);
+  }
+  if (params.details && params.details.length > 0) {
+    for (const line of params.details) {
+      if (line.trim()) lines.push(escapeHtml(line));
+    }
+  }
+  lines.push(`<i>Ref: ${escapeHtml(`${params.source}:${params.sourceId}`)}</i>`);
+
+  return {
+    text: lines.join("\n"),
+    replyMarkup: { inline_keyboard: keyboard }
+  };
+}
+
 /**
  * Dispatches instant Telegram approval alerts exclusively to authorized Admin Chat IDs.
  * Strictly limited to admin approvals (never notifies teachers or parents).
@@ -246,43 +292,38 @@ export async function sendTelegramApprovalAlert(params: {
     }
 
     if (params.category !== "other" && settings.alerts[params.category] === false) {
+      await recordTelegramAlertStatus({
+        status: "skipped",
+        title: params.title,
+        error: `Alert category '${params.category}' is turned off in Telegram Settings.`
+      });
       return;
     }
 
-    const { approveData, rejectData } = await encodeCallbackPair(params.source, params.sourceId);
-    const miniAppBtn = buildMiniAppButton(settings.miniAppUrl, `${params.source}:${params.sourceId}`);
-    const keyboard: InlineKeyboardButton[][] = [
-      [
-        { text: "✅ Approve", callback_data: approveData },
-        { text: "❌ Reject", callback_data: rejectData }
-      ]
-    ];
-    if (miniAppBtn) {
-      keyboard.push([miniAppBtn]);
-    }
+    const card = await buildApprovalCardPayload({
+      ...params,
+      miniAppUrl: settings.miniAppUrl,
+      includeMiniAppButton: Boolean(settings.includeMiniAppButton)
+    });
 
-    const lines = [
-      `<b>🔔 New Admin Approval Required</b>`,
-      `<b>Type:</b> ${escapeHtml(categoryBadge(params.category))}`,
-      `<b>Request:</b> ${escapeHtml(params.title)}`,
-      `<b>Requested By:</b> ${escapeHtml(params.requestedBy)}`
-    ];
-    if (params.description) {
-      lines.push(`<b>Notes:</b> ${escapeHtml(params.description)}`);
-    }
-    if (params.details && params.details.length > 0) {
-      for (const line of params.details) {
-        if (line.trim()) lines.push(escapeHtml(line));
-      }
-    }
-    lines.push(`<i>Ref: ${escapeHtml(`${params.source}:${params.sourceId}`)}</i>`);
-
-    const text = lines.join("\n");
-    await Promise.allSettled(
-      settings.adminChatIds.map((chatId) => sendTelegramMessage(settings.botToken, chatId, text, { inline_keyboard: keyboard }))
+    const results = await Promise.all(
+      settings.adminChatIds.map((chatId) => sendTelegramMessage(settings.botToken, chatId, card.text, card.replyMarkup))
     );
+    const anySuccess = results.some((r) => r.ok);
+    const firstError = results.find((r) => !r.ok)?.description;
+
+    await recordTelegramAlertStatus({
+      status: anySuccess ? "sent" : "failed",
+      title: params.title,
+      error: anySuccess ? "" : firstError || "Telegram rejected delivery."
+    });
   } catch (error) {
     // Non-blocking: Telegram delivery failure must never break core Firebase ERP mutations.
     console.error("[Telegram] Failed to send admin approval alert:", error);
+    await recordTelegramAlertStatus({
+      status: "failed",
+      title: params.title,
+      error: error instanceof Error ? error.message : "Telegram send error"
+    });
   }
 }

@@ -72,6 +72,7 @@ export function TelegramSettingsPanel() {
   const [botUsername, setBotUsername] = useState("");
   const [webhookSecretInput, setWebhookSecretInput] = useState("");
   const [miniAppUrl, setMiniAppUrl] = useState("https://snhssoftware.vercel.app");
+  const [includeMiniAppButton, setIncludeMiniAppButton] = useState(false);
   const [chatIdsText, setChatIdsText] = useState("");
   const [mappings, setMappings] = useState<TelegramAdminMapping[]>([]);
   const [alerts, setAlerts] = useState<Record<TelegramAlertCategory, boolean>>({
@@ -90,6 +91,7 @@ export function TelegramSettingsPanel() {
       setBotUsername(data.botUsername || "");
       setWebhookSecretInput("");
       setMiniAppUrl(data.miniAppUrl || "https://snhssoftware.vercel.app");
+      setIncludeMiniAppButton(Boolean(data.includeMiniAppButton));
       setChatIdsText((data.adminChatIds ?? []).join(", "));
       setMappings(data.usernameMappings ?? []);
       setAlerts(data.alerts);
@@ -142,6 +144,7 @@ export function TelegramSettingsPanel() {
           botUsername: botUsername.trim(),
           ...(webhookSecretInput.trim() ? { webhookSecret: webhookSecretInput.trim() } : {}),
           miniAppUrl: miniAppUrl.trim(),
+          includeMiniAppButton,
           adminChatIds: chatIdsText,
           usernameMappings: mappings,
           alerts
@@ -446,6 +449,43 @@ export function TelegramSettingsPanel() {
                 ))}
               </div>
             </div>
+
+            <div className="flex flex-wrap gap-3">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-muted/20 px-3.5 py-2.5 text-xs font-bold text-foreground">
+                <input
+                  type="checkbox"
+                  checked={includeMiniAppButton}
+                  disabled={!canEdit}
+                  onChange={(e) => setIncludeMiniAppButton(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                <span>
+                  Also include &ldquo;Open Mobile Web Screen&rdquo; (web_app) button below Approve / Reject
+                  <span className="block text-[11px] font-medium text-muted-foreground">
+                    Leave unchecked for clean one-tap ✅ Approve / ❌ Reject buttons directly inside Telegram chat.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            {settings?.lastAlertStatus && (
+              <div
+                className={`rounded-xl border p-3 text-xs font-semibold ${
+                  settings.lastAlertStatus === "sent"
+                    ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+                    : settings.lastAlertStatus === "failed"
+                      ? "border-destructive/40 bg-destructive/10 text-destructive"
+                      : "border-amber-200 bg-amber-50/70 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+                }`}
+              >
+                <p>
+                  <strong>Last Telegram Delivery ({settings.lastAlertStatus.toUpperCase()}):</strong>{" "}
+                  {settings.lastAlertTitle || "Approval Alert"}
+                  {settings.lastAlertAt ? ` · ${new Date(settings.lastAlertAt).toLocaleString("en-IN")}` : ""}
+                </p>
+                {settings.lastAlertError && <p className="mt-1">Details: {settings.lastAlertError}</p>}
+              </div>
+            )}
 
             {/* Endpoints Summary */}
             <div className="grid gap-2 rounded-xl border border-border bg-muted/20 p-3 text-xs sm:grid-cols-2">

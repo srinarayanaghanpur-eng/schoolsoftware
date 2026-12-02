@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
       timestamp: new Date()
     });
 
-    void sendTelegramApprovalAlert({
+    await sendTelegramApprovalAlert({
       source: "concession",
       sourceId: docRef.id,
       category: "concession",

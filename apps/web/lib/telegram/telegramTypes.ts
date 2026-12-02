@@ -23,9 +23,14 @@ export type TelegramSettingsRecord = {
   botUsername?: string;
   webhookSecret: string;
   miniAppUrl: string;
+  includeMiniAppButton?: boolean;
   adminChatIds: string[];
   usernameMappings: TelegramAdminMapping[];
   alerts: TelegramAlertPreferences;
+  lastAlertAt?: string;
+  lastAlertStatus?: "sent" | "failed" | "skipped";
+  lastAlertError?: string;
+  lastAlertTitle?: string;
   updatedAt?: string;
   updatedBy?: string;
 };
@@ -38,9 +43,14 @@ export type TelegramSettingsPublicView = {
   hasWebhookSecret: boolean;
   webhookSecretPreview: string;
   miniAppUrl: string;
+  includeMiniAppButton: boolean;
   adminChatIds: string[];
   usernameMappings: TelegramAdminMapping[];
   alerts: TelegramAlertPreferences;
+  lastAlertAt?: string;
+  lastAlertStatus?: "sent" | "failed" | "skipped";
+  lastAlertError?: string;
+  lastAlertTitle?: string;
   updatedAt?: string;
 };
 

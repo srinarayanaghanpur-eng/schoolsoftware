@@ -65,7 +65,7 @@ export async function createApprovalRequest(params: CreateApprovalParams): Promi
     if (typeof payload.amount === "number") details.push(`Amount: ₹${payload.amount.toLocaleString("en-IN")}`);
     if (typeof payload.date === "string" && payload.date) details.push(`Date: ${payload.date}`);
     if (typeof payload.status === "string" && payload.status) details.push(`Requested Status: ${payload.status}`);
-    void sendTelegramApprovalAlert({
+    await sendTelegramApprovalAlert({
       source: "approval",
       sourceId: docRef.id,
       category: normalizeAlertCategory(params.requestType),
