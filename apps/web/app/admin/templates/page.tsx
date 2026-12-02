@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Download, Eye, FileCode2, FileStack, Image as ImageIcon, Plus, Star, Trash2, Upload, X } from "lucide-react";
 import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -498,33 +499,35 @@ export default function TemplatesStudioPage() {
       </section>
 
       {previewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="card max-h-[88vh] w-full max-w-3xl overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                {previewItem.format === "html" ? <FileCode2 size={18} className="text-primary" /> : <ImageIcon size={18} className="text-primary" />}
-                <h2 className="text-base font-extrabold text-foreground">{previewItem.name} — Sample Preview</h2>
-              </div>
-              <button type="button" onClick={() => setPreviewItem(null)} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="overflow-y-auto bg-white p-6 text-slate-900">
-              {previewItem.format === "html" ? (
-                <div dangerouslySetInnerHTML={{ __html: renderSampleHtml(previewItem.content) }} />
-              ) : previewItem.format === "image" ? (
-                <img src={previewItem.content} alt={previewItem.name} className="mx-auto max-h-[65vh] rounded-lg border" />
-              ) : (
-                <div className="space-y-3 py-8 text-center">
-                  <p className="text-sm font-bold">DOCX template file ready: {previewItem.fileName || previewItem.name}</p>
-                  <a href={previewItem.content} download={previewItem.fileName || `${previewItem.name}.docx`} className="btn-primary inline-flex items-center gap-2">
-                    <Download size={15} /> Download .docx template
-                  </a>
+        <OverlayPortal>
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <div className="card flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  {previewItem.format === "html" ? <FileCode2 size={18} className="text-primary" /> : <ImageIcon size={18} className="text-primary" />}
+                  <h2 className="text-base font-extrabold text-foreground">{previewItem.name} — Sample Preview</h2>
                 </div>
-              )}
+                <button type="button" onClick={() => setPreviewItem(null)} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="overflow-y-auto bg-white p-6 text-slate-900">
+                {previewItem.format === "html" ? (
+                  <div dangerouslySetInnerHTML={{ __html: renderSampleHtml(previewItem.content) }} />
+                ) : previewItem.format === "image" ? (
+                  <img src={previewItem.content} alt={previewItem.name} className="mx-auto max-h-[65vh] rounded-lg border" />
+                ) : (
+                  <div className="space-y-3 py-8 text-center">
+                    <p className="text-sm font-bold">DOCX template file ready: {previewItem.fileName || previewItem.name}</p>
+                    <a href={previewItem.content} download={previewItem.fileName || `${previewItem.name}.docx`} className="btn-primary inline-flex items-center gap-2">
+                      <Download size={15} /> Download .docx template
+                    </a>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </OverlayPortal>
       )}
     </>
   );

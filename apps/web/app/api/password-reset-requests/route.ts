@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { employeeIdToInternalEmail, isValidRole, passwordResetRequestCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 
 // In-memory rate limiter: 10 req/min per IP to block queue-spam.
 const RATE_WINDOW_MS = 60_000;
@@ -99,6 +100,16 @@ export async function POST(req: Request) {
         status: "open",
         createdAt: requestedAt
       });
+    });
+
+    void sendTelegramApprovalAlert({
+      source: "password_reset",
+      sourceId: requestRef.id,
+      category: "password_override",
+      title: `Password Override — ${normalizedLoginId}`,
+      requestedBy: String(teacher?.fullName || user?.displayName || normalizedLoginId),
+      description: `Forgot-password reset request submitted for ${normalizedLoginId}`,
+      details: [`Account Type: ${teacherDoc ? "teacher" : userDoc ? "user" : "staff"}`]
     });
 
     return NextResponse.json({

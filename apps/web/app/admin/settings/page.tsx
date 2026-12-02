@@ -9,6 +9,7 @@ import { DeclareHolidayModal } from "@/components/DeclareHolidayModal";
 import { PageHeader } from "@/components/PageHeader";
 import { PaymentUpiSettings } from "@/components/PaymentUpiSettings";
 import { TeacherGpsSettings } from "@/components/TeacherGpsSettings";
+import { TelegramSettingsPanel } from "@/components/TelegramSettingsPanel";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
 import { isAdminHrefEnabled } from "@/lib/portalConfig";
@@ -17,6 +18,7 @@ import { DEFAULT_SETTINGS, SCHOOL_CONTACT, canAccessModuleFromList, type Module 
 import {
   Activity,
   BellRing,
+  Bot,
   Brain,
   Building2,
   CalendarRange,
@@ -72,13 +74,14 @@ type SettingsGroup = {
   items: SettingsLink[];
 };
 
-type SettingsTab = "directory" | "campus" | "security" | "ai" | "data";
+type SettingsTab = "directory" | "campus" | "security" | "telegram" | "ai" | "data";
 type AiSubTab = "settings" | "quota" | "logs";
 
 const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
   { id: "directory", label: "Modules & Setup", icon: SlidersHorizontal },
   { id: "campus", label: "Campus & Attendance", icon: MapPin },
   { id: "security", label: "Payments, Admissions & Lock", icon: LockKeyhole },
+  { id: "telegram", label: "Telegram Approvals", icon: Bot },
   { id: "ai", label: "AI, Quota & Queries", icon: Brain },
   { id: "data", label: "Bulk Upload, Backup & Info", icon: DatabaseBackup }
 ];
@@ -101,6 +104,14 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
         description: "Review pending changes and approval requests before they apply.",
         icon: ShieldCheck,
         module: "settings"
+      },
+      {
+        label: "Telegram Admin Approvals Bot",
+        href: "/admin/settings?tab=telegram",
+        description: "Connect your free Telegram Bot & Mini App for instant mobile admin approvals.",
+        icon: Bot,
+        module: "settings",
+        tabTarget: "telegram"
       },
       {
         label: "Notifications & Requests",
@@ -291,7 +302,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     const tabParam = new URLSearchParams(window.location.search).get("tab") as SettingsTab | null;
-    if (tabParam && ["directory", "campus", "security", "ai", "data"].includes(tabParam)) {
+    if (tabParam && ["directory", "campus", "security", "telegram", "ai", "data"].includes(tabParam)) {
       setActiveTab(tabParam);
     }
     const aiParam = new URLSearchParams(window.location.search).get("aiSection") as AiSubTab | null;
@@ -499,6 +510,8 @@ export default function SettingsPage() {
             <AppLockSettings />
           </div>
         )}
+
+        {activeTab === "telegram" && <TelegramSettingsPanel />}
 
         {activeTab === "ai" && (
           <div className="space-y-4">

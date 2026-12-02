@@ -1,6 +1,7 @@
 "use client";
 
 import { Users, Phone, Mail, MapPin, Microscope, Building, UserCircle, Shield, FileText } from "lucide-react";
+import { useAcademicYears } from "@/components/AcademicYearContext";
 
 type SectionProps = {
   title: string;
@@ -80,7 +81,11 @@ export function OverviewTab({ student }: { student: Record<string, unknown> }) {
   const transportRouteId = String(student.transportRouteId || "—");
   const transportStopName = String(student.transportStopName || "—");
   const transportFee = Number(student.transportFee || 0);
-  const academicYearId = String(student.academicYearId || "—");
+  const { years } = useAcademicYears();
+  const rawAcademicYearId = String(student.academicYearId || "");
+  const resolvedAcademicYear =
+    years.find((y) => y.id === rawAcademicYearId)?.name ??
+    (String(student.academicYearName || "") || rawAcademicYearId || "—");
 
   return (
     <div className="space-y-5">
@@ -103,7 +108,7 @@ export function OverviewTab({ student }: { student: Record<string, unknown> }) {
 
       <Section title="Admission Details" subtitle="Admission record and academic placement" icon={<Building size={18} />}>
         <DetailItem label="Admission Date" value={student.createdAt ? new Date(String(student.createdAt)).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "Not recorded"} icon={<FileText size={14} />} />
-        <DetailItem label="Academic Year" value={academicYearId} icon={<Building size={14} />} />
+        <DetailItem label="Academic Year" value={resolvedAcademicYear} icon={<Building size={14} />} />
         <DetailItem label="Class" value={className} icon={<Microscope size={14} />} />
         <DetailItem label="Section" value={section} icon={<Microscope size={14} />} />
         <DetailItem label="Roll Number" value={rollNo > 0 ? String(rollNo) : "Not assigned"} icon={<FileText size={14} />} />

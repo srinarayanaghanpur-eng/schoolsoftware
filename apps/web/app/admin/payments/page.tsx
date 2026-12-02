@@ -5,7 +5,9 @@ import { CheckCircle2, Plus, Printer, XCircle } from "lucide-react";
 import { Payment } from "@/types/fee.types";
 import { DatePicker } from "@/components/DatePicker";
 import { FeeStatusBadge, PaymentMethodBadge } from "@/components/FeeComponents";
-import { PageHeader } from "@/components/PageHeader"; import { usePopup } from "@/components/CenterPopup";
+import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
+import { usePopup } from "@/components/CenterPopup";
 import { PaginationControls } from "@/components/PaginationControls";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
@@ -397,7 +399,8 @@ export default function PaymentsPage() {
       </section>
 
       {cancelTarget && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setCancelTarget(null)}>
+        <OverlayPortal>
+          <div className="fixed inset-0 z-[120] grid place-items-center bg-black/40 p-4" onClick={() => setCancelTarget(null)}>
           <div className="card w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-[#1f2136]">Cancel Receipt</h3>
             <p className="mt-1 text-sm font-medium text-[#7d86a8]">
@@ -423,6 +426,7 @@ export default function PaymentsPage() {
             </div>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </>
   );
@@ -573,6 +577,7 @@ function PaymentForm({
   const [liveBalance, setLiveBalance] = useState<number | null>(null);
   const [liveFeeStatus, setLiveFeeStatus] = useState<string | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!studentId) {
@@ -582,7 +587,9 @@ function PaymentForm({
     }
     setBalanceLoading(true);
     adminApiRequest<{ success: boolean; data?: Record<string, unknown> }>(
-      `/api/admin/students/${encodeURIComponent(studentId)}`
+      `/api/admin/students/${encodeURIComponent(studentId)}`,
+      undefined,
+      { fresh: true }
     )
       .then((result) => {
         const data = result.data;
@@ -591,11 +598,11 @@ function PaymentForm({
         const status = String(data.feeStatus || "pending");
         setLiveBalance(due);
         setLiveFeeStatus(status);
-        if (due > 0 && !amount) setAmount(String(due));
+        setAmount((prev) => (!prev && due > 0 ? String(due) : prev));
       })
       .catch(() => undefined)
       .finally(() => setBalanceLoading(false));
-  }, [studentId, amount]);
+  }, [studentId, balanceRefreshKey]);
 
   const isPaidInFull = liveFeeStatus === "paid" || (liveBalance !== null && liveBalance <= 0 && Number(selectedStudent?.totalFeesPaid ?? 0) > 0);
 
@@ -659,6 +666,21 @@ function PaymentForm({
         providerOrderId: order.providerOrderId
       };
       setReceipt(createdReceipt);
+      setLiveBalance(createdReceipt.balanceDue);
+      setLiveFeeStatus(createdReceipt.balanceDue <= 0 ? "paid" : "partial");
+      setStudents((prev) =>
+        prev.map((student) =>
+          student.id === studentId
+            ? {
+                ...student,
+                totalFeesPaid: Number(student.totalFeesPaid ?? 0) + confirmation.amount,
+                totalFeesDue: createdReceipt.balanceDue,
+              }
+            : student
+        )
+      );
+      setAmount(createdReceipt.balanceDue > 0 ? String(createdReceipt.balanceDue) : "");
+      setBalanceRefreshKey((k) => k + 1);
       toast.success(`Payment recorded — Receipt ${confirmation.receiptNumber}`, `₹${confirmation.amount} from ${createdReceipt.studentName}. Balance due ₹${createdReceipt.balanceDue}.`);
       onSuccess(createdReceipt);
     } catch (err) {
@@ -856,7 +878,7 @@ function PaymentForm({
         <div className="mt-4">
           {method === "cash" && (
             <div className="rounded-xl bg-[#e6f8ef] px-4 py-5 text-center text-sm font-semibold text-[#0f8d52]">
-              Cash payment recorded
+              Cash payment selected — ready to record
             </div>
           )}
 

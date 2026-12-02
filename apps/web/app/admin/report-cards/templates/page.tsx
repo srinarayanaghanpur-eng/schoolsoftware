@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Eye, FileStack, Sparkles, Star } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -145,35 +146,37 @@ export default function ReportCardTemplatesPage() {
       </section>
 
       {previewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="card flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3">
-              <h2 className="text-base font-extrabold text-foreground">{previewItem.name}</h2>
-              <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setPreviewItem(null)}>
-                Close
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto bg-white p-5 text-slate-900">
-              {previewItem.format === "html" ? (
-                <div
-                  dangerouslySetInnerHTML={{
-                    __html: applyTemplatePlaceholders(previewItem.content, {
-                      "{{schoolName}}": SCHOOL_CONTACT.name,
-                      "{{studentName}}": "Aarav Sharma",
-                      "{{admissionNumber}}": "ADM-2026-0142",
-                      "{{className}}": "Class 8",
-                      "{{section}}": "A",
-                      "{{fatherName}}": "Rajesh Sharma",
-                      "{{issueDate}}": "2026-12-02"
-                    })
-                  }}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">File template: {previewItem.fileName || previewItem.name}</p>
-              )}
+        <OverlayPortal>
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <div className="card flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3">
+                <h2 className="text-base font-extrabold text-foreground">{previewItem.name}</h2>
+                <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setPreviewItem(null)}>
+                  Close
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto bg-white p-5 text-slate-900">
+                {previewItem.format === "html" ? (
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: applyTemplatePlaceholders(previewItem.content, {
+                        "{{schoolName}}": SCHOOL_CONTACT.name,
+                        "{{studentName}}": "Aarav Sharma",
+                        "{{admissionNumber}}": "ADM-2026-0142",
+                        "{{className}}": "Class 8",
+                        "{{section}}": "A",
+                        "{{fatherName}}": "Rajesh Sharma",
+                        "{{issueDate}}": "2026-12-02"
+                      })
+                    }}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">File template: {previewItem.fileName || previewItem.name}</p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </OverlayPortal>
       )}
     </>
   );

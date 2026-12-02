@@ -45,6 +45,7 @@ export default function BankingPage() {
   }).reverse();
 
   function downloadCsv() {
+    if (withBalance.length === 0) return;
     const rows = [["Date", "Type", "Description", "Amount", "Balance"]];
     withBalance.forEach((t) => rows.push([t.date, t.type, t.description || "", String(t.amount), String(t.bal)]));
     const csv = rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
@@ -61,7 +62,7 @@ export default function BankingPage() {
       <PageHeader title="Bank Book" description="Bank accounts, deposits, withdrawals and running balance." />
       <section className="space-y-5 p-4 md:p-7">
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
-        <div className="flex justify-end gap-3"><button className="btn-secondary" onClick={downloadCsv}><Download size={16} /> Download CSV</button><button className="btn-primary" onClick={() => setShowAcc((v) => !v)}>{showAcc ? <X size={16} /> : <Plus size={16} />} Add account</button></div>
+        <div className="flex justify-end gap-3"><button className="btn-secondary" disabled={withBalance.length === 0} title={withBalance.length === 0 ? "No transactions available to download" : undefined} onClick={downloadCsv}><Download size={16} /> Download CSV</button><button className="btn-primary" onClick={() => setShowAcc((v) => !v)}>{showAcc ? <X size={16} /> : <Plus size={16} />} Add account</button></div>
         {showAcc && (
           <form onSubmit={addAccount} className="card grid gap-3 p-5 sm:grid-cols-3">
             <input className="field" placeholder="Account name" required value={accForm.name} onChange={(e) => setAccForm({ ...accForm, name: e.target.value })} />

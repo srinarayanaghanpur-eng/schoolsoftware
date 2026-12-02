@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, Loader2, X } from "lucide-react";
 import { ApprovalList } from "@/components/ApprovalList";
+import OverlayPortal from "@/components/OverlayPortal";
 import { adminApiRequest } from "@/lib/adminApiClient";
 
 export default function ApprovalsPage() {
@@ -73,8 +74,9 @@ export default function ApprovalsPage() {
       )}
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#e4e6f0] bg-white p-6 shadow-2xl">
+        <OverlayPortal>
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-lg rounded-2xl border border-[#e4e6f0] bg-white p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-[#1f2136]">New Approval Request</h3>
               <button type="button" onClick={() => setShowCreate(false)} className="grid h-8 w-8 place-items-center rounded-lg text-[#7d86a8] hover:bg-[#f5f6fd]">
@@ -93,8 +95,11 @@ export default function ApprovalsPage() {
                   >
                     <option value="">Select...</option>
                     <option value="concession">Fee Concession</option>
-                    <option value="expense">Expense</option>
                     <option value="receipt_cancel">Receipt Cancel</option>
+                    <option value="payroll_unlock">Payroll Unlock</option>
+                    <option value="password_override">Password Override</option>
+                    <option value="attendance_override">Attendance Override</option>
+                    <option value="expense">Expense</option>
                     <option value="promotion">Promotion</option>
                     <option value="tc_issue">TC Issue</option>
                     <option value="salary">Salary</option>
@@ -176,6 +181,7 @@ export default function ApprovalsPage() {
             </div>
           </div>
         </div>
+        </OverlayPortal>
       )}
 
       <ApprovalList key={refreshKey} />

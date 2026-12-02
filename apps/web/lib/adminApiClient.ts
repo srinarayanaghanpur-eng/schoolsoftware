@@ -67,10 +67,31 @@ function now() {
   return Date.now();
 }
 
-/** Cache key scoped to the current user so accounts never see each other's data. */
+function getActiveTenantScope(): { schoolId: string; branchId: string } {
+  if (typeof window === "undefined") return { schoolId: "", branchId: "" };
+  try {
+    return {
+      schoolId: window.localStorage.getItem("narayanaos.activeSchoolId") || "",
+      branchId: window.localStorage.getItem("narayanaos.activeBranchId") || ""
+    };
+  } catch {
+    return { schoolId: "", branchId: "" };
+  }
+}
+
+function tenantHeaders(): Record<string, string> {
+  const { schoolId, branchId } = getActiveTenantScope();
+  const headers: Record<string, string> = {};
+  if (schoolId) headers["x-erp-school-id"] = schoolId;
+  if (branchId) headers["x-erp-branch-id"] = branchId;
+  return headers;
+}
+
+/** Cache key scoped to the current user and active campus/branch so accounts/branches never bleed. */
 function cacheKey(path: string): string {
   const uid = auth.currentUser?.uid ?? "anon";
-  return `${uid}|${path}`;
+  const { schoolId, branchId } = getActiveTenantScope();
+  return `${uid}|${schoolId}|${branchId}|${path}`;
 }
 
 function readStale(key: string): unknown | null {
@@ -155,6 +176,7 @@ async function rawRequest<T>(path: string, init?: RequestInit, forceRefresh = fa
         "content-type": "application/json",
         authorization: `Bearer ${token}`,
         ...(isDesktopApp() ? { "x-erp-desktop": "1" } : {}),
+        ...tenantHeaders(),
         ...(init?.headers ?? {})
       }
     });
@@ -174,6 +196,7 @@ async function rawRequest<T>(path: string, init?: RequestInit, forceRefresh = fa
           "content-type": "application/json",
           authorization: `Bearer ${refreshed}`,
           ...(isDesktopApp() ? { "x-erp-desktop": "1" } : {}),
+          ...tenantHeaders(),
           ...(init?.headers ?? {})
         }
       });

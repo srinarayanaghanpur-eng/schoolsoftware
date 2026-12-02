@@ -1,5 +1,7 @@
 "use client";
 
+import { classifyStaffCategory, staffCategoryLabel, type StaffCategory } from "@/lib/staffCategory";
+
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { PageHeader } from "@/components/PageHeader";
 import { SalaryAdvancesPanel } from "@/components/SalaryAdvancesPanel";
@@ -112,6 +114,7 @@ export default function SalaryPage() {
   const canReviewPayrollAccess = role === "super_admin";
   const [month, setMonth] = useState(currentMonth());
   const [activeTab, setActiveTab] = useState<TabId>("payroll");
+  const [staffFilter, setStaffFilter] = useState<"all" | StaffCategory>("all");
   const [reports, setReports] = useState<SalaryReport[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -249,11 +252,31 @@ export default function SalaryPage() {
     return { staff, gross, deductions, netPayable, pending };
   }, [reports]);
 
-  const filteredReports = useMemo(() => {
+  const getReportStaffCategory = (report: SalaryReport): StaffCategory => {
+    if (report.staffCategory === "teacher" || report.staffCategory === "driver" || report.staffCategory === "support") {
+      return report.staffCategory;
+    }
+    return classifyStaffCategory({ role: report.staffRole, subject: report.subject });
+  };
+
+  const tabBaseReports = useMemo(() => {
     if (activeTab === "pending") return reports.filter((r) => !r.paid);
     if (activeTab === "paid") return reports.filter((r) => r.paid);
     return reports;
   }, [reports, activeTab]);
+
+  const staffCounts = useMemo(() => {
+    const counts = { all: tabBaseReports.length, teacher: 0, driver: 0, support: 0 };
+    for (const report of tabBaseReports) {
+      counts[getReportStaffCategory(report)]++;
+    }
+    return counts;
+  }, [tabBaseReports]);
+
+  const filteredReports = useMemo(() => {
+    if (staffFilter === "all") return tabBaseReports;
+    return tabBaseReports.filter((report) => getReportStaffCategory(report) === staffFilter);
+  }, [tabBaseReports, staffFilter]);
 
   const pendingApprovalsCount = approvalRequests.filter((r) => r.status === "pending").length;
 
@@ -477,7 +500,7 @@ export default function SalaryPage() {
             <button className="btn-secondary" onClick={() => loadReports()} disabled={loading}>
               <RotateCw size={15} /> Refresh
             </button>
-            <button className="btn-secondary" disabled={loading || !reports.length}>
+            <button className="btn-secondary" disabled={loading || !filteredReports.length}>
               <Download size={15} /> Export
             </button>
             <button
@@ -526,6 +549,31 @@ export default function SalaryPage() {
             </button>
           ))}
         </div>
+
+        {(activeTab === "payroll" || activeTab === "pending" || activeTab === "paid") && reports.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter payroll by staff category">
+            {([
+              { id: "all", label: "All Staff", count: staffCounts.all },
+              { id: "teacher", label: "Teachers", count: staffCounts.teacher },
+              { id: "driver", label: "Drivers", count: staffCounts.driver },
+              { id: "support", label: "Support Staff", count: staffCounts.support }
+            ] as const).map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setStaffFilter(chip.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+                  staffFilter === chip.id
+                    ? "border-[#2563eb] bg-[#eff6ff] text-[#2563eb]"
+                    : "border-[#e2e8f0] bg-white text-[#64748b] hover:border-[#cbd5e1] hover:text-[#1e293b]"
+                }`}
+              >
+                <span>{chip.label}</span>
+                <span className="rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-extrabold">{chip.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Tab Content */}
         {activeTab === "advances" ? (
@@ -638,7 +686,23 @@ export default function SalaryPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate font-extrabold text-[#1e293b]">{report.teacherName}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-extrabold text-[#1e293b]">{report.teacherName}</p>
+                          {(() => {
+                            const cat = getReportStaffCategory(report);
+                            const badgeStyle =
+                              cat === "driver"
+                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                : cat === "support"
+                                  ? "bg-slate-100 text-slate-700 border-slate-200"
+                                  : "bg-indigo-50 text-indigo-700 border-indigo-200";
+                            return (
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${badgeStyle}`}>
+                                {staffCategoryLabel(cat)}
+                              </span>
+                            );
+                          })()}
+                        </div>
                         <p className="mt-0.5 truncate text-xs font-medium text-[#64748b]">{report.subject || report.employeeId}</p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${status.bg} ${status.text}`}>
@@ -732,7 +796,23 @@ export default function SalaryPage() {
                           </button>
                         </td>
                         <td className="px-4 py-3">
-                          <p className="font-bold text-[#1e293b]">{report.teacherName}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-bold text-[#1e293b]">{report.teacherName}</p>
+                            {(() => {
+                              const cat = getReportStaffCategory(report);
+                              const badgeStyle =
+                                cat === "driver"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : cat === "support"
+                                    ? "bg-slate-100 text-slate-700 border-slate-200"
+                                    : "bg-indigo-50 text-indigo-700 border-indigo-200";
+                              return (
+                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${badgeStyle}`}>
+                                  {staffCategoryLabel(cat)}
+                                </span>
+                              );
+                            })()}
+                          </div>
                           <p className="text-xs text-[#64748b]">{report.employeeId}</p>
                         </td>
                         <td className="px-4 py-3 text-[#64748b]">{report.subject || "--"}</td>

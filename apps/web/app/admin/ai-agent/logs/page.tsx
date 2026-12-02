@@ -24,6 +24,7 @@ export default function AiLogsPage() {
 
   const [logs, setLogs] = useState<AiLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [featureFilter, setFeatureFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export default function AiLogsPage() {
       );
 
       if (res.ok) {
+        setError("");
         if (reset) {
           setLogs(res.logs);
         } else {
@@ -67,8 +69,8 @@ export default function AiLogsPage() {
         setCursor(res.nextCursor);
         setHasMore(Boolean(res.nextCursor));
       }
-    } catch {
-      // silently handle
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load AI logs");
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -133,13 +135,18 @@ export default function AiLogsPage() {
       </div>
 
       <section className="space-y-4 p-4 md:p-7">
+        {error && (
+          <div className="card border-l-4 border-l-destructive p-4 text-sm font-semibold text-destructive">
+            {error}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 max-w-xs">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <select
               value={featureFilter}
               onChange={(e) => { setFeatureFilter(e.target.value); setCursor(null); }}
-              className="field pl-9"
+              className="field !pl-9"
             >
               <option value="">All Features</option>
               <option value="chat">General Chat</option>

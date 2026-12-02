@@ -69,7 +69,11 @@ export type Teacher = {
   baseSalary: number;
   joiningDate: string;
   status: TeacherStatus;
-  role?: "teacher";
+  role?: "teacher" | "driver" | "support" | string;
+  staffCategory?: "teacher" | "driver" | "support";
+  driverId?: string;
+  designation?: string;
+  department?: string;
   employmentType?: EmploymentType;
   allowedCLPerMonth: number;
   lateDeductionRule: LateDeductionMode;
@@ -334,6 +338,8 @@ export type SalaryReport = {
   teacherId: string;
   teacherName: string;
   subject: string;
+  staffCategory?: "teacher" | "driver" | "support";
+  staffRole?: string;
   employeeId: string;
   month: string;
   year: number;

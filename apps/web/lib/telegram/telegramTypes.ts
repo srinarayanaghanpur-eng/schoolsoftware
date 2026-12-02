@@ -1,0 +1,60 @@
+export type TelegramAlertCategory =
+  | "concession"
+  | "receipt_cancel"
+  | "payroll_unlock"
+  | "password_override"
+  | "attendance_override";
+
+export type TelegramApprovalSource = "approval" | "concession" | "payroll_access" | "password_reset";
+
+export type TelegramAdminMapping = {
+  telegramUserId?: string;
+  telegramUsername?: string;
+  erpUid: string;
+  erpRole: string;
+  erpName?: string;
+};
+
+export type TelegramAlertPreferences = Record<TelegramAlertCategory, boolean>;
+
+export type TelegramSettingsRecord = {
+  enabled: boolean;
+  botToken: string;
+  botUsername?: string;
+  webhookSecret: string;
+  miniAppUrl: string;
+  adminChatIds: string[];
+  usernameMappings: TelegramAdminMapping[];
+  alerts: TelegramAlertPreferences;
+  updatedAt?: string;
+  updatedBy?: string;
+};
+
+export type TelegramSettingsPublicView = {
+  enabled: boolean;
+  hasBotToken: boolean;
+  botTokenPreview: string;
+  botUsername: string;
+  hasWebhookSecret: boolean;
+  webhookSecretPreview: string;
+  miniAppUrl: string;
+  adminChatIds: string[];
+  usernameMappings: TelegramAdminMapping[];
+  alerts: TelegramAlertPreferences;
+  updatedAt?: string;
+};
+
+export type TelegramPendingApprovalItem = {
+  key: string;
+  source: TelegramApprovalSource;
+  sourceId: string;
+  category: TelegramAlertCategory | "other";
+  title: string;
+  subtitle: string;
+  description: string;
+  requestedBy: string;
+  requestedAt: string;
+  amount?: number;
+  requiresSuperAdmin?: boolean;
+  meta?: Record<string, unknown>;
+};

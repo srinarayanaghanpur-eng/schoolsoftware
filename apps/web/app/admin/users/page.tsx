@@ -101,6 +101,7 @@ export default function UsersRolesPage() {
   const [roles, setRoles] = useState<RoleRecord[]>([]);
   const [query, setQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
+  const [userGroupFilter, setUserGroupFilter] = useState<"all" | "teachers" | "drivers" | "admins" | "parents">("all");
   const [userStatusFilter, setUserStatusFilter] = useState<string>("all");
 
   const [matrixQuery, setMatrixQuery] = useState("");
@@ -146,10 +147,29 @@ export default function UsersRolesPage() {
     );
   }, [matrixQuery]);
 
+  const ADMIN_STAFF_ROLES = new Set(["super_admin", "admin", "principal", "accountant", "settings_manager"]);
+
+  const userGroupCounts = useMemo(() => {
+    const counts = { all: users.length, teachers: 0, drivers: 0, admins: 0, parents: 0 };
+    for (const user of users) {
+      const r = user.role ?? "";
+      if (r === "teacher") counts.teachers++;
+      else if (r === "driver") counts.drivers++;
+      else if (ADMIN_STAFF_ROLES.has(r)) counts.admins++;
+      else if (r === "parent") counts.parents++;
+    }
+    return counts;
+  }, [users]);
+
   const filteredUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
     return users.filter((user) => {
-      if (userRoleFilter !== "all" && (user.role ?? "") !== userRoleFilter) return false;
+      const role = user.role ?? "";
+      if (userGroupFilter === "teachers" && role !== "teacher") return false;
+      if (userGroupFilter === "drivers" && role !== "driver") return false;
+      if (userGroupFilter === "admins" && !ADMIN_STAFF_ROLES.has(role)) return false;
+      if (userGroupFilter === "parents" && role !== "parent") return false;
+      if (userRoleFilter !== "all" && role !== userRoleFilter) return false;
       const st = user.status ?? "active";
       if (userStatusFilter !== "all" && st !== userStatusFilter) return false;
       if (!term) return true;
@@ -157,7 +177,7 @@ export default function UsersRolesPage() {
         .toLowerCase()
         .includes(term);
     });
-  }, [query, userRoleFilter, userStatusFilter, users]);
+  }, [query, userGroupFilter, userRoleFilter, userStatusFilter, users]);
 
   const filteredStudents = useMemo(() => {
     const q = studentSearch.trim().toLowerCase();
@@ -719,6 +739,34 @@ export default function UsersRolesPage() {
 
         {tab === "users" && (
           <>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter users by staff type">
+              {([
+                { id: "all", label: "All Users", count: userGroupCounts.all },
+                { id: "teachers", label: "Teachers", count: userGroupCounts.teachers },
+                { id: "drivers", label: "Drivers", count: userGroupCounts.drivers },
+                { id: "admins", label: "Admins & Staff", count: userGroupCounts.admins },
+                { id: "parents", label: "Parents", count: userGroupCounts.parents }
+              ] as const).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => {
+                    setUserGroupFilter(chip.id);
+                    setUserRoleFilter("all");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                    userGroupFilter === chip.id
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-extrabold text-foreground">
+                    {chip.count}
+                  </span>
+                </button>
+              ))}
+            </div>
             <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
               <div className="relative flex-1">
                 <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -733,7 +781,10 @@ export default function UsersRolesPage() {
                 <select
                   className="field w-auto text-xs font-bold"
                   value={userRoleFilter}
-                  onChange={(e) => setUserRoleFilter(e.target.value)}
+                  onChange={(e) => {
+                    setUserRoleFilter(e.target.value);
+                    setUserGroupFilter("all");
+                  }}
                   aria-label="Filter users by role"
                 >
                   <option value="all">All Roles</option>
@@ -758,14 +809,14 @@ export default function UsersRolesPage() {
 
             <div className="card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[840px] text-left text-sm">
+                <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="border-b border-border bg-muted">
                     <tr>
-                      <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">User</th>
-                      <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Login ID</th>
-                      <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Status</th>
-                      <th className="px-5 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Role</th>
-                      <th className="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Portal</th>
+                      <th className="px-3 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">User</th>
+                      <th className="px-3 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Login ID</th>
+                      <th className="px-3 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Status</th>
+                      <th className="px-3 py-3 text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Role</th>
+                      <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-[0.03em] text-muted-foreground">Portal</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -786,7 +837,7 @@ export default function UsersRolesPage() {
                     ) : (
                       filteredUsers.map((user) => (
                         <tr key={user.uid} className="border-b border-border last:border-b-0 hover:bg-muted/20">
-                          <td className="px-5 py-4">
+                          <td className="px-3 py-3">
                             <span className="flex flex-wrap items-center gap-2">
                               <span className="font-extrabold text-foreground">{user.displayName}</span>
                               {user.driverId && (
@@ -799,8 +850,8 @@ export default function UsersRolesPage() {
                               {user.email ?? user.internalEmail ?? user.uid}
                             </span>
                           </td>
-                          <td className="px-5 py-4 font-medium text-muted-foreground">{user.employeeId ?? user.internalEmail ?? "--"}</td>
-                          <td className="px-5 py-4">
+                          <td className="px-3 py-3 font-medium text-muted-foreground">{user.employeeId ?? user.internalEmail ?? "--"}</td>
+                          <td className="px-3 py-3">
                             <div className="flex items-center gap-2">
                               <span
                                 className={
@@ -835,8 +886,8 @@ export default function UsersRolesPage() {
                               </button>
                             </div>
                           </td>
-                          <td className="px-5 py-4">
-                            <div className="relative max-w-[220px]">
+                          <td className="px-3 py-3">
+                            <div className="relative min-w-[155px] max-w-[200px]">
                               <select
                                 className="field pr-10"
                                 value={user.role ?? ""}
@@ -857,7 +908,7 @@ export default function UsersRolesPage() {
                               )}
                             </div>
                           </td>
-                          <td className="px-5 py-4 text-right">
+                          <td className="px-3 py-3 text-right">
                             <div className="inline-flex flex-wrap items-center justify-end gap-2">
                               {user.role === "parent" && (
                                 <button

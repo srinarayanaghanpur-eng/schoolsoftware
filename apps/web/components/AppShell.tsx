@@ -96,7 +96,8 @@ import {
 import { isAdminHrefEnabled, isPortalPathEnabled } from "@/lib/portalConfig";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
 import { lazyLoad } from "@/lib/lazyLoad";
-import { adminNavigationGroups, resolveActiveNav, type NavigationGroup, type NavigationItem } from "@/lib/navigation";
+import { adminNavigationGroups, resolveActiveNav, resolvePageTitle, type NavigationGroup, type NavigationItem } from "@/lib/navigation";
+import { FINANCE_MODULE_DIRECTORY } from "@/lib/financeModules";
 import { usePortalConfig } from "@/lib/usePortalConfig";
 
 type NavChild = { href: string; label: string; module?: Module };
@@ -166,6 +167,9 @@ function keywordsForHref(href: string): string {
     "/admin/schools": "multi school tenant branch saas",
     "/admin/branches": "campus branch switcher"
   };
+  for (const entry of FINANCE_MODULE_DIRECTORY) {
+    if (!map[entry.href]) map[entry.href] = entry.keywords;
+  }
   return map[href] ?? "";
 }
 
@@ -220,26 +224,56 @@ const pageTitles: Record<string, string> = {
   "/admin/my-attendance": "My Attendance",
   "/admin/notices": "Notices",
   "/admin/students": "Students",
+  "/admin/student": "Student Profile",
   "/admin/student-records": "Student Records",
+  "/admin/admission-form": "Admission Form",
   "/admin/academics/assignments": "Subject Assignments",
   "/admin/online-exams": "Online Exams",
   "/admin/parents": "Parents",
   "/admin/teachers": "Teachers",
   "/admin/attendance": "Attendance",
   "/admin/reports": "Reports",
-  "/admin/payments": "Fees & Finance",
+  "/admin/finance": "Finance / Accounts",
+  "/admin/finance/banking": "Bank Book & Accounts",
+  "/admin/finance/branch-accounts": "Branch Accounts",
+  "/admin/finance/cash-book": "Cash Book",
+  "/admin/finance/collections": "Day-wise Collections",
+  "/admin/finance/defaulters": "Fee Defaulters",
+  "/admin/finance/deleted-bills": "Deleted & Cancelled Bills",
+  "/admin/finance/dues": "Dues & Due Slips",
+  "/admin/finance/expenses": "Expenses",
+  "/admin/finance/installments": "Installment Plans",
+  "/admin/finance/invoices": "Invoices",
+  "/admin/finance/ledger": "General Ledger",
+  "/admin/finance/payables": "Payables",
+  "/admin/finance/profit-loss": "Profit & Loss",
+  "/admin/finance/receivables": "Receivables",
+  "/admin/finance/statements": "Student Fee Statements",
+  "/admin/finance/trial-balance": "Trial Balance",
+  "/admin/finance/vendors": "Vendors",
+  "/admin/fee-reports": "Fee Reports",
+  "/admin/fee-reminders": "Auto Reminders (Rules)",
+  "/admin/fee-reminders/settings": "Reminder Settings",
+  "/admin/fee-reminders/history": "Reminder History",
+  "/admin/fee-reminders/logs": "Reminder Delivery Logs",
+  "/admin/fee-reminders/retry-queue": "Reminder Retry Queue",
+  "/admin/payments": "Collect Fee & Receipts",
   "/admin/fee-structures": "Fee Structures",
   "/admin/fee-fine-rules": "Fee Fine Rules",
   "/admin/masters": "Setup & Masters",
+  "/admin/masters/staff-loans": "Staff Loans & Advances",
+  "/admin/masters/departments": "Departments",
+  "/admin/masters/designations": "Designations",
+  "/admin/masters/leave-types": "Leave Types",
+  "/admin/masters/appraisals": "Appraisals",
   "/admin/fee-challans": "Fee Challans",
   "/admin/finance/carry-forward": "Fees Carry Forward",
   "/admin/finance/reminders": "Manual Due Reminders",
-  "/admin/fee-reminders": "Auto Fee Reminders",
   "/admin/fee-concessions": "Fee Concessions",
   "/admin/salary": "Salary & Payroll",
   "/admin/notifications": "Communication",
   "/admin/messages": "Parent Messages",
-  "/admin/communications": "SMS & WhatsApp",
+  "/admin/communications": "Bulk SMS & WhatsApp",
   "/admin/calendar": "Staff Attendance Calendar",
   "/admin/holidays": "Holidays",
   "/admin/settings/academic-years": "Academic Years",
@@ -277,6 +311,7 @@ const pageTitles: Record<string, string> = {
   "/admin/settings/activity-logs": "Activity Log",
   "/admin/biometric": "Biometric Devices",
   "/admin/report-cards": "Report Cards",
+  "/admin/report-cards/templates": "Report Card Templates",
   "/admin/homework": "Homework",
   "/admin/timetable": "Timetable",
   "/admin/certificates": "Certificates",
@@ -427,9 +462,10 @@ function AccordionGroupNav({
     if (flyoutTimerRef.current) clearTimeout(flyoutTimerRef.current);
     if (anchorRef.current && typeof window !== "undefined") {
       const rect = anchorRef.current.getBoundingClientRect();
-      const estimatedHeight = Math.min(window.innerHeight - 24, group.items.length * 38 + 78);
+      const headerAndPadding = 96;
+      const estimatedHeight = Math.min(window.innerHeight - 24, group.items.length * 42 + headerAndPadding);
       const clampedTop = Math.max(12, Math.min(Math.round(rect.top), window.innerHeight - estimatedHeight - 12));
-      const maxBodyHeight = Math.max(140, window.innerHeight - clampedTop - 84);
+      const maxBodyHeight = Math.max(140, window.innerHeight - clampedTop - headerAndPadding - 12);
       setFlyoutCoords({
         left: Math.round(rect.right + 8),
         top: clampedTop,
@@ -485,15 +521,15 @@ function AccordionGroupNav({
             <div
               onMouseEnter={openFlyout}
               onMouseLeave={closeFlyoutSoon}
-              className="fixed z-[120] w-64 rounded-2xl border border-border bg-card p-2 text-card-foreground shadow-2xl"
-              style={{ left: flyoutCoords.left, top: flyoutCoords.top }}
+              className="fixed z-[120] flex w-64 flex-col rounded-2xl border border-border bg-card p-2 text-card-foreground shadow-2xl"
+              style={{ left: flyoutCoords.left, top: flyoutCoords.top, maxHeight: "calc(100vh - 24px)" }}
             >
-              <div className="border-b border-border px-2.5 py-2">
+              <div className="shrink-0 border-b border-border px-2.5 py-2">
                 <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">{group.eyebrow}</p>
                 <p className="text-sm font-extrabold text-foreground">{group.label}</p>
               </div>
               <div
-                className="flyout-scroll mt-1.5 space-y-0.5 overflow-y-auto pr-1"
+                className="flyout-scroll mt-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1"
                 style={{ maxHeight: `${flyoutCoords.maxBodyHeight}px` }}
               >
                 {group.items.map((item) => {
@@ -696,7 +732,16 @@ function HeaderDateLabel({ now }: { now: Date | null }) {
 }
 
 function ActiveSchoolBadge() {
-  const { schools, activeSchool, activeSchoolId, setActiveSchoolId } = useOptionalActiveSchool();
+  const {
+    schools,
+    activeSchool,
+    activeSchoolId,
+    setActiveSchoolId,
+    branches,
+    activeBranch,
+    activeBranchId,
+    setActiveBranchId
+  } = useOptionalActiveSchool();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -708,52 +753,109 @@ function ActiveSchoolBadge() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  if (schools.length === 0) return null;
+  if (schools.length === 0 && branches.length === 0) return null;
+
+  const badgeLabel = activeBranch
+    ? activeBranch.code || activeBranch.name
+    : activeSchool
+      ? activeSchool.code || activeSchool.name
+      : "All Branches";
 
   return (
     <div className="relative hidden lg:block shrink-0" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-10 max-w-[160px] items-center gap-2 rounded-xl border border-border bg-card px-3 text-left shadow-sm transition hover:border-primary/40"
-        title="Switch active school campus"
+        className="flex h-10 max-w-[190px] items-center gap-2 rounded-xl border border-border bg-card px-3 text-left shadow-sm transition hover:border-primary/40"
+        title={activeBranch ? `Active branch: ${activeBranch.name}` : "Switch active campus or branch"}
       >
         <Building2 size={15} className="shrink-0 text-primary" />
         <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-foreground">
-          {activeSchool ? activeSchool.code || activeSchool.name : "Campus"}
+          {badgeLabel}
         </span>
         <ChevronDown size={14} className={`shrink-0 text-muted-foreground transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-card p-2 shadow-xl">
-          <p className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Switch active campus</p>
-          <div className="mt-1 max-h-48 overflow-y-auto space-y-0.5">
-            {schools.map((school) => (
-              <button
-                key={school.id}
-                type="button"
-                disabled={school.status === "suspended"}
-                onClick={() => {
-                  setActiveSchoolId(school.id);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-muted disabled:opacity-50 ${
-                  activeSchoolId === school.id ? "bg-accent font-bold text-accent-foreground" : "font-medium text-foreground"
-                }`}
-              >
-                <span className={`h-2 w-2 shrink-0 rounded-full ${school.status === "suspended" ? "bg-[#ed515d]" : "bg-[#13a961]"}`} />
-                <span className="flex-1 truncate">{school.name}</span>
-                <span className="text-[10px] font-mono text-muted-foreground">{school.code}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-1 border-t border-border pt-1.5">
+        <div className="absolute right-0 top-full z-50 mt-1 w-72 rounded-xl border border-border bg-card p-2 shadow-xl">
+          {schools.length > 0 && (
+            <>
+              <p className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Active Campus</p>
+              <div className="mt-1 max-h-36 overflow-y-auto space-y-0.5">
+                {schools.map((school) => (
+                  <button
+                    key={school.id}
+                    type="button"
+                    disabled={school.status === "suspended"}
+                    onClick={() => {
+                      setActiveSchoolId(school.id);
+                      setOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-muted disabled:opacity-50 ${
+                      activeSchoolId === school.id ? "bg-accent font-bold text-accent-foreground" : "font-medium text-foreground"
+                    }`}
+                  >
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${school.status === "suspended" ? "bg-[#ed515d]" : "bg-[#13a961]"}`} />
+                    <span className="flex-1 truncate">{school.name}</span>
+                    <span className="text-[10px] font-mono text-muted-foreground">{school.code}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {branches.length > 0 && (
+            <>
+              <p className={`px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground ${schools.length > 0 ? "mt-2 border-t border-border pt-2" : ""}`}>
+                Switch Branch
+              </p>
+              <div className="mt-1 max-h-44 overflow-y-auto space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveBranchId("");
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-muted ${
+                    !activeBranchId ? "bg-accent font-bold text-accent-foreground" : "font-medium text-foreground"
+                  }`}
+                >
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                  <span className="flex-1 truncate">All Branches (Combined)</span>
+                </button>
+                {branches.map((branch) => (
+                  <button
+                    key={branch.id}
+                    type="button"
+                    disabled={!branch.isActive}
+                    onClick={() => {
+                      setActiveBranchId(branch.id);
+                      setOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-muted disabled:opacity-50 ${
+                      activeBranchId === branch.id ? "bg-accent font-bold text-accent-foreground" : "font-medium text-foreground"
+                    }`}
+                  >
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${branch.isActive ? "bg-[#13a961]" : "bg-[#d0d5e8]"}`} />
+                    <span className="flex-1 truncate">{branch.name}</span>
+                    <span className="text-[10px] font-mono text-muted-foreground">{branch.code}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="mt-1.5 flex items-center gap-1 border-t border-border pt-1.5">
+            <Link
+              href="/admin/branches"
+              onClick={() => setOpen(false)}
+              className="flex-1 rounded-lg px-2 py-1.5 text-center text-xs font-bold text-primary hover:bg-muted"
+            >
+              Branches
+            </Link>
             <Link
               href="/admin/schools"
               onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-1.5 text-center text-xs font-bold text-primary hover:bg-muted"
+              className="flex-1 rounded-lg px-2 py-1.5 text-center text-xs font-bold text-primary hover:bg-muted"
             >
-              Manage Schools
+              Schools
             </Link>
           </div>
         </div>
@@ -965,12 +1067,33 @@ function OfflineBanner() {
   );
 }
 
+function HeaderContentFrame({
+  pathname,
+  contentRef,
+  children
+}: {
+  pathname: string;
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  children: React.ReactNode;
+}) {
+  const { activeSchoolId, activeBranchId } = useOptionalActiveSchool();
+  return (
+    <div
+      key={`${pathname}:${activeSchoolId}:${activeBranchId}`}
+      id="main-content"
+      ref={contentRef}
+      tabIndex={-1}
+      className="page-enter min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[76px] outline-none md:pb-0 print:overflow-visible print:pb-0 print:opacity-100"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const title = pathname.startsWith("/admin/finance")
-    ? "Finance / Accounts"
-    : pageTitles[pathname] ?? "Administration";
+  const title = resolvePageTitle(pathname, pageTitles, adminNavigationGroups);
   const contentRef = useRef<HTMLDivElement>(null);
   const previousPathRef = useRef(pathname);
   useEffect(() => {
@@ -2016,13 +2139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <div
-          key={pathname}
-          id="main-content"
-          ref={contentRef}
-          tabIndex={-1}
-          className="page-enter min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[76px] outline-none md:pb-0 print:overflow-visible print:pb-0 print:opacity-100"
-        >
+        <HeaderContentFrame pathname={pathname} contentRef={contentRef}>
           <ErrorBoundary resetKey={pathname}>
             {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : routeDenied ? <AccessDeniedState module={currentModule} homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : <>{children}</>}
           </ErrorBoundary>
@@ -2054,7 +2171,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="text-xs font-medium text-muted-foreground">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
             </footer>
           )}
-        </div>
+        </HeaderContentFrame>
       </main>
 
       {/* Mobile bottom tab bar — quick access to the essentials */}

@@ -9,6 +9,7 @@ import {
   makeTeacherDocumentId,
   serializeTeacherDoc
 } from "@/lib/teacherAdmin";
+import { isTeachingStaff } from "@/lib/staffCategory";
 
 export async function GET(req: Request) {
   try {
@@ -25,8 +26,9 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const query = searchParams.get("q")?.trim().toLowerCase() ?? "";
-    const rawPageSize = Number(searchParams.get("pageSize") ?? "50");
-    const limit = Math.min(Math.max(Number.isFinite(rawPageSize) ? rawPageSize : 50, 1), 100);
+    const excludeDrivers = searchParams.get("excludeDrivers") === "1";
+    const rawPageSize = Number(searchParams.get("pageSize") ?? searchParams.get("limit") ?? "50");
+    const limit = Math.min(Math.max(Number.isFinite(rawPageSize) ? rawPageSize : 50, 1), 200);
     const cursor = searchParams.get("cursor")?.trim() ?? "";
 
     const db = adminDb();
@@ -44,10 +46,51 @@ export async function GET(req: Request) {
     }
     const snapshot = await baseQuery.limit(limit + 1).get();
 
+    const driverUids = new Set<string>();
+    const driverIds = new Set<string>();
+    const driverEmployeeIds = new Set<string>();
+    if (excludeDrivers) {
+      const [driverUsersSnap, driversSnap] = await Promise.all([
+        db.collection("users").where("role", "==", "driver").limit(200).get().catch(() => null),
+        db.collection("drivers").limit(200).get().catch(() => null)
+      ]);
+      driverUsersSnap?.docs.forEach((doc) => {
+        driverUids.add(doc.id);
+        const data = doc.data() as Record<string, unknown>;
+        if (typeof data.employeeId === "string" && data.employeeId.trim()) {
+          driverEmployeeIds.add(data.employeeId.trim().toLowerCase());
+        }
+        if (typeof data.teacherId === "string" && data.teacherId.trim()) {
+          driverIds.add(data.teacherId.trim());
+        }
+      });
+      driversSnap?.docs.forEach((doc) => {
+        driverIds.add(doc.id);
+        const data = doc.data() as Record<string, unknown>;
+        if (typeof data.uid === "string" && data.uid.trim()) {
+          driverUids.add(data.uid.trim());
+        }
+        if (typeof data.employeeId === "string" && data.employeeId.trim()) {
+          driverEmployeeIds.add(data.employeeId.trim().toLowerCase());
+        }
+      });
+    }
+
     const teachers = snapshot.docs
       .slice(0, limit)
       .map(serializeTeacherDoc)
       .filter((teacher) => {
+        if (excludeDrivers) {
+          const empLower = String(teacher.employeeId ?? "").trim().toLowerCase();
+          if (
+            !isTeachingStaff(teacher) ||
+            (teacher.uid && driverUids.has(teacher.uid)) ||
+            driverIds.has(teacher.id) ||
+            (empLower && driverEmployeeIds.has(empLower))
+          ) {
+            return false;
+          }
+        }
         if (!query) return true;
         // Range scan matches name prefixes; also accept employee/subject hits.
         return `${teacher.fullName} ${teacher.employeeId} ${teacher.subject}`.toLowerCase().includes(query);

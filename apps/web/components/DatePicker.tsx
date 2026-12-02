@@ -174,6 +174,12 @@ export function DatePicker({
       {open && (
         <div
           role="dialog"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
           className={`absolute top-[calc(100%+6px)] z-50 w-72 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 shadow-[0_14px_34px_rgb(var(--shadow-rgb)/0.18)] ${iconOnly ? "right-0" : "left-0"}`}
         >
           <div className="mb-2 flex items-center justify-between">
@@ -186,6 +192,12 @@ export function DatePicker({
                 type="number"
                 className="w-16 rounded-lg border border-transparent bg-transparent text-center font-extrabold outline-none focus:border-[hsl(var(--ring))]"
                 value={viewYear}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
                 onChange={(e) => {
                   const y = Number(e.target.value);
                   if (y >= 1900 && y <= 2200) setViewYear(y);

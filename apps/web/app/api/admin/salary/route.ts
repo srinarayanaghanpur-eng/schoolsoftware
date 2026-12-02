@@ -17,6 +17,7 @@ import { serializeDoc, startTimer, json } from "@/lib/apiUtils";
 import { getSchoolSettings } from "@/lib/firestoreServer";
 import { logPayrollAccessAudit, requirePayrollAccess } from "@/lib/payrollAccess";
 import { writeAuditLog } from "@/lib/auditLog";
+import { classifyStaffCategory } from "@/lib/staffCategory";
 
 function salaryDocId(month: string, teacherId: string) {
   return `${month}_${teacherId}`;
@@ -90,14 +91,40 @@ export async function GET(req: Request) {
     }
 
     const dbTimer = startTimer();
-    const [snapshot, teachersSnapshot] = await Promise.all([
+    const [snapshot, teachersSnapshot, driversSnap, driverUsersSnap] = await Promise.all([
       db.collection("salary_reports").where("month", "==", month).limit(1000).get(),
-      db.collection("teachers").where("status", "==", "active").limit(1000).get()
+      db.collection("teachers").where("status", "==", "active").limit(1000).get(),
+      db.collection("drivers").limit(500).get().catch(() => null),
+      db.collection("users").where("role", "==", "driver").limit(200).get().catch(() => null)
     ]);
     const dbMs = dbTimer();
     const activeTeachers = teachersSnapshot.docs.map((doc) => serializeDoc<Teacher>(doc));
     const activeTeacherIds = new Set(activeTeachers.map((teacher) => teacher.id));
+    const activeTeacherById = new Map(activeTeachers.map((teacher) => [teacher.id, teacher]));
     const activeTeacherNames = new Map(activeTeachers.map((teacher) => [teacher.id, teacher.fullName]));
+    const driverUids = new Set<string>();
+    const driverIds = new Set<string>();
+    const driverEmployeeIds = new Set<string>();
+    driverUsersSnap?.docs.forEach((doc) => {
+      driverUids.add(doc.id);
+      const data = doc.data() as Record<string, unknown>;
+      if (typeof data.employeeId === "string" && data.employeeId.trim()) {
+        driverEmployeeIds.add(data.employeeId.trim().toLowerCase());
+      }
+      if (typeof data.teacherId === "string" && data.teacherId.trim()) {
+        driverIds.add(data.teacherId.trim());
+      }
+    });
+    driversSnap?.docs.forEach((doc) => {
+      driverIds.add(doc.id);
+      const data = doc.data() as Record<string, unknown>;
+      if (typeof data.uid === "string" && data.uid.trim()) {
+        driverUids.add(data.uid.trim());
+      }
+      if (typeof data.employeeId === "string" && data.employeeId.trim()) {
+        driverEmployeeIds.add(data.employeeId.trim().toLowerCase());
+      }
+    });
 
     // normalizeSalaryReport recomputes deduction/netPayable from the safety
     // formula. This protects against legacy stored docs where a teacher had
@@ -108,10 +135,29 @@ export async function GET(req: Request) {
       .map((doc) => normalizeSalaryReport(serializeDoc<SalaryReport>(doc)))
       .filter((report) => activeTeacherIds.has(report.teacherId))
       .map((report) => {
+        const teacher = activeTeacherById.get(report.teacherId);
         const teacherName = activeTeacherNames.get(report.teacherId);
-        return teacherName && report.teacherName !== teacherName
-          ? normalizeSalaryReport({ ...report, teacherName })
-          : report;
+        const namedReport =
+          teacherName && report.teacherName !== teacherName
+            ? normalizeSalaryReport({ ...report, teacherName })
+            : report;
+        const empLower = String(namedReport.employeeId ?? teacher?.employeeId ?? "").trim().toLowerCase();
+        const isLinkedDriver =
+          Boolean(teacher?.uid && driverUids.has(teacher.uid)) ||
+          driverIds.has(namedReport.teacherId) ||
+          Boolean(empLower && driverEmployeeIds.has(empLower)) ||
+          Boolean(teacher?.driverId);
+        const staffCategory = isLinkedDriver
+          ? "driver"
+          : classifyStaffCategory({
+              ...(teacher ?? {}),
+              subject: namedReport.subject || teacher?.subject
+            });
+        return {
+          ...namedReport,
+          staffCategory,
+          staffRole: isLinkedDriver ? "driver" : teacher?.role || staffCategory
+        };
       })
       .sort((a, b) => a.teacherName.localeCompare(b.teacherName));
 

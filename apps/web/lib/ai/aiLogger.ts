@@ -35,18 +35,11 @@ export async function getAiLogs(params: {
   status?: string;
 }): Promise<{ logs: Array<Record<string, unknown>>; nextCursor: string | null }> {
   const db = adminDb();
-  let query: FirebaseFirestore.Query = db.collection("aiLogs").where("schoolId", "==", params.schoolId);
+  const pageSize = Math.min(Math.max(params.limit || 25, 1), 100);
 
-  if (params.feature) {
-    query = query.where("feature", "==", params.feature);
-  }
-  if (params.status) {
-    query = query.where("status", "==", params.status);
-  }
-
-  query = query.orderBy("createdAt", "desc");
-
-  const pageSize = Math.min(params.limit || 25, 100);
+  // Query by createdAt desc only and filter schoolId/feature/status in memory
+  // so Firestore never fails with HTTP 400 (FAILED_PRECONDITION) on missing composite indexes.
+  let query: FirebaseFirestore.Query = db.collection("aiLogs").orderBy("createdAt", "desc");
 
   if (params.cursor) {
     const cursorDoc = await db.collection("aiLogs").doc(params.cursor).get();
@@ -55,12 +48,24 @@ export async function getAiLogs(params: {
     }
   }
 
-  const snapshot = await query.limit(pageSize + 1).get();
-  const logs = snapshot.docs.slice(0, pageSize).map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  }));
-  const nextCursor = snapshot.docs.length > pageSize ? snapshot.docs[pageSize - 1].id : null;
+  const batchLimit = Math.min(pageSize * 6, 300);
+  const snapshot = await query.limit(batchLimit).get();
+  const filtered: Array<Record<string, unknown> & { id: string }> = [];
+  let lastScannedId: string | null = null;
+
+  for (const doc of snapshot.docs) {
+    lastScannedId = doc.id;
+    const row = doc.data() as Record<string, unknown>;
+    if (params.schoolId && row.schoolId && String(row.schoolId) !== params.schoolId) continue;
+    if (params.feature && String(row.feature || "") !== params.feature) continue;
+    if (params.status && String(row.status || "") !== params.status) continue;
+    filtered.push({ id: doc.id, ...row });
+    if (filtered.length >= pageSize + 1) break;
+  }
+
+  const hasMore = filtered.length > pageSize || (snapshot.docs.length >= batchLimit && Boolean(lastScannedId));
+  const logs = filtered.slice(0, pageSize);
+  const nextCursor = hasMore && logs.length > 0 ? logs[logs.length - 1].id : null;
 
   return { logs, nextCursor };
 }

@@ -13,7 +13,7 @@ const PORT_SCAN_LIMIT = 50;
 // office PCs never need the Firebase Admin service-account key. Set
 // ERP_APP_URL to override the URL, or ERP_APP_URL=local to force the bundled
 // local Next.js server (development / offline fallback).
-const DEFAULT_HOSTED_URL = "https://schoolsoftware-two.vercel.app";
+const DEFAULT_HOSTED_URL = "https://snhssoftware.vercel.app";
 const ENV_APP_URL = String(process.env.ERP_APP_URL || "").trim();
 const REMOTE_APP_URL =
   ENV_APP_URL === "local" ? "" : ENV_APP_URL || (app.isPackaged ? DEFAULT_HOSTED_URL : "");

@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { ROLE_LABELS } from "@sri-narayana/shared";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { serializeDoc, json } from "@/lib/apiUtils";
+import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 import {
   PAYROLL_ACCESS_REQUEST_COLLECTION,
   buildPayrollAccessContext,
@@ -146,5 +147,14 @@ export async function POST(req: Request) {
   });
 
   const request = await readPayrollAccessRequest(context);
+  void sendTelegramApprovalAlert({
+    source: "payroll_access",
+    sourceId: id,
+    category: "payroll_unlock",
+    title: `Payroll Unlock — ${userLabel(token)}`,
+    requestedBy: userLabel(token),
+    description: reason || "Accountant requested daily payroll module access",
+    details: [`Date: ${context.dateKey}`, `Branch: ${context.branchId}`]
+  });
   return json({ ok: true, access: "locked", status: "pending", request });
 }

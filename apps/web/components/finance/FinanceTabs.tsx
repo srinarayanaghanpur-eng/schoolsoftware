@@ -1,19 +1,30 @@
 "use client";
 
-export function FinanceTabs({ tabs, active, onChange }: {
+export function FinanceTabs({
+  tabs,
+  active,
+  onChange
+}: {
   tabs: { id: string; label: string }[];
   active: string;
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-[#e2e8f0]" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
+    <div
+      className="flex gap-1.5 overflow-x-auto rounded-2xl border border-border bg-card p-1.5 shadow-sm"
+      role="tablist"
+      style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+    >
       {tabs.map((tab) => (
         <button
           key={tab.id}
-          className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-sm font-bold transition border-b-2 -mb-px ${
+          type="button"
+          role="tab"
+          aria-selected={active === tab.id}
+          className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
             active === tab.id
-              ? "border-[#2563eb] text-[#2563eb]"
-              : "border-transparent text-[#64748b] hover:text-[#1e293b]"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
           }`}
           onClick={() => onChange(tab.id)}
         >
@@ -26,11 +37,12 @@ export function FinanceTabs({ tabs, active, onChange }: {
 
 export const FINANCE_TABS = [
   { id: "overview", label: "Overview" },
+  { id: "suite", label: "All Finance Modules" },
   { id: "collection", label: "Fee Collection" },
   { id: "payments", label: "Payments" },
   { id: "dues", label: "Dues" },
   { id: "expenses", label: "Expenses" },
   { id: "settlements", label: "Settlements" },
   { id: "receipts", label: "Receipts" },
-  { id: "transfers", label: "Bank Transfers" },
+  { id: "transfers", label: "Bank Transfers" }
 ];

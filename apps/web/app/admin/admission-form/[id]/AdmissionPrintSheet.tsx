@@ -59,7 +59,7 @@ export function AdmissionPrintSheet({
                   className="af-photo-img"
                 />
               ) : (
-              <div className="af-photo-placeholder">
+              <div className="af-photo-placeholder px-1 text-center leading-tight">
                 <span>STUDENT PHOTOGRAPH</span>
                 <span>(affix passport-size photo)</span>
               </div>

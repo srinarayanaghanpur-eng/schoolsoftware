@@ -1,25 +1,6 @@
 import { json } from "@/lib/apiUtils";
-import { FieldValue } from "firebase-admin/firestore";
-import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import {
-  PAYROLL_ACCESS_REQUEST_COLLECTION,
-  logPayrollAccessAudit,
-  resolvePayrollRole,
-  type PayrollAccessContext,
-  type PayrollApprovalStatus
-} from "@/lib/payrollAccess";
-
-function contextFromRequest(data: Record<string, unknown>): PayrollAccessContext {
-  return {
-    accountantUserId: String(data.accountantUserId ?? ""),
-    sessionId: String(data.sessionId ?? ""),
-    sessionAuthTime: Number(data.sessionAuthTime ?? 0),
-    schoolId: String(data.schoolId ?? data.school_id ?? "default-school"),
-    branchId: String(data.branchId ?? data.branch_id ?? "default-branch"),
-    academicYearId: String(data.academicYearId ?? data.academic_year_id ?? "none"),
-    dateKey: String(data.dateKey ?? data.date ?? "")
-  };
-}
+import { verifyBearerToken } from "@/lib/firebaseAdmin";
+import { decidePayrollAccessRequest, resolvePayrollRole } from "@/lib/payrollAccess";
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const token = await verifyBearerToken(req);
@@ -34,39 +15,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return json({ ok: false, error: "Action must be approve or reject" }, { status: 400 });
   }
 
-  const docRef = adminDb().collection(PAYROLL_ACCESS_REQUEST_COLLECTION).doc(params.id);
-  const snapshot = await docRef.get();
-  if (!snapshot.exists) {
-    return json({ ok: false, error: "Payroll approval request not found" }, { status: 404 });
-  }
-
-  const now = new Date().toISOString();
-  const data = snapshot.data() ?? {};
-  const nextStatus: PayrollApprovalStatus = action === "approve" ? "approved" : "rejected";
-  const adminNote = typeof body.adminNote === "string" ? body.adminNote.trim() : "";
-  const context = contextFromRequest(data);
-
-  await docRef.set(
-    {
-      status: nextStatus,
-      adminNote,
-      reviewedAt: now,
-      reviewedBy: token.uid,
-      ...(action === "approve" ? { approvedAt: now, approvedBy: token.uid } : { rejectedAt: now, rejectedBy: token.uid }),
-      updatedAt: now,
-      updatedAtServer: FieldValue.serverTimestamp()
-    },
-    { merge: true }
-  );
-
-  await logPayrollAccessAudit({
-    action: action === "approve" ? "admin_approved" : "admin_rejected",
-    actor: token,
-    actorRole: role,
-    context,
+  const result = await decidePayrollAccessRequest({
     requestId: params.id,
-    metadata: { adminNote }
+    action,
+    actorUid: token.uid,
+    actorRole: role,
+    adminNote: typeof body.adminNote === "string" ? body.adminNote : ""
   });
 
-  return json({ ok: true, id: params.id, status: nextStatus });
+  if (!result.ok) {
+    return json({ ok: false, error: result.error }, { status: result.statusCode });
+  }
+
+  return json({ ok: true, id: params.id, status: result.status });
 }

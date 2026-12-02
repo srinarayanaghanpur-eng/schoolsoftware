@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminNavigationGroups, resolveActiveNav } from "./navigation";
+import { adminNavigationGroups, resolveActiveNav, resolvePageTitle } from "./navigation";
+import { FINANCE_MODULE_DIRECTORY } from "./financeModules";
 
 test("resolveActiveNav assigns staff-loans and HR masters to staff, never admin/Setup & Masters", () => {
   const loans = resolveActiveNav("/admin/masters/staff-loans", adminNavigationGroups);
@@ -42,4 +43,44 @@ test("resolveActiveNav selects exact sub-routes instead of parent overview links
     resolveActiveNav("/admin/ai-agent", adminNavigationGroups),
     { groupId: "insights", itemHref: "/admin/ai-agent" }
   );
+});
+
+test("resolvePageTitle resolves exact, prefix, and searchItem titles instead of falling back to Administration", () => {
+  const titles = {
+    "/admin/students": "Students",
+    "/admin/student": "Student Profile",
+    "/admin/finance": "Finance / Accounts",
+    "/admin/finance/carry-forward": "Fees Carry Forward",
+    "/admin/masters": "Setup & Masters",
+    "/admin/masters/staff-loans": "Staff Loans & Advances",
+    "/admin/report-cards/templates": "Report Card Templates",
+    "/portal": "Dashboard"
+  };
+
+  assert.equal(resolvePageTitle("/admin/students/class-8", titles, adminNavigationGroups), "Students");
+  assert.equal(resolvePageTitle("/admin/student/stu_123", titles, adminNavigationGroups), "Student Profile");
+  assert.equal(resolvePageTitle("/admin/finance/carry-forward", titles, adminNavigationGroups), "Fees Carry Forward");
+  assert.equal(resolvePageTitle("/admin/masters/staff-loans", titles, adminNavigationGroups), "Staff Loans & Advances");
+  assert.equal(resolvePageTitle("/admin/masters/exam-types", titles, adminNavigationGroups), "Exam Types");
+  assert.equal(resolvePageTitle("/admin/report-cards/templates", titles, adminNavigationGroups), "Report Card Templates");
+  assert.equal(resolvePageTitle("/portal/unknown", titles, adminNavigationGroups), "Portal");
+});
+
+test("FINANCE_MODULE_DIRECTORY surfaces all finance modules cleanly with distinct hrefs", () => {
+  const hrefs = FINANCE_MODULE_DIRECTORY.map((entry) => entry.href);
+  assert.equal(new Set(hrefs).size, hrefs.length);
+  for (const required of [
+    "/admin/finance/trial-balance",
+    "/admin/finance/profit-loss",
+    "/admin/finance/cash-book",
+    "/admin/finance/branch-accounts",
+    "/admin/finance/deleted-bills",
+    "/admin/finance/reminders",
+    "/admin/fee-reminders",
+    "/admin/fee-reports"
+  ]) {
+    assert.ok(hrefs.includes(required), `Expected ${required} in FINANCE_MODULE_DIRECTORY`);
+  }
+  assert.equal(resolvePageTitle("/admin/finance/trial-balance", {}, adminNavigationGroups), "Trial Balance");
+  assert.equal(resolvePageTitle("/admin/finance/deleted-bills", {}, adminNavigationGroups), "Deleted & Cancelled Bills");
 });

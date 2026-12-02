@@ -707,6 +707,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ===== Telegram admin approvals configuration & callback tokens =====
+    // Secrets (bot token, webhook secret, chat allowlist, mappings) stay
+    // strictly server-side via Admin SDK. Never expose to client SDK.
+    match /telegram_admin_settings/{id} {
+      allow read, write: if false;
+    }
+    match /telegram_callback_refs/{id} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

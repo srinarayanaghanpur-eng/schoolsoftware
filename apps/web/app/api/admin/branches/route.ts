@@ -1,4 +1,4 @@
-import { requireAdmin, json } from "@/lib/apiUtils";
+import { requireAdmin, requireAnyPermission, json } from "@/lib/apiUtils";
 import { getBranchById, getBranches, createBranch, updateBranch } from "@/lib/branchContext";
 import { writeAuditLog } from "@/lib/auditLog";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
@@ -12,9 +12,9 @@ export async function GET(req: Request) {
     const portalGate = await requirePortalFeature((c) => c.modules.multiSchool);
     if (portalGate) return portalGate;
 
-    const decodedToken = await requireAdmin(req);
+    const decodedToken = await requireAnyPermission(req, ["settings.view", "schools.view", "fees.view"]);
     if (!decodedToken) {
-      return json({ ok: false, error: "Admin access required" }, { status: 403 });
+      return json({ ok: false, error: "Access denied" }, { status: 403 });
     }
 
     const branches = await getBranches();

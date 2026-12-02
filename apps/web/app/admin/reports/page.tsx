@@ -1023,7 +1023,7 @@ export default function ReportsPage() {
         )}
 
         {categories.length > 0 && (
-          <div className="card flex gap-2 overflow-x-auto p-2">
+          <div className="card flex flex-wrap gap-2 p-2">
             {categories.map((key) => {
               const meta = CATEGORY_META[key];
               const Icon = meta.icon;

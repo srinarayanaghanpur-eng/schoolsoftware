@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -28,6 +29,7 @@ const statusStyles: Record<string, string> = {
 
 export default function ReportCardsPage() {
   const { hasPermission } = useAdminSession();
+  const popup = usePopup();
   const { years, selectedYear } = useAcademicYears();
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,6 +128,10 @@ export default function ReportCardsPage() {
                         const data = await adminApiRequest<{ ok: true; reportCards: unknown[] }>(
                           `/api/admin/exams/${exam.id}/report-card`
                         );
+                        if (!Array.isArray(data.reportCards) || data.reportCards.length === 0) {
+                          popup.info("No data to export", `No report cards have been generated yet for ${exam.name}.`);
+                          return;
+                        }
                         const blob = new Blob(
                           [JSON.stringify(data.reportCards, null, 2)],
                           { type: "application/json" }

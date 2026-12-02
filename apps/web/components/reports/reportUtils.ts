@@ -2,7 +2,8 @@ export type ReportRow = Record<string, unknown>;
 
 const AMOUNT_KEY = /amount|paid|due|fee|total|collected|outstanding|balance|loan|emi|profit|income|expense|salary|deduction|bonus|net|pending|overdue|receivable|payable|advance/i;
 const COUNT_KEY = /count|students|transactions|days|emis|loans/i;
-const SKIP_TOTAL_KEY = /percentage|percent|share|number|id|month|year|date|status|mode|class|section|name|company|vehicle|average/i;
+const SKIP_ID_KEY = /(?:^id$|Id$|^id_|_id$)/;
+const SKIP_TOTAL_KEY = /percentage|percent|share|number|month|year|date|status|mode|class|section|name|company|vehicle|average/i;
 
 export function prettifyKey(key: string) {
   return key
@@ -16,11 +17,11 @@ export function isAmountColumn(key: string) {
 }
 
 export function isCountColumn(key: string) {
-  return COUNT_KEY.test(key) && !/percentage|percent|share|number|id/i.test(key);
+  return COUNT_KEY.test(key) && !SKIP_ID_KEY.test(key) && !/percentage|percent|share|number/i.test(key);
 }
 
 export function isSummableColumn(key: string) {
-  if (SKIP_TOTAL_KEY.test(key)) return false;
+  if (SKIP_ID_KEY.test(key) || SKIP_TOTAL_KEY.test(key)) return false;
   return isAmountColumn(key) || isCountColumn(key);
 }
 
@@ -74,10 +75,11 @@ function csvCell(value: unknown) {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function downloadCsv(rows: ReportRow[], fileName: string) {
+export function downloadCsv(rows: ReportRow[], fileName: string): boolean {
   const normalized = normalizeRows(rows);
-  if (normalized.length === 0) return;
+  if (normalized.length === 0) return false;
   const columns = columnsFor(normalized);
+  if (columns.length === 0) return false;
   const csv = [
     columns.map((column) => csvCell(prettifyKey(column))).join(","),
     ...normalized.map((row) => columns.map((column) => csvCell(row[column])).join(","))
@@ -89,13 +91,15 @@ export function downloadCsv(rows: ReportRow[], fileName: string) {
   anchor.download = `${fileName}.csv`;
   anchor.click();
   URL.revokeObjectURL(url);
+  return true;
 }
 
-export async function downloadExcel(rows: ReportRow[], fileName: string, sheetName = "Report") {
+export async function downloadExcel(rows: ReportRow[], fileName: string, sheetName = "Report"): Promise<boolean> {
   const normalized = normalizeRows(rows);
-  if (normalized.length === 0) return;
-  const XLSX = await import("xlsx");
+  if (normalized.length === 0) return false;
   const columns = columnsFor(normalized);
+  if (columns.length === 0) return false;
+  const XLSX = await import("xlsx");
   const exportRows = normalized.map((row) =>
     Object.fromEntries(columns.map((column) => [prettifyKey(column), row[column]]))
   );
@@ -103,6 +107,7 @@ export async function downloadExcel(rows: ReportRow[], fileName: string, sheetNa
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
   XLSX.writeFile(workbook, `${fileName}.xlsx`);
+  return true;
 }
 
 function escapeHtml(value: unknown) {
@@ -215,10 +220,11 @@ export function printHtmlDocument(html: string): boolean {
   return true;
 }
 
-export function printReport(title: string, rows: ReportRow[], meta = "") {
+export function printReport(title: string, rows: ReportRow[], meta = ""): boolean {
   const normalized = normalizeRows(rows);
-  if (normalized.length === 0) return;
+  if (normalized.length === 0) return false;
   const columns = columnsFor(normalized);
+  if (columns.length === 0) return false;
   const tableRows = normalized
     .map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(displayValue(row[column], column))}</td>`).join("")}</tr>`)
     .join("");
@@ -238,5 +244,5 @@ export function printReport(title: string, rows: ReportRow[], meta = "") {
         </table>
       </body>
     </html>`;
-  printHtmlDocument(html);
+  return printHtmlDocument(html);
 }

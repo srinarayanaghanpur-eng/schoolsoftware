@@ -350,7 +350,7 @@ export default function AiAgentPage() {
   }
 
   return (
-    <div className="flex min-h-[600px] h-[calc(100vh-112px)] flex-col overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col">
       {/* Header + Live Sync Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 md:px-7">
         <div>

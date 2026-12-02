@@ -43,7 +43,7 @@ export function ReportTable({
         const value = Number(row[column]);
         return Number.isFinite(value) ? sum + value : sum;
       }, 0);
-      if (total !== 0) next[column] = total;
+      next[column] = Math.round(total * 100) / 100;
     }
     return next;
   }, [columns, normalized]);
@@ -78,13 +78,13 @@ export function ReportTable({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <button type="button" className="btn-secondary" onClick={() => downloadCsv(normalized, fileBase)}>
+        <button type="button" className="btn-secondary" disabled={normalized.length === 0} onClick={() => downloadCsv(normalized, fileBase)}>
           <FileDown size={16} /> CSV
         </button>
-        <button type="button" className="btn-secondary" onClick={exportExcel} disabled={downloading}>
+        <button type="button" className="btn-secondary" onClick={exportExcel} disabled={downloading || normalized.length === 0}>
           <Download size={16} /> {downloading ? "Preparing..." : "Excel"}
         </button>
-        <button type="button" className="btn-secondary" onClick={() => printReport(title, normalized, meta)}>
+        <button type="button" className="btn-secondary" disabled={normalized.length === 0} onClick={() => printReport(title, normalized, meta)}>
           <FileText size={16} /> PDF
         </button>
         <span className="ml-auto text-xs font-semibold text-[#7d86a8]">{normalized.length} row(s)</span>

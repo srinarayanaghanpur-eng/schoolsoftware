@@ -10,7 +10,6 @@ import { PageHeader } from "@/components/PageHeader"; import { usePopup } from "
 import { PaginationControls } from "@/components/PaginationControls";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
-import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 import { uploadFile, getStudentPhotoPath, getDocumentPath } from "@/lib/uploadService";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { useClassSections } from "@/lib/useClassSections";
@@ -122,7 +121,6 @@ const FALLBACK_FEE_BY_CLASS: Record<string, number> = {
 export default function StudentsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
-  const { activeSchoolId } = useOptionalActiveSchool();
   const searchParams = useSearchParams();
   const router = useRouter();
   // This page lives at /admin/students/<class-id> — the class comes from the
@@ -656,7 +654,7 @@ export default function StudentsPage() {
     setNewFeeAmount("");
     setFormData({
       admissionNumber: "",
-      schoolId: activeSchoolId || "",
+      schoolId: "",
       studentName: "",
       // New admissions default to the class shown in this URL.
       class: classFilter,
@@ -1028,26 +1026,26 @@ export default function StudentsPage() {
 
             {/* Desktop: table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[860px]">
+              <table className="w-full min-w-[780px]">
                 <thead className="border-b border-[#edf0f7] bg-[#f7f8fd]">
                 <tr>
-                    <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Admission No.</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Class</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Father Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Phone</th>
-                    <th className="px-6 py-3 text-center text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Actions</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Admission No.</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Name</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Class</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Father Name</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Phone</th>
+                    <th className="px-4 py-3 text-center text-xs font-bold uppercase tracking-[0.03em] text-[#6f7898]">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {students.map((student) => (
                     <tr key={student.id} className="border-b border-[#edf0f7] transition last:border-b-0 hover:bg-[#fafbff]">
-                      <td className="px-6 py-4 text-sm font-bold text-[#303247]">{student.admissionNumber}</td>
-                      <td className="px-6 py-4 text-sm font-semibold text-[#303247]">{student.studentName}</td>
-                      <td className="px-6 py-4 text-sm font-medium text-[#7d86a8]">{student.class}-{student.section}</td>
-                      <td className="px-6 py-4 text-sm font-medium text-[#7d86a8]">{student.fatherName}</td>
-                      <td className="px-6 py-4 text-sm font-medium text-[#7d86a8]">{student.phone}</td>
-                    <td className="px-6 py-4 text-center">
+                      <td className="px-4 py-3 text-sm font-bold text-[#303247]">{student.admissionNumber}</td>
+                      <td className="px-4 py-3 text-sm font-semibold text-[#303247]">{student.studentName}</td>
+                      <td className="px-4 py-3 text-sm font-medium text-[#7d86a8]">{student.class}-{student.section}</td>
+                      <td className="px-4 py-3 text-sm font-medium text-[#7d86a8]">{student.fatherName}</td>
+                      <td className="px-4 py-3 text-sm font-medium text-[#7d86a8]">{student.phone}</td>
+                    <td className="px-4 py-3 text-center">
                       <button onClick={() => router.push(`/admin/student/${student.id}`)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1] hover:bg-[#e3e5ff] mx-auto" title="View student profile">
                         <UserCircle size={16} />
                       </button>

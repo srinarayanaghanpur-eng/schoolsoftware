@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
       ...classData,
       averageAnnualFee:
         classData.totalStudents > 0
-          ? classData.totalFeeAmount / classData.totalStudents
+          ? Math.round((classData.totalFeeAmount / classData.totalStudents) * 100) / 100
           : 0,
       feePaidPercentage:
         classData.totalFeeAmount > 0

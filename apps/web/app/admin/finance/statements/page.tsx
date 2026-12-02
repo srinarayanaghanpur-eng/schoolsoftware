@@ -141,7 +141,7 @@ export default function StatementsPage() {
                 <h3 className="font-bold text-[#1f2136]">Payment History</h3>
                 <div className="flex gap-2">
                   <button onClick={handlePrint} className="btn-secondary"><Printer size={16} /> Print</button>
-                  <button onClick={handleExportCSV} className="btn-secondary"><Download size={16} /> Export</button>
+                  <button onClick={handleExportCSV} disabled={payments.length === 0} title={payments.length === 0 ? "No payments to export" : undefined} className="btn-secondary"><Download size={16} /> Export</button>
                 </div>
               </div>
               <div className="overflow-x-auto">

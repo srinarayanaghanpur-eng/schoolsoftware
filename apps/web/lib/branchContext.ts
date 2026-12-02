@@ -45,6 +45,9 @@ export async function updateBranch(id: string, data: Partial<BranchInfo>): Promi
   });
 }
 
+import { resolveBranchIdFromRequest } from "./branchRequest";
+export { resolveBranchIdFromRequest };
+
 export function scopeQueryByBranch<T extends { branch?: string }>(
   query: FirebaseFirestore.Query,
   branchId?: string

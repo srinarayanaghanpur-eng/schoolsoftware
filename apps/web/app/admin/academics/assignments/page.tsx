@@ -21,7 +21,18 @@ type Assignment = {
   periodsPerWeek?: number;
 };
 
-type Teacher = { id: string; fullName?: string; subject?: string };
+import { isTeachingStaff } from "@/lib/staffCategory";
+
+type Teacher = {
+  id: string;
+  fullName?: string;
+  subject?: string;
+  role?: string;
+  staffCategory?: string;
+  driverId?: string;
+  designation?: string;
+  department?: string;
+};
 type Subject = { id: string; name: string; className?: string };
 
 const kindLabels: Record<Assignment["kind"], string> = {
@@ -58,7 +69,7 @@ export default function SubjectAssignmentsPage() {
     try {
       const [assignmentData, teacherData, subjectData] = await Promise.all([
         adminApiRequest<{ assignments: Assignment[] }>("/api/admin/subject-assignments"),
-        adminApiRequest<{ teachers: Teacher[] }>("/api/admin/teachers?limit=200"),
+        adminApiRequest<{ teachers: Teacher[] }>("/api/admin/teachers?limit=200&excludeDrivers=1"),
         adminApiRequest<{ subjects: Subject[] }>("/api/admin/subjects")
       ]);
       setAssignments(assignmentData.assignments ?? []);
@@ -199,7 +210,7 @@ export default function SubjectAssignmentsPage() {
               Teacher
               <select className="field mt-1" required value={form.teacherId} onChange={(event) => setForm({ ...form, teacherId: event.target.value })}>
                 <option value="">Select teacher</option>
-                {teachers.map((teacher) => (
+                {teachers.filter((teacher) => isTeachingStaff(teacher)).map((teacher) => (
                   <option key={teacher.id} value={teacher.id}>
                     {teacher.fullName}{teacher.subject ? ` · ${teacher.subject}` : ""}
                   </option>

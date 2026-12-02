@@ -4,6 +4,7 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 import { writeAuditLog } from "@/lib/auditLog";
 import { buildTeacherAuthProfile, makeTeacherDocumentId } from "@/lib/teacherAdmin";
+import { normalizeAlertCategory, sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 import type { ApprovalRequest, ApprovalStatus } from "@sri-narayana/shared";
 
 type CreateApprovalParams = {
@@ -17,6 +18,7 @@ type CreateApprovalParams = {
   payload?: Record<string, unknown>;
   branch?: string;
   academicYearId?: string;
+  skipTelegramAlert?: boolean;
 };
 
 export async function createApprovalRequest(params: CreateApprovalParams): Promise<string> {
@@ -56,6 +58,23 @@ export async function createApprovalRequest(params: CreateApprovalParams): Promi
     branch: params.branch,
     academicYearId: params.academicYearId
   });
+
+  if (!params.skipTelegramAlert && !params.payload?.finalStatus) {
+    const payload = params.payload ?? {};
+    const details: string[] = [];
+    if (typeof payload.amount === "number") details.push(`Amount: ₹${payload.amount.toLocaleString("en-IN")}`);
+    if (typeof payload.date === "string" && payload.date) details.push(`Date: ${payload.date}`);
+    if (typeof payload.status === "string" && payload.status) details.push(`Requested Status: ${payload.status}`);
+    void sendTelegramApprovalAlert({
+      source: "approval",
+      sourceId: docRef.id,
+      category: normalizeAlertCategory(params.requestType),
+      title: params.title,
+      requestedBy: params.requestedByName || params.requestedBy,
+      description: params.description,
+      details
+    });
+  }
 
   return docRef.id;
 }
@@ -414,6 +433,20 @@ async function applyApprovalEffect(request: ApprovalRequest, status: ApprovalSta
         await db.collection(collection).doc(request.entityId).set(updateData, { merge: true });
       }
       // On reject, no-op — the request is simply closed.
+      break;
+    }
+    case "attendance_override": {
+      if (status === "approved") {
+        const { applyAttendanceOverrideEffect } = await import("@/lib/telegram/telegramApprovals");
+        const { markSummaryDirty } = await import("@/lib/markSummaryDirty");
+        await applyAttendanceOverrideEffect({
+          entityId: request.entityId,
+          payload: request.payload,
+          reviewedBy: request.reviewedBy,
+          notes: request.notes
+        });
+        await markSummaryDirty("attendance_override").catch(() => undefined);
+      }
       break;
     }
     default:

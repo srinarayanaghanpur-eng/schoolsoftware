@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, json } from "@/lib/apiUtils";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
+import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 
 function timeValue(value: unknown) {
   if (value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") return value.toMillis();
@@ -141,6 +142,20 @@ export async function POST(request: NextRequest) {
       },
       userId,
       timestamp: new Date()
+    });
+
+    void sendTelegramApprovalAlert({
+      source: "concession",
+      sourceId: docRef.id,
+      category: "concession",
+      title: `Fee Concession — ${String(body.studentName || admissionNumber || studentId)}`,
+      requestedBy: String(auth.name || auth.email || auth.uid),
+      description: String(reason || ""),
+      details: [
+        `Type: ${String(concessionType)}`,
+        concessionAmount ? `Amount: ₹${Number(concessionAmount).toLocaleString("en-IN")}` : "",
+        concessionPercent ? `Percent: ${Number(concessionPercent)}%` : ""
+      ].filter(Boolean)
     });
 
     return json(

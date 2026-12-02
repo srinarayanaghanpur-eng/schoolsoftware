@@ -584,8 +584,14 @@ export function StudentFormModal({
                         <h4 className="text-sm font-bold text-[#303247] mb-3">Fee Summary</h4>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           {(() => {
-                            const totalOriginal = formData.feeHeads.reduce((s, h) => s + h.original, 0) || Number(formData.annualEnrollmentFee || 0);
-                            const totalCommitted = formData.feeHeads.reduce((s, h) => s + h.committed, 0) || Number(formData.commitmentFee || 0);
+                            const totalOriginal = formData.feeHeads.length > 0
+                              ? formData.feeHeads.reduce((s, h) => s + h.original, 0)
+                              : Number(formData.annualEnrollmentFee || 0);
+                            const totalCommitted = formData.feeHeads.length > 0
+                              ? formData.feeHeads.reduce((s, h) => s + h.committed, 0)
+                              : formData.commitmentFee.trim() !== ""
+                                ? Number(formData.commitmentFee || 0)
+                                : totalOriginal;
                             const totalConcession = Math.max(0, totalOriginal - totalCommitted);
                             return (
                               <>

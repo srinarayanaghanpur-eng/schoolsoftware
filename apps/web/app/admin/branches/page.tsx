@@ -18,6 +18,7 @@ import {
   X
 } from "lucide-react";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 import type { BranchInfo } from "@sri-narayana/shared";
 
 type BranchForm = {
@@ -65,6 +66,7 @@ function normalizeSearch(value: string) {
 }
 
 export default function BranchesPage() {
+  const { activeBranch, activeBranchId, setActiveBranchId } = useOptionalActiveSchool();
   const [branches, setBranches] = useState<BranchInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
@@ -148,6 +150,7 @@ export default function BranchesPage() {
         });
       }
       closeForm();
+      window.dispatchEvent(new Event("snhs-branches-updated"));
       await fetchBranches();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save branch");
@@ -164,6 +167,10 @@ export default function BranchesPage() {
         method: "PATCH",
         body: JSON.stringify({ id: branch.id, isActive: !branch.isActive })
       });
+      if (branch.isActive && activeBranchId === branch.id) {
+        setActiveBranchId("");
+      }
+      window.dispatchEvent(new Event("snhs-branches-updated"));
       await fetchBranches();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update branch");
@@ -204,6 +211,29 @@ export default function BranchesPage() {
           <p className="text-xs font-extrabold uppercase tracking-[0.08em] text-[#7d86a8]">Inactive</p>
           <p className="mt-2 text-3xl font-extrabold text-[#5d6690]">{summary.inactive}</p>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-xl border border-[#dce1f0] bg-[#f8f9ff] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-[0.08em] text-[#4748a9]">Active Branch Scope</p>
+          <p className="mt-0.5 text-sm font-bold text-[#1f2136]">
+            {activeBranch
+              ? `${activeBranch.name} (${activeBranch.code})`
+              : "All Branches / Main Campus"}
+          </p>
+          <p className="mt-0.5 text-xs font-medium text-[#6f7898]">
+            Use Switch Branch on any active card below or the Campus & Branch switcher in the top header to isolate requests (`x-erp-branch-id`) to a specific branch.
+          </p>
+        </div>
+        {activeBranch && (
+          <button
+            type="button"
+            onClick={() => setActiveBranchId("")}
+            className="shrink-0 rounded-lg border border-[#dce1f0] bg-white px-3.5 py-2 text-xs font-extrabold text-[#303247] transition hover:bg-[#eef0ff] hover:text-[#3033a1]"
+          >
+            Reset to All Branches
+          </button>
+        )}
       </div>
 
       {error && (
@@ -421,6 +451,20 @@ export default function BranchesPage() {
                   <span>Updated: {formatDate(branch.updatedAt)}</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {branch.isActive && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveBranchId(activeBranchId === branch.id ? "" : branch.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
+                        activeBranchId === branch.id
+                          ? "bg-[#4748a9] text-white shadow-sm"
+                          : "border border-[#4748a9]/30 bg-[#eef0ff] text-[#3033a1] hover:bg-[#dfe3ff]"
+                      }`}
+                    >
+                      <CheckCircle size={14} />
+                      {activeBranchId === branch.id ? "Active Branch" : "Switch to Branch"}
+                    </button>
+                  )}
                   <Link href="/admin/finance/branch-accounts" className="inline-flex items-center gap-2 rounded-lg bg-[#eef0ff] px-3 py-2 text-xs font-extrabold text-[#3033a1] transition hover:bg-[#e3e6ff]">
                     Accounts
                     <ExternalLink size={14} />

@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Module } from "@sri-narayana/shared";
+import { FINANCE_MODULE_DIRECTORY } from "./financeModules";
 
 export type NavigationItem = {
   href: string;
@@ -284,14 +285,20 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/fee-challans", label: "Challans", icon: ReceiptIndianRupee, module: "fees" },
       { href: "/admin/finance/invoices", label: "Invoices", icon: FileText, module: "fees" },
       { href: "/admin/fee-concessions", label: "Concessions", icon: ShieldCheck, module: "fees" },
-      { href: "/admin/fee-reminders", label: "Auto Fee Reminders", icon: Bell, module: "fee_reminders" },
+      { href: "/admin/fee-reminders", label: "Auto Reminders (Rules)", icon: Bell, module: "fee_reminders" },
       { href: "/admin/finance/reminders", label: "Manual Due Reminders", icon: MessageSquare, module: "fees" },
       { href: "/admin/finance/expenses", label: "Expenses", icon: Wallet, module: "fees" },
       { href: "/admin/finance/banking", label: "Bank Book & Accounts", icon: Building2, module: "fees" },
       { href: "/admin/fee-structures", label: "Fee Structures", icon: Layers, module: "fees" },
       { href: "/admin/fee-fine-rules", label: "Fine Rules", icon: ShieldAlert, module: "fees" },
       { href: "/admin/finance/carry-forward", label: "Carry Forward", icon: RefreshCw, module: "fees" }
-    ]
+    ],
+    searchItems: FINANCE_MODULE_DIRECTORY.map((entry) => ({
+      href: entry.href,
+      label: entry.label,
+      icon: IndianRupee,
+      module: entry.module
+    }))
   },
   {
     id: "transport",
@@ -326,7 +333,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
     items: [
       { href: "/admin/notices", label: "Notices & Circulars", icon: Megaphone, module: "communication" },
       { href: "/admin/messages", label: "Parent Messages", icon: MessageSquare, module: "communication" },
-      { href: "/admin/communications", label: "SMS & WhatsApp", icon: Smartphone, module: "communication" },
+      { href: "/admin/communications", label: "Bulk SMS & WhatsApp", icon: Smartphone, module: "communication" },
       { href: "/admin/notifications", label: "Requests & Logs", icon: Bell, module: "communication" }
     ]
   },
@@ -452,4 +459,51 @@ export function resolveActiveNav(
   }
 
   return { groupId: bestGroupId, itemHref: "" };
+}
+
+/**
+ * Resolves the top-bar page title for `pathname` using exact match first,
+ * then longest matching route prefix across `exactTitles` and navigation items.
+ */
+export function resolvePageTitle(
+  pathname: string,
+  exactTitles: Record<string, string>,
+  groups: readonly NavigationGroup[]
+): string {
+  if (exactTitles[pathname]) {
+    return exactTitles[pathname];
+  }
+
+  let bestTitle = "";
+  let bestScore = -1;
+
+  for (const [prefix, label] of Object.entries(exactTitles)) {
+    if (prefix === "/portal" || prefix === "/admin") continue;
+    const score = matchScore(pathname, prefix);
+    if (score > bestScore) {
+      bestScore = score;
+      bestTitle = label;
+    }
+  }
+
+  for (const group of groups) {
+    const candidates = [...group.items, ...(group.searchItems ?? [])];
+    for (const item of candidates) {
+      const prefixes = [item.href, ...(item.activePrefixes ?? [])];
+      for (const prefix of prefixes) {
+        const cleanPrefix = prefix.split("?")[0] ?? prefix;
+        const score = matchScore(pathname, cleanPrefix);
+        if (score > bestScore) {
+          bestScore = score;
+          bestTitle = item.label;
+        }
+      }
+    }
+  }
+
+  if (bestScore >= 0 && bestTitle) {
+    return bestTitle;
+  }
+
+  return pathname.startsWith("/portal") ? "Portal" : "Administration";
 }

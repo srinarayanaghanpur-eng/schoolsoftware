@@ -40,7 +40,7 @@ export type PayrollAccessResult =
 const REQUEST_COLLECTION = "payroll_access_requests";
 const AUDIT_COLLECTION = "payroll_access_audit_logs";
 
-export function getPayrollRole(token: DecodedIdToken | null): Role | undefined {
+export function getPayrollRole(token: { role?: unknown } | null): Role | undefined {
   const role = token?.role;
   return isValidRole(role) ? role : undefined;
 }
@@ -137,7 +137,7 @@ export async function logPayrollAccessAudit({
   metadata
 }: {
   action: "accountant_requested_access" | "admin_approved" | "admin_rejected" | "accountant_opened_payroll";
-  actor: DecodedIdToken;
+  actor: Pick<DecodedIdToken, "uid"> & { role?: unknown };
   actorRole?: Role;
   context: PayrollAccessContext;
   requestId?: string;
@@ -251,3 +251,81 @@ export async function expireStalePayrollAccessRequests(options?: {
 }
 
 export { REQUEST_COLLECTION as PAYROLL_ACCESS_REQUEST_COLLECTION };
+
+export function contextFromPayrollRequestData(data: Record<string, unknown>): PayrollAccessContext {
+  return {
+    accountantUserId: String(data.accountantUserId ?? ""),
+    sessionId: String(data.sessionId ?? ""),
+    sessionAuthTime: Number(data.sessionAuthTime ?? 0),
+    schoolId: String(data.schoolId ?? data.school_id ?? "default-school"),
+    branchId: String(data.branchId ?? data.branch_id ?? "default-branch"),
+    academicYearId: String(data.academicYearId ?? data.academic_year_id ?? "none"),
+    dateKey: String(data.dateKey ?? data.date ?? "")
+  };
+}
+
+export async function decidePayrollAccessRequest(params: {
+  requestId: string;
+  action: "approve" | "reject";
+  actorUid: string;
+  actorRole: Role;
+  adminNote?: string;
+  onlyIfPending?: boolean;
+  metadata?: Record<string, unknown>;
+}): Promise<{ ok: true; status: PayrollApprovalStatus } | { ok: false; statusCode: 404 | 409; error: string }> {
+  const db = adminDb();
+  const docRef = db.collection(REQUEST_COLLECTION).doc(params.requestId);
+  const now = new Date().toISOString();
+  const nextStatus: PayrollApprovalStatus = params.action === "approve" ? "approved" : "rejected";
+  const adminNote = (params.adminNote ?? "").trim();
+
+  const txResult = await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(docRef);
+    if (!snapshot.exists) {
+      return { error: "not_found" as const };
+    }
+    const data = (snapshot.data() ?? {}) as Record<string, unknown>;
+    if (params.onlyIfPending && data.status !== "pending") {
+      return { error: "not_pending" as const, currentStatus: String(data.status || "") };
+    }
+    transaction.set(
+      docRef,
+      {
+        status: nextStatus,
+        adminNote,
+        reviewedAt: now,
+        reviewedBy: params.actorUid,
+        ...(params.action === "approve"
+          ? { approvedAt: now, approvedBy: params.actorUid }
+          : { rejectedAt: now, rejectedBy: params.actorUid }),
+        updatedAt: now,
+        updatedAtServer: FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+    return { ok: true as const, data };
+  });
+
+  if ("error" in txResult) {
+    if (txResult.error === "not_found") {
+      return { ok: false, statusCode: 404, error: "Payroll approval request not found" };
+    }
+    return {
+      ok: false,
+      statusCode: 409,
+      error: `Payroll unlock request is already ${txResult.currentStatus || "processed"}`
+    };
+  }
+
+  const context = contextFromPayrollRequestData(txResult.data);
+  await logPayrollAccessAudit({
+    action: params.action === "approve" ? "admin_approved" : "admin_rejected",
+    actor: { uid: params.actorUid, role: params.actorRole },
+    actorRole: params.actorRole,
+    context,
+    requestId: params.requestId,
+    metadata: { adminNote, ...(params.metadata ?? {}) }
+  });
+
+  return { ok: true, status: nextStatus };
+}

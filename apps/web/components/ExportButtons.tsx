@@ -17,6 +17,7 @@ import { useState } from "react";
 import { downloadCsv, printReport } from "@/components/reports/reportUtils";
 
 async function downloadRows(rows: Record<string, unknown>[], sheetName: string, fileName: string) {
+  if (!rows || rows.length === 0) return;
   const XLSX = await import("xlsx");
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
@@ -25,6 +26,7 @@ async function downloadRows(rows: Record<string, unknown>[], sheetName: string, 
 }
 
 function openPrintableReport(title: string, rows: Record<string, unknown>[]) {
+  if (!rows || rows.length === 0) return;
   printReport(title, rows);
 }
 
@@ -43,7 +45,13 @@ export function ExportButtons({
   showSalary?: boolean;
 }) {
   const [downloading, setDownloading] = useState<string | null>(null);
+  const dailyRows = buildDailyAttendanceRows(attendance, teachers);
+  const monthlyRows = buildMonthlyAttendanceRows(attendance, teachers);
+  const salaryRows = showSalary ? buildSalaryRows(salaryReports) : [];
+  const biometricRows = buildBiometricLogRows(biometricLogs);
+
   const runDownload = async (key: string, rows: Record<string, unknown>[], sheetName: string, fileName: string) => {
+    if (!rows || rows.length === 0) return;
     setDownloading(key);
     try {
       await downloadRows(rows, sheetName, fileName);
@@ -54,44 +62,44 @@ export function ExportButtons({
 
   return (
     <div className="flex flex-wrap gap-2">
-      <button className="btn-secondary" disabled={Boolean(downloading)} onClick={() => runDownload("daily", buildDailyAttendanceRows(attendance, teachers), "Daily", "daily-attendance.xlsx")}>
+      <button className="btn-secondary" disabled={Boolean(downloading) || dailyRows.length === 0} onClick={() => runDownload("daily", dailyRows, "Daily", "daily-attendance.xlsx")}>
         <Download size={16} /> {downloading === "daily" ? "Preparing..." : "Daily"}
       </button>
-      <button className="btn-secondary" onClick={() => downloadCsv(buildDailyAttendanceRows(attendance, teachers), "daily-attendance")}>
+      <button className="btn-secondary" disabled={dailyRows.length === 0} onClick={() => downloadCsv(dailyRows, "daily-attendance")}>
         <FileDown size={16} /> Daily CSV
       </button>
-      <button className="btn-secondary" onClick={() => openPrintableReport("Daily attendance report", buildDailyAttendanceRows(attendance, teachers))}>
+      <button className="btn-secondary" disabled={dailyRows.length === 0} onClick={() => openPrintableReport("Daily attendance report", dailyRows)}>
         <FileText size={16} /> Daily PDF
       </button>
-      <button className="btn-secondary" disabled={Boolean(downloading)} onClick={() => runDownload("monthly", buildMonthlyAttendanceRows(attendance, teachers), "Monthly", "monthly-attendance.xlsx")}>
+      <button className="btn-secondary" disabled={Boolean(downloading) || monthlyRows.length === 0} onClick={() => runDownload("monthly", monthlyRows, "Monthly", "monthly-attendance.xlsx")}>
         <Download size={16} /> {downloading === "monthly" ? "Preparing..." : "Monthly"}
       </button>
-      <button className="btn-secondary" onClick={() => downloadCsv(buildMonthlyAttendanceRows(attendance, teachers), "monthly-attendance")}>
+      <button className="btn-secondary" disabled={monthlyRows.length === 0} onClick={() => downloadCsv(monthlyRows, "monthly-attendance")}>
         <FileDown size={16} /> Monthly CSV
       </button>
-      <button className="btn-secondary" onClick={() => openPrintableReport("Monthly attendance report", buildMonthlyAttendanceRows(attendance, teachers))}>
+      <button className="btn-secondary" disabled={monthlyRows.length === 0} onClick={() => openPrintableReport("Monthly attendance report", monthlyRows)}>
         <FileText size={16} /> Monthly PDF
       </button>
       {showSalary && (
         <>
-          <button className="btn-secondary" disabled={Boolean(downloading)} onClick={() => runDownload("salary", buildSalaryRows(salaryReports), "Salary", "salary-report.xlsx")}>
+          <button className="btn-secondary" disabled={Boolean(downloading) || salaryRows.length === 0} onClick={() => runDownload("salary", salaryRows, "Salary", "salary-report.xlsx")}>
             <Download size={16} /> {downloading === "salary" ? "Preparing..." : "Salary"}
           </button>
-          <button className="btn-secondary" onClick={() => downloadCsv(buildSalaryRows(salaryReports), "salary-report")}>
+          <button className="btn-secondary" disabled={salaryRows.length === 0} onClick={() => downloadCsv(salaryRows, "salary-report")}>
             <FileDown size={16} /> Salary CSV
           </button>
-          <button className="btn-secondary" onClick={() => openPrintableReport("Salary report", buildSalaryRows(salaryReports))}>
+          <button className="btn-secondary" disabled={salaryRows.length === 0} onClick={() => openPrintableReport("Salary report", salaryRows)}>
             <FileText size={16} /> Salary PDF
           </button>
         </>
       )}
-      <button className="btn-secondary" disabled={Boolean(downloading)} onClick={() => runDownload("biometric", buildBiometricLogRows(biometricLogs), "Biometric", "biometric-logs.xlsx")}>
+      <button className="btn-secondary" disabled={Boolean(downloading) || biometricRows.length === 0} onClick={() => runDownload("biometric", biometricRows, "Biometric", "biometric-logs.xlsx")}>
         <Download size={16} /> {downloading === "biometric" ? "Preparing..." : "Biometric"}
       </button>
-      <button className="btn-secondary" onClick={() => downloadCsv(buildBiometricLogRows(biometricLogs), "biometric-logs")}>
+      <button className="btn-secondary" disabled={biometricRows.length === 0} onClick={() => downloadCsv(biometricRows, "biometric-logs")}>
         <FileDown size={16} /> Biometric CSV
       </button>
-      <button className="btn-secondary" onClick={() => openPrintableReport("Biometric log report", buildBiometricLogRows(biometricLogs))}>
+      <button className="btn-secondary" disabled={biometricRows.length === 0} onClick={() => openPrintableReport("Biometric log report", biometricRows)}>
         <FileText size={16} /> Biometric PDF
       </button>
     </div>
