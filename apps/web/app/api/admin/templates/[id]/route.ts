@@ -5,7 +5,7 @@ import { enforceBodyLimit, errorMessage, json, requirePermission } from "@/lib/a
 import { writeAuditLog } from "@/lib/auditLog";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 import { getSchoolId } from "@/lib/schoolScope";
-import { clearTemplatesCache, sanitizeTemplateHtml } from "../route";
+import { clearTemplatesCache, sanitizeTemplateHtml } from "@/lib/templateUtils";
 
 export const dynamic = "force-dynamic";
 

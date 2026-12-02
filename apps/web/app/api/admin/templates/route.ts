@@ -6,19 +6,17 @@ import { writeAuditLog } from "@/lib/auditLog";
 import { logFirestoreRead } from "@/lib/firestoreReadLogger";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 import { getSchoolId } from "@/lib/schoolScope";
+import {
+  clearTemplatesCache,
+  getTemplatesCache,
+  sanitizeTemplateHtml,
+  setTemplatesCache,
+  TEMPLATE_CATEGORIES
+} from "@/lib/templateUtils";
 
 export const dynamic = "force-dynamic";
 
 const COLLECTION = "document_templates";
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
-export const TEMPLATE_CATEGORIES = [
-  "certificate",
-  "id_card",
-  "report_card",
-  "fee_receipt",
-  "admission_form"
-] as const;
 
 const createTemplateSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -31,19 +29,6 @@ const createTemplateSchema = z.object({
   notes: z.string().trim().max(400).optional()
 });
 
-export function sanitizeTemplateHtml(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, "")
-    .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, "");
-}
-
-let templatesCache: { schoolId: string; items: Record<string, unknown>[]; at: number } | null = null;
-
-export function clearTemplatesCache(): void {
-  templatesCache = null;
-}
-
 export async function GET(req: Request) {
   const gate = await requirePortalFeature((c) => c.modules.templatesStudio);
   if (gate) return gate;
@@ -54,8 +39,9 @@ export async function GET(req: Request) {
   if (!auth) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
   const schoolId = getSchoolId(auth);
-  if (templatesCache && templatesCache.schoolId === schoolId && Date.now() - templatesCache.at < CACHE_TTL_MS) {
-    return json({ ok: true, templates: templatesCache.items, cached: true });
+  const cached = getTemplatesCache(schoolId);
+  if (cached) {
+    return json({ ok: true, templates: cached, cached: true });
   }
 
   try {
@@ -67,7 +53,7 @@ export async function GET(req: Request) {
       .map((doc) => ({ id: doc.id, ...(doc.data() as Record<string, unknown>) }) as Record<string, unknown> & { id: string })
       .filter((row) => !row.schoolId || row.schoolId === schoolId);
 
-    templatesCache = { schoolId, items, at: Date.now() };
+    setTemplatesCache(schoolId, items);
     return json({ ok: true, templates: items });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load templates") }, { status: 500 });

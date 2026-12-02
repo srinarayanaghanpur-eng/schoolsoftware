@@ -33,6 +33,8 @@ import { getSchoolSettings } from "@/lib/firestoreServer";
 import { markSummaryClean } from "@/lib/markSummaryDirty";
 import { logFirestoreAggregateRead, logFirestoreRead } from "@/lib/firestoreReadLogger";
 import { BACK_OFFICE_ROLES, getServerSessionUser } from "@/lib/serverSession";
+import { isAdminHrefEnabled } from "@/lib/portalConfig";
+import { getPortalConfigServer } from "@/lib/portalConfigServer";
 
 export const dynamic = "force-dynamic";
 
@@ -456,7 +458,12 @@ export default async function AdminDashboardPage() {
     redirect("/login");
   }
 
-  const data = await loadDashboard().catch(() => null);
+  const [data, portalConfig] = await Promise.all([
+    loadDashboard().catch(() => null),
+    getPortalConfigServer()
+  ]);
+  const visibleQuickActions = quickActions.filter((action) => isAdminHrefEnabled(action.href, portalConfig));
+  const visibleModuleShortcuts = moduleShortcuts.filter((mod) => isAdminHrefEnabled(mod.href, portalConfig));
 
   const d: DashboardData = data ?? {
     degraded: true,
@@ -590,7 +597,7 @@ export default async function AdminDashboardPage() {
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          {quickActions.filter(Boolean).map((action) => (
+          {visibleQuickActions.map((action) => (
             <QuickAction key={action.label} {...action} />
           ))}
         </div>
@@ -650,7 +657,7 @@ export default async function AdminDashboardPage() {
             <p className="mt-1 text-xs font-semibold text-muted-foreground">Everything the office team needs, organized by task.</p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-            {moduleShortcuts.filter(Boolean).map((module) => (
+            {visibleModuleShortcuts.map((module) => (
               <ModuleShortcut key={module.label} {...module} />
             ))}
           </div>

@@ -128,9 +128,12 @@ export const adminNavigationGroups: NavigationGroup[] = [
     href: "/admin/dashboard",
     module: "dashboard",
     icon: LayoutDashboard,
-    activePrefixes: ["/admin/dashboard"],
-    matchPrefixes: [],
-    items: [{ href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, module: "dashboard" }]
+    activePrefixes: ["/admin/dashboard", "/admin/explore"],
+    matchPrefixes: ["/admin/dashboard", "/admin/explore"],
+    items: [
+      { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, module: "dashboard" },
+      { href: "/admin/explore", label: "ERP Navigator", icon: Layers, module: "dashboard" }
+    ]
   },
   {
     id: "daily-ops",

@@ -465,7 +465,7 @@ function getWindowStatePath() {
 }
 
 function loadWindowState() {
-  const defaults = { width: 1400, height: 900, isMaximized: false };
+  const defaults = { width: 1400, height: 900, isMaximized: true };
   const filePath = getWindowStatePath();
   if (!filePath || !fs.existsSync(filePath)) return defaults;
   try {
@@ -500,6 +500,44 @@ function saveWindowState(win) {
   }
 }
 
+function sendWindowState(win = mainWindow) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.webContents.send("window:state", {
+      isMaximized: win.isMaximized(),
+      isFullScreen: win.isFullScreen(),
+      canGoBack: win.webContents.canGoBack(),
+      canGoForward: win.webContents.canGoForward(),
+    });
+  } catch {
+    // Ignore transient navigation races.
+  }
+}
+
+function toggleMaximizeWindow(win = mainWindow) {
+  if (!win || win.isDestroyed()) return false;
+  if (win.isFullScreen()) {
+    win.setFullScreen(false);
+    return false;
+  }
+  if (win.isMaximized()) {
+    win.unmaximize();
+  } else {
+    win.maximize();
+  }
+  saveWindowState(win);
+  sendWindowState(win);
+  return win.isMaximized();
+}
+
+function toggleFullscreenWindow(win = mainWindow) {
+  if (!win || win.isDestroyed()) return false;
+  const next = !win.isFullScreen();
+  win.setFullScreen(next);
+  sendWindowState(win);
+  return next;
+}
+
 function createWindow() {
   const icon = getIconPath();
   const savedState = loadWindowState();
@@ -509,6 +547,9 @@ function createWindow() {
     backgroundColor: "#0f172a",
     height: savedState.height,
     icon,
+    maximizable: true,
+    minimizable: true,
+    resizable: true,
     minHeight: 700,
     minWidth: 1024,
     show: false,
@@ -528,12 +569,31 @@ function createWindow() {
 
   mainWindow.on("resize", () => saveWindowState(mainWindow));
   mainWindow.on("move", () => saveWindowState(mainWindow));
+  mainWindow.on("maximize", () => {
+    saveWindowState(mainWindow);
+    sendWindowState(mainWindow);
+  });
+  mainWindow.on("unmaximize", () => {
+    saveWindowState(mainWindow);
+    sendWindowState(mainWindow);
+  });
+  mainWindow.on("enter-full-screen", () => sendWindowState(mainWindow));
+  mainWindow.on("leave-full-screen", () => sendWindowState(mainWindow));
+  mainWindow.webContents.on("did-navigate", () => sendWindowState(mainWindow));
+  mainWindow.webContents.on("did-navigate-in-page", () => sendWindowState(mainWindow));
 
   loadSplashPage();
 
   mainWindow.webContents.on("before-input-event", (event, input) => {
-    if (input.type === "keyDown" && input.key === "F12") {
+    if (input.type !== "keyDown") return;
+    if (input.key === "F12") {
       mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    } else if (input.key === "F11") {
+      toggleFullscreenWindow(mainWindow);
+      event.preventDefault();
+    } else if ((input.alt && input.key === "Enter" && !input.control) || (input.control && input.shift && (input.key === "F" || input.key === "f"))) {
+      toggleMaximizeWindow(mainWindow);
       event.preventDefault();
     }
   });
@@ -794,7 +854,44 @@ function installApplicationMenu() {
     },
     {
       label: "View",
-      submenu: [{ role: "reload" }, { role: "toggleDevTools" }]
+      submenu: [
+        {
+          label: "Maximize / Restore Window",
+          accelerator: "Alt+Enter",
+          click: () => toggleMaximizeWindow(mainWindow)
+        },
+        {
+          label: "Toggle Full Screen",
+          accelerator: "F11",
+          click: () => toggleFullscreenWindow(mainWindow)
+        },
+        { type: "separator" },
+        {
+          label: "Back",
+          accelerator: "Alt+Left",
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.canGoBack()) {
+              mainWindow.webContents.goBack();
+            }
+          }
+        },
+        {
+          label: "Forward",
+          accelerator: "Alt+Right",
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.canGoForward()) {
+              mainWindow.webContents.goForward();
+            }
+          }
+        },
+        { role: "reload" },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "toggleDevTools" }
+      ]
     }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -893,6 +990,67 @@ function registerIpcHandlers() {
     if (!isTrustedSender(event)) return { ok: false, error: "Untrusted sender" };
     openMessagingAgent();
     return { ok: true };
+  });
+
+  ipcMain.handle("window:getState", (event) => {
+    if (!isTrustedSender(event)) return null;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return null;
+    return {
+      isMaximized: win.isMaximized(),
+      isFullScreen: win.isFullScreen(),
+      canGoBack: win.webContents.canGoBack(),
+      canGoForward: win.webContents.canGoForward(),
+    };
+  });
+
+  ipcMain.handle("window:toggleMaximize", (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return { ok: true, isMaximized: toggleMaximizeWindow(win) };
+  });
+
+  ipcMain.handle("window:toggleFullscreen", (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return { ok: true, isFullScreen: toggleFullscreenWindow(win) };
+  });
+
+  ipcMain.handle("window:minimize", (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) win.minimize();
+    return { ok: true };
+  });
+
+  ipcMain.handle("nav:back", (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed() && win.webContents.canGoBack()) {
+      win.webContents.goBack();
+      return { ok: true };
+    }
+    return { ok: false };
+  });
+
+  ipcMain.handle("nav:forward", (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed() && win.webContents.canGoForward()) {
+      win.webContents.goForward();
+      return { ok: true };
+    }
+    return { ok: false };
+  });
+
+  ipcMain.handle("nav:reload", (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) {
+      win.webContents.reload();
+      return { ok: true };
+    }
+    return { ok: false };
   });
 
   ipcMain.handle("auth:syncToken", (event, token) => {

@@ -42,6 +42,13 @@ type DesktopInfo = {
   mode?: "hosted" | "local";
 };
 
+export type DesktopWindowState = {
+  isMaximized: boolean;
+  isFullScreen: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+};
+
 type DesktopBridge = {
   isDesktop?: boolean;
   platform?: string;
@@ -59,6 +66,18 @@ type DesktopBridge = {
   };
   messaging?: {
     open: () => Promise<{ ok: boolean; error?: string }>;
+  };
+  window?: {
+    getState: () => Promise<DesktopWindowState | null>;
+    toggleMaximize: () => Promise<{ ok: boolean; isMaximized?: boolean }>;
+    toggleFullscreen: () => Promise<{ ok: boolean; isFullScreen?: boolean }>;
+    minimize: () => Promise<{ ok: boolean }>;
+    onStateChange: (callback: (state: DesktopWindowState) => void) => () => void;
+  };
+  nav?: {
+    back: () => Promise<{ ok: boolean }>;
+    forward: () => Promise<{ ok: boolean }>;
+    reload: () => Promise<{ ok: boolean }>;
   };
   auth?: {
     syncToken: (token: string) => Promise<{ ok: boolean }>;
@@ -169,5 +188,65 @@ export async function syncDesktopAuthToken(token: string): Promise<void> {
     await bridge.auth.syncToken(token);
   } catch {
     // Ignore when bridge doesn't expose auth sync.
+  }
+}
+
+export async function getDesktopWindowState(): Promise<DesktopWindowState | null> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.window?.getState) return null;
+  try {
+    return await bridge.window.getState();
+  } catch {
+    return null;
+  }
+}
+
+export function onDesktopWindowState(callback: (state: DesktopWindowState) => void): () => void {
+  const bridge = getDesktopBridge();
+  if (!bridge?.window?.onStateChange) return () => {};
+  try {
+    return bridge.window.onStateChange(callback);
+  } catch {
+    return () => {};
+  }
+}
+
+export async function toggleDesktopMaximize(): Promise<boolean> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.window?.toggleMaximize) return false;
+  try {
+    const res = await bridge.window.toggleMaximize();
+    return Boolean(res?.isMaximized);
+  } catch {
+    return false;
+  }
+}
+
+export async function toggleDesktopFullscreen(): Promise<boolean> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.window?.toggleFullscreen) return false;
+  try {
+    const res = await bridge.window.toggleFullscreen();
+    return Boolean(res?.isFullScreen);
+  } catch {
+    return false;
+  }
+}
+
+export async function minimizeDesktopWindow(): Promise<void> {
+  const bridge = getDesktopBridge();
+  try {
+    await bridge?.window?.minimize?.();
+  } catch {
+    // ignore
+  }
+}
+
+export async function desktopHistoryNav(action: "back" | "forward" | "reload"): Promise<void> {
+  const bridge = getDesktopBridge();
+  try {
+    await bridge?.nav?.[action]?.();
+  } catch {
+    // ignore
   }
 }

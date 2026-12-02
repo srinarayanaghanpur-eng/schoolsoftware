@@ -2,6 +2,8 @@
 
 import clsx from "clsx";
 import {
+  ArrowLeft,
+  ArrowRight,
   BellRing,
   BookOpenCheck,
   Bus,
@@ -14,6 +16,7 @@ import {
   Circle,
   ClipboardCheck,
   Download,
+  FileDown,
   FileText,
   GraduationCap,
   Images,
@@ -21,13 +24,21 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Maximize2,
   Megaphone,
   Menu,
   MessageSquare,
+  Minimize2,
+  Minus,
+  Monitor,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
+  Printer,
   RefreshCw,
   Settings,
   ShieldAlert,
+  Smartphone,
   UserCircle,
   Users,
   X
@@ -62,7 +73,21 @@ import { KeyboardShortcuts, type ShortcutItem } from "@/components/KeyboardShort
 import { SectionTabs } from "@/components/SectionTabs";
 import { API_STATUS_EVENT } from "@/lib/adminApiClient";
 import { refreshClaims } from "@/lib/authClaims";
-import { isDesktopApp, onDesktopNotificationNavigate, showDesktopNotification } from "@/lib/desktopBridge";
+import {
+  desktopHistoryNav,
+  getDesktopWindowState,
+  isDesktopApp,
+  minimizeDesktopWindow,
+  onDesktopNotificationNavigate,
+  onDesktopWindowState,
+  openDesktopMessagingAgent,
+  printCurrentPage,
+  savePagePdf,
+  showDesktopNotification,
+  toggleDesktopFullscreen,
+  toggleDesktopMaximize,
+  type DesktopWindowState
+} from "@/lib/desktopBridge";
 import { isAdminHrefEnabled, isPortalPathEnabled } from "@/lib/portalConfig";
 import { isRoleAllowedForPath } from "@/lib/routeAccess";
 import { lazyLoad } from "@/lib/lazyLoad";
@@ -118,9 +143,33 @@ function noticeTargetsRole(audienceRoles: unknown, role: Role): boolean {
 }
 
 const MAIN_NAV_COLLAPSED_KEY = "snhs-main-nav-collapsed-v1";
+const WEB_NAV_WIDE_KEY = "snhs-web-nav-wide-v1";
 const CONTEXT_SUBNAV_COLLAPSED_KEY = "snhs-context-subnav-collapsed-v2";
 const SUB_SIDEBAR_COMPACT_QUERY = "(max-width: 1023px)";
 const FallbackIcon = Circle;
+
+function keywordsForHref(href: string): string {
+  const map: Record<string, string> = {
+    "/admin/explore": "navigator modules suites guide help start",
+    "/admin/templates": "docx upload background html certificate id report receipt",
+    "/admin/portal": "switches on off day school multi school toggle feature",
+    "/admin/masters": "all 37 masters setup configuration registry",
+    "/admin/masters/ptm-meetings": "parent teacher meeting slots schedule",
+    "/admin/masters/staff-loans": "advance loan emi payroll",
+    "/admin/masters/classrooms": "rooms buildings blocks hall",
+    "/admin/masters/lesson-plans": "syllabus chapters teaching plan",
+    "/admin/masters/custom-fields": "admission form builder extra fields",
+    "/admin/masters/id-card-designs": "id card design layout",
+    "/admin/certificates": "tc transfer bonafide conduct study character",
+    "/admin/communications": "whatsapp sms gateway bulk broadcast",
+    "/admin/payments": "collect fee receipt counter pay",
+    "/admin/finance/dues": "pending dues defaulter due slips",
+    "/admin/student-attendance": "roll call daily student present absent",
+    "/admin/schools": "multi school tenant branch saas",
+    "/admin/branches": "campus branch switcher"
+  };
+  return map[href] ?? "";
+}
 
 // Calculator lives under Fees & Finance only (same prefixes as the nav item).
 const FINANCE_CALC_PREFIXES = [
@@ -169,6 +218,7 @@ const adminMobileTabs = [
 
 const pageTitles: Record<string, string> = {
   "/admin/dashboard": "Dashboard",
+  "/admin/explore": "Explore Your School ERP",
   "/admin/my-attendance": "My Attendance",
   "/admin/notices": "Notices",
   "/admin/students": "Students",
@@ -305,6 +355,7 @@ const routeModules: Array<{ prefix: string; module: Module }> = [
   { prefix: "/admin/certificates", module: "certificates" },
   { prefix: "/admin/users", module: "users" },
   { prefix: "/portal", module: "portal" },
+  { prefix: "/admin/explore", module: "dashboard" },
   { prefix: "/admin/dashboard", module: "dashboard" },
   { prefix: "/admin/ai-agent", module: "ai_agent" }
 ];
@@ -451,6 +502,7 @@ function ContextualSubnav({
   collapsed,
   drawerOpen,
   mainNavCollapsed,
+  mainNavWide,
   onCloseDrawer,
   onToggle
 }: {
@@ -459,12 +511,17 @@ function ContextualSubnav({
   collapsed: boolean;
   drawerOpen: boolean;
   mainNavCollapsed: boolean;
+  mainNavWide: boolean;
   onCloseDrawer: () => void;
   onToggle: () => void;
 }) {
-  const railOffset = mainNavCollapsed ? "left-0" : "left-[80px]";
-  const drawerOffset = mainNavCollapsed ? "md:left-0" : "md:left-[80px]";
-  const drawerHiddenOffset = mainNavCollapsed ? "md:-translate-x-full" : "md:-translate-x-[calc(100%+80px)]";
+  const railOffset = mainNavCollapsed ? "left-0" : mainNavWide ? "left-[216px]" : "left-[80px]";
+  const drawerOffset = mainNavCollapsed ? "md:left-0" : mainNavWide ? "md:left-[216px]" : "md:left-[80px]";
+  const drawerHiddenOffset = mainNavCollapsed
+    ? "md:-translate-x-full"
+    : mainNavWide
+      ? "md:-translate-x-[calc(100%+216px)]"
+      : "md:-translate-x-[calc(100%+80px)]";
   const items = (subnav.items ?? []).filter((item): item is ContextSubnavItem => Boolean(item?.href && item.label));
 
   const renderLinks = (onNavigate?: () => void, interactive = true) => (
@@ -1038,14 +1095,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.cancelAnimationFrame(frame);
   }, [mobileNavOpen]);
 
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [webNavWide, setWebNavWide] = useState(false);
+  const [windowState, setWindowState] = useState<DesktopWindowState>({
+    isMaximized: false,
+    isFullScreen: false,
+    canGoBack: false,
+    canGoForward: false
+  });
   const [mainNavCollapsed, setMainNavCollapsed] = useState(false);
   const [mainNavPreferenceLoaded, setMainNavPreferenceLoaded] = useState(false);
   const [contextSubnavCollapsed, setContextSubnavCollapsed] = useState(false);
   const [contextSubnavPreferenceLoaded, setContextSubnavPreferenceLoaded] = useState(false);
   const [contextSubnavDrawerOpen, setContextSubnavDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const desktop = isDesktopApp();
+    setIsDesktop(desktop);
+    document.documentElement.dataset.surface = desktop ? "desktop" : "web";
+    if (!desktop) return;
+    void getDesktopWindowState().then((state) => {
+      if (state) setWindowState(state);
+    });
+    return onDesktopWindowState((state) => setWindowState(state));
+  }, []);
+
   useEffect(() => {
     try {
       setMainNavCollapsed(window.localStorage.getItem(MAIN_NAV_COLLAPSED_KEY) === "true");
+      setWebNavWide(window.localStorage.getItem(WEB_NAV_WIDE_KEY) === "true");
     } catch {
       // Local storage can be blocked; the UI still works for this session.
     } finally {
@@ -1056,10 +1134,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!mainNavPreferenceLoaded) return;
     try {
       window.localStorage.setItem(MAIN_NAV_COLLAPSED_KEY, mainNavCollapsed ? "true" : "false");
+      window.localStorage.setItem(WEB_NAV_WIDE_KEY, webNavWide ? "true" : "false");
     } catch {
       // ignore
     }
-  }, [mainNavCollapsed, mainNavPreferenceLoaded]);
+  }, [mainNavCollapsed, webNavWide, mainNavPreferenceLoaded]);
   useEffect(() => {
     try {
       setContextSubnavCollapsed(window.localStorage.getItem(CONTEXT_SUBNAV_COLLAPSED_KEY) === "true");
@@ -1191,7 +1270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const key = `${href}::${label}`;
       if (seen.has(key)) return;
       seen.add(key);
-      result.push({ href, label, group });
+      result.push({ href, label, group, keywords: keywordsForHref(href) });
     };
 
     if (isPortalRole) {
@@ -1222,6 +1301,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ((Boolean(currentModule) && (!role || !canAccessModuleFromList(role, rolePermissions, currentModule!))) ||
       !isRoleAllowedForPath(pathname, role));
   const roleLabel = role ? ROLE_LABELS[role] : "Loading...";
+  const navWide = !mainNavCollapsed && (isDesktop || webNavWide);
+  const canSearchStudents = !isPortalRole && sessionValue.hasPermission("students.view");
   const notificationLabel =
     pendingCommunicationRequests > 0
       ? `Communication & notifications, ${pendingCommunicationRequests} pending`
@@ -1305,18 +1386,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] max-w-[85vw] flex-col overflow-hidden bg-[linear-gradient(180deg,#17217f_0%,#11195f_100%)] text-white shadow-2xl transition-[transform,visibility,width,opacity] duration-300 ease-out md:max-w-none md:visible md:shadow-[12px_0_28px_rgba(18,27,105,0.12)] md:translate-x-0 print:hidden",
-          mainNavCollapsed ? "md:w-0 md:border-r-0 md:opacity-0 md:pointer-events-none" : "md:w-[80px]",
+          "fixed inset-y-0 left-0 z-50 flex w-[264px] max-w-[85vw] flex-col overflow-hidden text-white shadow-2xl transition-[transform,visibility,width,opacity] duration-300 ease-out md:max-w-none md:visible md:translate-x-0 print:hidden",
+          isDesktop
+            ? "border-r border-slate-800 bg-[linear-gradient(180deg,#0f172a_0%,#020617_100%)] md:shadow-[8px_0_24px_rgba(2,6,23,0.35)]"
+            : "bg-[linear-gradient(180deg,#17217f_0%,#11195f_100%)] md:shadow-[12px_0_28px_rgba(18,27,105,0.12)]",
+          mainNavCollapsed
+            ? "md:w-0 md:border-r-0 md:opacity-0 md:pointer-events-none"
+            : navWide
+              ? "md:w-[216px]"
+              : "md:w-[80px]",
           mobileNavOpen ? "visible translate-x-0" : "invisible -translate-x-full"
         )}
       >
-        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-5 md:justify-center md:px-0">
+        <div
+          className={clsx(
+            "flex items-center gap-3 border-b border-white/10 px-4 py-4",
+            !navWide && "md:justify-center md:px-0 md:py-5"
+          )}
+        >
           <div className="theme-preserve-light grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white p-1 shadow-lg shadow-black/10">
             <img src="/sri-narayana-high-school-logo.jpg" alt="Sri Narayana High School" className="h-full w-full object-cover" />
           </div>
-          <div className="min-w-0 flex-1 md:hidden">
+          <div className={clsx("min-w-0 flex-1", !navWide && "md:hidden")}>
             <p className="truncate font-serif text-base font-bold leading-5 text-white">NarayanaOS</p>
-            <p className="mt-0.5 text-[10px] font-bold tracking-[0.08em] text-[#b7c3ff]">SRI NARAYANA HIGH SCHOOL</p>
+            <p className="mt-0.5 truncate text-[10px] font-bold tracking-[0.08em] text-[#b7c3ff]">
+              {isDesktop ? "DESKTOP WORKSTATION" : "SRI NARAYANA HIGH SCHOOL"}
+            </p>
           </div>
           <button
             type="button"
@@ -1349,21 +1444,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </nav>
 
-        {/* Desktop: thin module rail */}
-        <nav aria-label="Module navigation" className="nav-scroll hidden min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 py-4 md:block">
+        {/* Desktop & Web md+ rail / labeled sidebar */}
+        <nav aria-label="Module navigation" className="nav-scroll hidden min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 py-3 md:block">
           {mainNav.map((item) => (
-            <NavEntry key={item.href} item={item} pathname={pathname} rail />
+            <NavEntry key={item.href} item={item} pathname={pathname} rail={!navWide} />
           ))}
         </nav>
-        <div className="hidden border-t border-white/10 p-2 md:block">
+        <div className="hidden items-center justify-between gap-1 border-t border-white/10 p-2 md:flex">
+          {!isDesktop && (
+            <button
+              type="button"
+              onClick={() => setWebNavWide((v) => !v)}
+              aria-label={webNavWide ? "Switch to compact icon rail" : "Expand sidebar labels"}
+              title={webNavWide ? "Switch to compact icon rail" : "Expand sidebar labels"}
+              className="flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-bold text-[#c5ceff] transition hover:bg-white/10 hover:text-white"
+            >
+              {webNavWide ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+              {webNavWide && <span>Compact</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleMainNav}
             aria-label="Collapse main navigation"
             title="Collapse main navigation"
-            className="flex w-full items-center justify-center rounded-lg py-2 text-[#c5ceff] transition hover:bg-white/10 hover:text-white"
+            className="flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-bold text-[#c5ceff] transition hover:bg-white/10 hover:text-white"
           >
-            <ChevronLeft size={18} />
+            <ChevronLeft size={17} />
+            {navWide && <span>Hide</span>}
           </button>
         </div>
       </aside>
@@ -1375,6 +1483,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           collapsed={contextSubnavCollapsed}
           drawerOpen={contextSubnavDrawerOpen}
           mainNavCollapsed={mainNavCollapsed}
+          mainNavWide={navWide}
           onCloseDrawer={() => setContextSubnavDrawerOpen(false)}
           onToggle={toggleSubSidebar}
         />
@@ -1384,22 +1493,122 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         key={pathname}
         className={clsx(
           "flex min-w-0 flex-1 flex-col transition-[margin] duration-300 ease-out print:ml-0 print:block",
-          // Sidebar is a fixed 80px icon rail. The contextual sub-nav (lg only)
-          // sits between the rail and content: 232px expanded / 48px collapsed.
           mainNavCollapsed
             ? !contextualSubnav
               ? "md:ml-0"
               : contextSubnavCollapsed
                 ? "md:ml-0 lg:ml-[48px]"
                 : "md:ml-0 lg:ml-[232px]"
-            : !contextualSubnav
-              ? "md:ml-[80px]"
-              : contextSubnavCollapsed
-                ? "md:ml-[80px] lg:ml-[128px]"
-                : "md:ml-[80px] lg:ml-[312px]"
+            : navWide
+              ? !contextualSubnav
+                ? "md:ml-[216px]"
+                : contextSubnavCollapsed
+                  ? "md:ml-[216px] lg:ml-[264px]"
+                  : "md:ml-[216px] lg:ml-[448px]"
+              : !contextualSubnav
+                ? "md:ml-[80px]"
+                : contextSubnavCollapsed
+                  ? "md:ml-[80px] lg:ml-[128px]"
+                  : "md:ml-[80px] lg:ml-[312px]"
         )}
       >
-        <header className="sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center gap-2 border-b border-border bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur md:min-h-[72px] md:gap-3 md:px-6 md:py-3 print:hidden">
+        {isDesktop && (
+          <div className="sticky top-0 z-30 flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/95 px-3 text-xs font-bold text-foreground backdrop-blur print:hidden">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => void desktopHistoryNav("back")}
+                disabled={!windowState.canGoBack}
+                title="Back (Alt+Left)"
+                className="grid h-7 w-7 place-items-center rounded-md border border-border bg-card text-foreground transition hover:bg-accent disabled:opacity-40"
+              >
+                <ArrowLeft size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void desktopHistoryNav("forward")}
+                disabled={!windowState.canGoForward}
+                title="Forward (Alt+Right)"
+                className="grid h-7 w-7 place-items-center rounded-md border border-border bg-card text-foreground transition hover:bg-accent disabled:opacity-40"
+              >
+                <ArrowRight size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void desktopHistoryNav("reload")}
+                title="Reload page"
+                className="grid h-7 w-7 place-items-center rounded-md border border-border bg-card text-foreground transition hover:bg-accent"
+              >
+                <RefreshCw size={13} />
+              </button>
+            </div>
+            <span className="hidden items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-extrabold text-primary sm:inline-flex">
+              <Monitor size={12} /> Desktop Workstation
+            </span>
+            <div className="ml-auto flex items-center gap-1.5">
+              {!isPortalRole && (
+                <button
+                  type="button"
+                  onClick={() => void openDesktopMessagingAgent()}
+                  title="Open SMS / WhatsApp Messaging Agent (Ctrl+Shift+M)"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-bold text-foreground transition hover:border-primary/40 hover:text-primary"
+                >
+                  <Smartphone size={13} /> SMS / WhatsApp Agent
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void printCurrentPage()}
+                title="Print current screen"
+                className="hidden h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-bold text-foreground transition hover:bg-accent sm:inline-flex"
+              >
+                <Printer size={13} /> Print
+              </button>
+              <button
+                type="button"
+                onClick={() => void savePagePdf()}
+                title="Save screen as PDF"
+                className="hidden h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-bold text-foreground transition hover:bg-accent md:inline-flex"
+              >
+                <FileDown size={13} /> PDF
+              </button>
+              <span className="mx-1 h-4 w-px bg-border" />
+              <button
+                type="button"
+                onClick={() => void minimizeDesktopWindow()}
+                title="Minimize window"
+                aria-label="Minimize window"
+                className="grid h-7 w-7 place-items-center rounded-md border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground"
+              >
+                <Minus size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleDesktopMaximize()}
+                title={windowState.isMaximized ? "Restore window (Alt+Enter)" : "Maximize window (Alt+Enter)"}
+                aria-label={windowState.isMaximized ? "Restore window" : "Maximize window"}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-bold text-foreground transition hover:border-primary/40 hover:bg-accent"
+              >
+                {windowState.isMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                <span className="hidden lg:inline">{windowState.isMaximized ? "Restore" : "Maximize"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleDesktopFullscreen()}
+                title="Toggle Fullscreen (F11)"
+                className="hidden h-7 items-center rounded-md border border-border bg-card px-2 text-[11px] font-bold text-muted-foreground transition hover:bg-accent hover:text-foreground xl:inline-flex"
+              >
+                {windowState.isFullScreen ? "Exit F11" : "F11"}
+              </button>
+            </div>
+          </div>
+        )}
+        <header
+          className={clsx(
+            "sticky z-20 flex shrink-0 items-center gap-2 border-b border-border bg-card/90 px-3 shadow-sm backdrop-blur md:gap-3 md:px-6 print:hidden",
+            isDesktop ? "top-10 min-h-[56px] py-2" : "top-0 min-h-[64px] py-2.5 md:min-h-[72px] md:py-3"
+          )}
+        >
           <button
             ref={mobileMenuButtonRef}
             type="button"
@@ -1456,7 +1665,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <RefreshCw size={19} className={clsx(refreshing && "animate-spin")} />
           </button>
-          <KeyboardShortcuts items={shortcutItems} />
+          <KeyboardShortcuts items={shortcutItems} variant="bar" wide={isDesktop} canSearchStudents={canSearchStudents} />
           <div ref={profileMenuRef} className="relative">
             <button
               type="button"
@@ -1560,6 +1769,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
           {!isPortalRole && !sessionLoading && !signingOut && (
             <footer className="mt-6 border-t border-border px-4 py-4 text-center md:px-7 print:hidden">
+              {isDesktop && (
+                <p className="mb-1.5 text-[11px] font-bold text-muted-foreground">
+                  Desktop Workstation · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">Alt+Enter</kbd> Maximize · <kbd className="shortcut-key">F11</kbd> Fullscreen · <kbd className="shortcut-key">Ctrl+Shift+M</kbd> Messaging Agent
+                </p>
+              )}
               <p className="text-xs font-medium text-muted-foreground">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
             </footer>
           )}

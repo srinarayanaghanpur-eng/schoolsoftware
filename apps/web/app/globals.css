@@ -1679,3 +1679,20 @@ img, svg, video, canvas {
 .dark .erp-app :where(.text-\[\#2f6fed\]) {
   color: hsl(var(--accent-foreground));
 }
+
+/* ---- Distinct Windows Desktop Workstation Surface (data-surface="desktop") ---- */
+html[data-surface="desktop"] .erp-app .card {
+  border-radius: 10px;
+}
+
+html[data-surface="desktop"] .erp-app table th,
+html[data-surface="desktop"] .erp-app table td {
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+}
+
+html[data-surface="desktop"] .erp-app thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}

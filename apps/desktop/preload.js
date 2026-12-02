@@ -29,6 +29,22 @@ const narayana = {
   messaging: {
     open: () => ipcRenderer.invoke("messaging:open"),
   },
+  window: {
+    getState: () => ipcRenderer.invoke("window:getState"),
+    toggleMaximize: () => ipcRenderer.invoke("window:toggleMaximize"),
+    toggleFullscreen: () => ipcRenderer.invoke("window:toggleFullscreen"),
+    minimize: () => ipcRenderer.invoke("window:minimize"),
+    onStateChange: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("window:state", listener);
+      return () => ipcRenderer.removeListener("window:state", listener);
+    },
+  },
+  nav: {
+    back: () => ipcRenderer.invoke("nav:back"),
+    forward: () => ipcRenderer.invoke("nav:forward"),
+    reload: () => ipcRenderer.invoke("nav:reload"),
+  },
   auth: {
     syncToken: (token) => ipcRenderer.invoke("auth:syncToken", token),
   },

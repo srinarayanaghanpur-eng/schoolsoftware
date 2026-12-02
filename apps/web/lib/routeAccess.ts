@@ -41,6 +41,7 @@ export const routePermissions: RoutePermission[] = [
   // Settings Manager runs back-office setup only: no dashboard, finance,
   // fee/receipt, salary, academic activity or report visibility.
   { path: "/admin/dashboard", roles: ["super_admin", "admin", "principal", "accountant"] },
+  { path: "/admin/explore", roles: BACK_OFFICE_ROLES },
   { path: "/admin/fee-challans", roles: ["super_admin", "admin", "principal", "accountant"] },
   { path: "/admin/fee-concessions", roles: ["super_admin", "admin", "principal", "accountant"] },
   { path: "/admin/fee-fine-rules", roles: ["super_admin", "admin", "principal", "accountant"] },
