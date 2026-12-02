@@ -70,6 +70,7 @@ import { LiveClock } from "@/components/LiveClock";
 import { DarkModeToggle } from "@/components/DarkModeToggle";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { KeyboardShortcuts, type ShortcutItem } from "@/components/KeyboardShortcuts";
+import { ModuleKeyboardController, ZEN_MODE_EVENT } from "@/components/ModuleKeyboardController";
 import { API_STATUS_EVENT } from "@/lib/adminApiClient";
 import { refreshClaims } from "@/lib/authClaims";
 import {
@@ -1151,6 +1152,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [contextSubnavCollapsed, contextSubnavPreferenceLoaded]);
   useEffect(() => setContextSubnavDrawerOpen(false), [pathname]);
+  const zenSnapshotRef = useRef<{ main: boolean; sub: boolean } | null>(null);
+  useEffect(() => {
+    const toggleZenMode = () => {
+      if (zenSnapshotRef.current) {
+        const previous = zenSnapshotRef.current;
+        zenSnapshotRef.current = null;
+        setMainNavCollapsed(previous.main);
+        setContextSubnavCollapsed(previous.sub);
+        return;
+      }
+      zenSnapshotRef.current = { main: mainNavCollapsed, sub: contextSubnavCollapsed };
+      setMainNavCollapsed(true);
+      setContextSubnavCollapsed(true);
+    };
+    window.addEventListener(ZEN_MODE_EVENT, toggleZenMode);
+    return () => window.removeEventListener(ZEN_MODE_EVENT, toggleZenMode);
+  }, [contextSubnavCollapsed, mainNavCollapsed]);
   useEffect(() => {
     if (!mobileNavOpen && !contextSubnavDrawerOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1663,7 +1681,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             variant="bar"
             wide={isDesktop}
             canSearchStudents={canSearchStudents}
-            onToggleSidebar={toggleMainNav}
           />
           <div ref={profileMenuRef} className="relative">
             <button
@@ -1770,11 +1787,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <footer className="mt-6 border-t border-border px-4 py-4 text-center md:px-7 print:hidden">
               {isDesktop ? (
                 <p className="mb-1.5 text-[11px] font-bold text-muted-foreground">
-                  Desktop Workstation · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">Alt+N</kbd> New · <kbd className="shortcut-key">Alt+F</kbd> Filter · <kbd className="shortcut-key">Ctrl+S</kbd> Save · <kbd className="shortcut-key">?</kbd> Keys
+                  Desktop Workstation · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">G</kbd> Jump · <kbd className="shortcut-key">N</kbd> New · <kbd className="shortcut-key">Ctrl+S</kbd> Save · <kbd className="shortcut-key">J/K</kbd> Rows · <kbd className="shortcut-key">Z</kbd> Focus · <kbd className="shortcut-key">?</kbd> Keys
                 </p>
               ) : (
                 <p className="mb-1.5 text-[11px] font-bold text-muted-foreground">
-                  Keyboard Mode · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">Alt+N</kbd> New · <kbd className="shortcut-key">Alt+F</kbd> Filter · <kbd className="shortcut-key">Ctrl+S</kbd> Save · <kbd className="shortcut-key">?</kbd> Keys
+                  Keyboard Mode · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">G</kbd> Jump · <kbd className="shortcut-key">N</kbd> New · <kbd className="shortcut-key">Ctrl+S</kbd> Save · <kbd className="shortcut-key">J/K</kbd> Rows · <kbd className="shortcut-key">Z</kbd> Focus · <kbd className="shortcut-key">?</kbd> Keys
                 </p>
               )}
               <p className="text-xs font-medium text-muted-foreground">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
@@ -1829,6 +1846,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
     </div>
       <FloatingCalculator role={role} visible={FINANCE_CALC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))} />
+      <ModuleKeyboardController
+        surface={isPortalRole ? "portal" : "admin"}
+        isTargetAllowed={(href) => shortcutItems.some((item) => item.href === href)}
+      />
       <LogoutConfirmDialog
         open={confirmingSignOut}
         busy={signingOut}

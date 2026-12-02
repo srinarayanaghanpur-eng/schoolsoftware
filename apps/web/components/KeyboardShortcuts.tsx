@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { adminApiRequest } from "@/lib/adminApiClient";
-import { printCurrentPage } from "@/lib/desktopBridge";
 
 export type ShortcutItem = {
   href: string;
@@ -57,65 +56,16 @@ function trapTab(event: KeyboardEvent, container: HTMLElement | null) {
   }
 }
 
-function isVisibleElement(el: HTMLElement | null): el is HTMLElement {
-  if (!el) return false;
-  return el.offsetParent !== null && !el.hasAttribute("disabled");
-}
-
-function focusPageFilterInput() {
-  const main = document.getElementById("main-content");
-  if (!main) return false;
-  const candidate = main.querySelector<HTMLElement>(
-    'input[type="search"]:not([disabled]), input[placeholder*="Search" i]:not([disabled]), input[placeholder*="Filter" i]:not([disabled]), select:not([disabled])'
-  );
-  if (!isVisibleElement(candidate)) return false;
-  candidate.focus();
-  if (candidate instanceof HTMLInputElement) candidate.select();
-  return true;
-}
-
-function triggerPrimaryActionButton() {
-  const main = document.getElementById("main-content");
-  if (!main) return false;
-  const buttons = Array.from(main.querySelectorAll<HTMLButtonElement>("button:not([disabled])")).filter(isVisibleElement);
-  const preferred =
-    buttons.find((btn) => btn.classList.contains("btn-primary") && /\b(add|new|create|assign|issue|post|record|collect)\b/i.test(btn.textContent ?? "")) ??
-    buttons.find((btn) => btn.classList.contains("btn-primary")) ??
-    buttons.find((btn) => /\b(add|new|create)\b/i.test(btn.textContent ?? ""));
-  if (!preferred) return false;
-  preferred.click();
-  return true;
-}
-
-function submitActiveModuleForm() {
-  const main = document.getElementById("main-content");
-  if (!main) return false;
-  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const form = active?.closest("form") ?? main.querySelector<HTMLFormElement>("form");
-  if (!form || !isVisibleElement(form)) return false;
-  const submitBtn = Array.from(form.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not([disabled]), button.btn-primary:not([disabled])')).find(
-    isVisibleElement
-  );
-  if (submitBtn) {
-    submitBtn.click();
-    return true;
-  }
-  form.requestSubmit();
-  return true;
-}
-
 export function KeyboardShortcuts({
   items,
   variant = "bar",
   canSearchStudents = false,
-  wide = false,
-  onToggleSidebar
+  wide = false
 }: {
   items: ShortcutItem[];
   variant?: "icon" | "bar";
   canSearchStudents?: boolean;
   wide?: boolean;
-  onToggleSidebar?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -250,6 +200,12 @@ export function KeyboardShortcuts({
   };
 
   useEffect(() => {
+    const onOpenHelp = () => openDialog("help");
+    window.addEventListener("snhs-open-shortcuts-help", onOpenHelp);
+    return () => window.removeEventListener("snhs-open-shortcuts-help", onOpenHelp);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = event.metaKey || event.ctrlKey;
       const lowerKey = event.key.toLowerCase();
@@ -258,33 +214,6 @@ export function KeyboardShortcuts({
         event.preventDefault();
         if (dialog) closeDialog();
         else openDialog("palette");
-        return;
-      }
-
-      if (modifier && !event.altKey && lowerKey === "s" && !dialog) {
-        if (submitActiveModuleForm()) {
-          event.preventDefault();
-        }
-        return;
-      }
-
-      if (event.altKey && !modifier && lowerKey === "f" && !dialog) {
-        if (focusPageFilterInput()) {
-          event.preventDefault();
-        }
-        return;
-      }
-
-      if (event.altKey && !modifier && lowerKey === "n" && !dialog) {
-        if (triggerPrimaryActionButton()) {
-          event.preventDefault();
-        }
-        return;
-      }
-
-      if (event.altKey && !modifier && lowerKey === "p" && !dialog) {
-        event.preventDefault();
-        void printCurrentPage();
         return;
       }
 
@@ -300,12 +229,6 @@ export function KeyboardShortcuts({
       if (!event.altKey && !modifier && event.key === "/") {
         event.preventDefault();
         openDialog("palette");
-        return;
-      }
-
-      if (!event.altKey && !modifier && event.key === "[" && onToggleSidebar) {
-        event.preventDefault();
-        onToggleSidebar();
         return;
       }
 
@@ -326,7 +249,7 @@ export function KeyboardShortcuts({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dialog, items, onToggleSidebar, router]);
+  }, [dialog, items, router]);
 
   useEffect(() => {
     if (!dialog) return;
@@ -539,16 +462,19 @@ export function KeyboardShortcuts({
 
                   <div className="grid gap-5 p-5 sm:grid-cols-2">
                     <section>
-                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Navigation &amp; Sidebar</h3>
-                      <dl className="mt-2 space-y-2.5">
+                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Inside Any Module</h3>
+                      <dl className="mt-2 space-y-2">
                         {[
-                          ["Ctrl+K or /", "Global Search (pages, masters, students)"],
-                          ["Alt + 1–9", "Jump to pinned module"],
-                          ["[", "Toggle sidebar collapse"],
-                          ["Alt + ← / →", "Back / Forward history"],
-                          ["?", "Show keyboard guide"]
+                          ["N or Alt+N", "New / Add / Create record"],
+                          ["Ctrl+S / Alt+S", "Save / submit active form"],
+                          ["F or Alt+F", "Focus on-page filter / search box"],
+                          ["J / K or Alt+↓/↑", "Move down / up table rows"],
+                          ["Enter", "Open or edit selected row"],
+                          ["[ / ] or Alt+[ / ]", "Previous / next module tab"],
+                          ["Z", "Maximize module area (hide sidebars)"],
+                          ["Alt+P / R", "Print screen / Refresh module data"]
                         ].map(([keys, action]) => (
-                          <div key={keys} className="flex items-start justify-between gap-3 text-sm">
+                          <div key={keys} className="flex items-start justify-between gap-3 text-xs sm:text-sm">
                             <dt className="font-semibold text-foreground">{action}</dt>
                             <dd className="shrink-0"><kbd className="shortcut-key">{keys}</kbd></dd>
                           </div>
@@ -557,17 +483,19 @@ export function KeyboardShortcuts({
                     </section>
 
                     <section>
-                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Module Workflow Keys</h3>
-                      <dl className="mt-2 space-y-2.5">
+                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Jump &amp; Search</h3>
+                      <dl className="mt-2 space-y-2">
                         {[
-                          ["Alt + N", "Open primary Add / New / Create action"],
-                          ["Alt + F", "Focus module search or filter input"],
-                          ["Ctrl + S", "Save / submit active form"],
-                          ["Alt + P", "Print current screen / receipt"],
-                          ["Ctrl + Shift + M", "Open SMS / WhatsApp Agent (Desktop)"],
-                          ["Tab / Esc", "Move across fields / close overlay"]
+                          ["Ctrl+K or /", "Global Search (pages, masters, students)"],
+                          ["G then D / S / F", "Jump: Dashboard / Students / Fee Counter"],
+                          ["G then U / E / R", "Jump: Dues / Exams / Reports"],
+                          ["G then A / P / X", "Jump: Attendance / Payroll / Masters"],
+                          ["Alt + 1–9", "Open pinned module"],
+                          ["Ctrl + Shift + M", "Open SMS / WhatsApp"],
+                          ["Alt+←/→ · Alt+Enter", "History / Window maximize"],
+                          ["? / Esc", "Show help / Close modal or clear row"]
                         ].map(([keys, action]) => (
-                          <div key={keys} className="flex items-start justify-between gap-3 text-sm">
+                          <div key={keys} className="flex items-start justify-between gap-3 text-xs sm:text-sm">
                             <dt className="font-semibold text-foreground">{action}</dt>
                             <dd className="shrink-0"><kbd className="shortcut-key">{keys}</kbd></dd>
                           </div>
@@ -577,7 +505,7 @@ export function KeyboardShortcuts({
                   </div>
 
                   <div className="border-t border-border px-5 py-3 text-xs font-medium text-muted-foreground">
-                    Single-key shortcuts (/, [, ?) pause while typing inside a field; Ctrl/Alt shortcuts work anywhere inside modules.
+                    Single-key shortcuts pause while typing inside fields. <kbd className="shortcut-key">Ctrl+S</kbd> and <kbd className="shortcut-key">Alt+…</kbd> keys work even while editing forms.
                   </div>
                 </>
               )}

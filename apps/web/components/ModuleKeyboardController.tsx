@@ -412,6 +412,7 @@ export function ModuleKeyboardController({
       if (lowerKey === "z" && !event.shiftKey && surface !== "teacher") {
         event.preventDefault();
         window.dispatchEvent(new Event(ZEN_MODE_EVENT));
+        showHud("Z · Toggled module focus mode");
         return;
       }
 
