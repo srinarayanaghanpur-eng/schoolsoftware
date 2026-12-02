@@ -15,7 +15,9 @@ import { isAdminHrefEnabled } from "@/lib/portalConfig";
 import { usePortalConfig } from "@/lib/usePortalConfig";
 import { DEFAULT_SETTINGS, SCHOOL_CONTACT, canAccessModuleFromList, type Module } from "@sri-narayana/shared";
 import {
+  Activity,
   BellRing,
+  Brain,
   Building2,
   CalendarRange,
   ChevronRight,
@@ -24,6 +26,7 @@ import {
   FileStack,
   FileText,
   Fingerprint,
+  Gauge,
   GraduationCap,
   IdCard,
   Layers,
@@ -41,7 +44,18 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
+
+const AiSettingsPanel = dynamic(() => import("@/app/admin/ai-agent/settings/page"), {
+  loading: () => <div className="card p-6 text-sm font-semibold text-muted-foreground">Loading AI Settings…</div>
+});
+const AiQuotaPanel = dynamic(() => import("@/app/admin/ai-agent/quota/page"), {
+  loading: () => <div className="card p-6 text-sm font-semibold text-muted-foreground">Loading AI Quota &amp; Usage…</div>
+});
+const AiLogsPanel = dynamic(() => import("@/app/admin/ai-agent/logs/page"), {
+  loading: () => <div className="card p-6 text-sm font-semibold text-muted-foreground">Loading AI Query Logs…</div>
+});
 
 type SettingsLink = {
   label: string;
@@ -58,12 +72,14 @@ type SettingsGroup = {
   items: SettingsLink[];
 };
 
-type SettingsTab = "directory" | "campus" | "security" | "data";
+type SettingsTab = "directory" | "campus" | "security" | "ai" | "data";
+type AiSubTab = "settings" | "quota" | "logs";
 
 const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
   { id: "directory", label: "Modules & Setup", icon: SlidersHorizontal },
   { id: "campus", label: "Campus & Attendance", icon: MapPin },
   { id: "security", label: "Payments, Admissions & Lock", icon: LockKeyhole },
+  { id: "ai", label: "AI, Quota & Queries", icon: Brain },
   { id: "data", label: "Bulk Upload, Backup & Info", icon: DatabaseBackup }
 ];
 
@@ -232,6 +248,36 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
         tabTarget: "data"
       }
     ]
+  },
+  {
+    title: "AI Assistant, Quota & Queries",
+    eyebrow: "AI Control Center",
+    items: [
+      {
+        label: "AI API Key & Model Settings",
+        href: "/admin/settings?tab=ai",
+        description: "Configure Gemini API key, model selection, temperature, and feature toggles.",
+        icon: Brain,
+        module: "ai_agent",
+        tabTarget: "ai"
+      },
+      {
+        label: "AI Quota & Firebase Limits",
+        href: "/admin/ai-agent/quota",
+        description: "Monitor Firebase reads/writes, daily AI quota caps, Saver Mode, and cache stats.",
+        icon: Gauge,
+        module: "ai_agent",
+        tabTarget: "ai"
+      },
+      {
+        label: "AI Query & Prompt Logs",
+        href: "/admin/ai-agent/logs",
+        description: "Inspect recent AI queries, response previews, status, and token consumption.",
+        icon: Activity,
+        module: "ai_agent",
+        tabTarget: "ai"
+      }
+    ]
   }
 ];
 
@@ -240,7 +286,19 @@ export default function SettingsPage() {
   const { config: portalConfig } = usePortalConfig();
   const isSettingsManager = role === "settings_manager";
   const [activeTab, setActiveTab] = useState<SettingsTab>("directory");
+  const [aiSubTab, setAiSubTab] = useState<AiSubTab>("settings");
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const tabParam = new URLSearchParams(window.location.search).get("tab") as SettingsTab | null;
+    if (tabParam && ["directory", "campus", "security", "ai", "data"].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+    const aiParam = new URLSearchParams(window.location.search).get("aiSection") as AiSubTab | null;
+    if (aiParam && ["settings", "quota", "logs"].includes(aiParam)) {
+      setAiSubTab(aiParam);
+    }
+  }, []);
 
   const visibleGroups = useMemo(() => {
     const clean = search.trim().toLowerCase();
@@ -439,6 +497,50 @@ export default function SettingsPage() {
             <PaymentUpiSettings />
             <AdmissionApprovalSettings />
             <AppLockSettings />
+          </div>
+        )}
+
+        {activeTab === "ai" && (
+          <div className="space-y-4">
+            <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-foreground">AI Assistant, Quota &amp; Query Audit</h3>
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                  Manage Gemini API key, model parameters, daily Firebase &amp; AI token quotas, and query logs from one place.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-muted/50 p-1">
+                {(
+                  [
+                    { id: "settings", label: "AI Provider & Model", icon: Brain },
+                    { id: "quota", label: "Quota & Limits", icon: Gauge },
+                    { id: "logs", label: "AI Queries & Logs", icon: Activity }
+                  ] as const
+                ).map((sub) => {
+                  const SubIcon = sub.icon;
+                  const isSubActive = aiSubTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setAiSubTab(sub.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                        isSubActive
+                          ? "bg-card text-primary shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <SubIcon size={13} />
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {aiSubTab === "settings" && <AiSettingsPanel />}
+            {aiSubTab === "quota" && <AiQuotaPanel />}
+            {aiSubTab === "logs" && <AiLogsPanel />}
           </div>
         )}
 

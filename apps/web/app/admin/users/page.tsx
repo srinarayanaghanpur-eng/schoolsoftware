@@ -27,6 +27,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   UserCheck,
   UserCog,
   Users,
@@ -109,6 +110,7 @@ export default function UsersRolesPage() {
   const [rolesLoading, setRolesLoading] = useState(true);
   const [pendingUid, setPendingUid] = useState<string | null>(null);
   const [pendingStatusUid, setPendingStatusUid] = useState<string | null>(null);
+  const [pendingDeleteUid, setPendingDeleteUid] = useState<string | null>(null);
   const [pendingCell, setPendingCell] = useState<string | null>(null);
   const [pendingBulkKey, setPendingBulkKey] = useState<string | null>(null);
   const [students, setStudents] = useState<StudentOption[]>([]);
@@ -268,6 +270,36 @@ export default function UsersRolesPage() {
       popup.error("Status update failed", msg);
     } finally {
       setPendingStatusUid(null);
+    }
+  };
+
+  const deleteUser = async (user: UserRow) => {
+    if (user.uid === auth.currentUser?.uid) return;
+    if (
+      !(await popup.confirm(
+        `Delete ${user.displayName}?`,
+        `This permanently deletes the login and user profile for "${user.email ?? user.internalEmail ?? user.uid}". This cannot be undone.`,
+        { okLabel: "Delete permanently", danger: true }
+      ))
+    ) {
+      return;
+    }
+
+    setPendingDeleteUid(user.uid);
+    setError(null);
+    setMessage(null);
+    try {
+      await adminApiRequest<{ ok: true; uid: string }>(`/api/admin/users/${user.uid}`, {
+        method: "DELETE"
+      });
+      setUsers((current) => current.filter((item) => item.uid !== user.uid));
+      popup.success("User deleted", `${user.displayName} has been removed.`);
+    } catch (err) {
+      const msg = err instanceof AdminApiError ? err.message : "Unable to delete user account.";
+      setError(msg);
+      popup.error("Delete failed", msg);
+    } finally {
+      setPendingDeleteUid(null);
     }
   };
 
@@ -826,18 +858,40 @@ export default function UsersRolesPage() {
                             </div>
                           </td>
                           <td className="px-5 py-4 text-right">
-                            {user.role === "parent" ? (
-                              <button
-                                className="btn-secondary"
-                                type="button"
-                                onClick={() => openLinkStudents(user)}
-                                disabled={!sessionHasPermission("users.edit")}
-                              >
-                                <Link2 size={15} /> {user.studentIds?.length ? `${user.studentIds.length} linked` : "Link students"}
-                              </button>
-                            ) : (
-                              <span className="text-sm font-medium text-muted-foreground">--</span>
-                            )}
+                            <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                              {user.role === "parent" && (
+                                <button
+                                  className="btn-secondary"
+                                  type="button"
+                                  onClick={() => openLinkStudents(user)}
+                                  disabled={!sessionHasPermission("users.edit")}
+                                >
+                                  <Link2 size={15} /> {user.studentIds?.length ? `${user.studentIds.length} linked` : "Link students"}
+                                </button>
+                              )}
+                              {sessionHasPermission("users.delete") && (
+                                <button
+                                  type="button"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-2.5 py-1.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40"
+                                  disabled={
+                                    pendingDeleteUid === user.uid ||
+                                    user.uid === auth.currentUser?.uid ||
+                                    (user.role === "super_admin" && role !== "super_admin")
+                                  }
+                                  title={
+                                    user.uid === auth.currentUser?.uid
+                                      ? "You cannot delete your own account"
+                                      : user.role === "super_admin" && role !== "super_admin"
+                                        ? "Only Super Admin can delete a Super Admin"
+                                        : "Permanently delete user"
+                                  }
+                                  onClick={() => void deleteUser(user)}
+                                >
+                                  {pendingDeleteUid === user.uid ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                                  Delete
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))

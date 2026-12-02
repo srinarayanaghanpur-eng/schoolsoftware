@@ -785,6 +785,24 @@ img, svg, video, canvas {
   background: transparent;
 }
 
+.flyout-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+}
+.flyout-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.flyout-scroll::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.32);
+  border-radius: 9999px;
+}
+.flyout-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.55);
+}
+.flyout-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .card {
   border: 1px solid hsl(var(--border));
   border-radius: 1rem;

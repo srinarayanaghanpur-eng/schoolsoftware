@@ -99,7 +99,13 @@ const setupMasterSearchItems: NavigationItem[] = [
 ];
 
 const adminSettingsItems: NavigationItem[] = [
-  { href: "/admin/settings", label: "Settings Manager", icon: Settings, module: "settings" },
+  {
+    href: "/admin/settings",
+    label: "Settings Manager",
+    icon: Settings,
+    module: "settings",
+    activePrefixes: ["/admin/ai-agent/settings", "/admin/ai-agent/logs", "/admin/ai-agent/quota"]
+  },
   { href: "/admin/users", label: "Users & Permission Matrix", icon: UserCog, module: "users" },
   { href: "/admin/approvals", label: "Approvals", icon: ShieldCheck, module: "settings" },
   { href: "/admin/settings/academic-years", label: "Academic Years", icon: CalendarRange, module: "academic_years" },
@@ -350,10 +356,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
     matchPrefixes: ["/admin/reports", "/admin/ai-agent"],
     items: [
       { href: "/admin/reports", label: "Reports", icon: BarChart3, module: "reports" },
-      { href: "/admin/ai-agent", label: "AI Agent", icon: Brain, module: "ai_agent" },
-      { href: "/admin/ai-agent/settings", label: "AI Settings", icon: Settings, module: "ai_agent" },
-      { href: "/admin/ai-agent/logs", label: "AI Logs", icon: FileText, module: "ai_agent" },
-      { href: "/admin/ai-agent/quota", label: "Quota & Usage", icon: BarChart3, module: "ai_agent" }
+      { href: "/admin/ai-agent", label: "AI Agent", icon: Brain, module: "ai_agent", activePrefixes: ["/admin/ai-agent"] }
     ]
   },
   {
@@ -380,10 +383,20 @@ export const adminNavigationGroups: NavigationGroup[] = [
       "/admin/portal",
       "/admin/schools",
       "/admin/branches",
-      "/admin/masters"
+      "/admin/masters",
+      "/admin/ai-agent/settings",
+      "/admin/ai-agent/logs",
+      "/admin/ai-agent/quota"
     ],
     items: adminSettingsItems,
-    searchItems: [...adminSettingsItems, ...setupMasterSearchItems]
+    searchItems: [
+      ...adminSettingsItems,
+      { href: "/admin/settings?tab=ai", label: "AI Settings & Quota", icon: Brain, module: "ai_agent" },
+      { href: "/admin/ai-agent/settings", label: "AI Provider & Model", icon: Settings, module: "ai_agent" },
+      { href: "/admin/ai-agent/quota", label: "AI Quota & Usage", icon: BarChart3, module: "ai_agent" },
+      { href: "/admin/ai-agent/logs", label: "AI Queries & Logs", icon: FileText, module: "ai_agent" },
+      ...setupMasterSearchItems
+    ]
   }
 ];
 

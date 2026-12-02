@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { uploadFile } from "@/lib/uploadService";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import { usePopup } from "@/components/CenterPopup";
 
 const DOCUMENT_TYPES = [
   "Birth Certificate",
@@ -58,6 +59,7 @@ export function DocumentsTab({
   canEdit: boolean;
   onRefresh: () => Promise<void>;
 }) {
+  const popup = usePopup();
   const [documents, setDocuments] = useState<StudentDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -142,7 +144,7 @@ export function DocumentsTab({
 
   const handleDelete = async (docId: string) => {
     if (!canEdit || deletingId) return;
-    if (!window.confirm("Remove this document? This cannot be undone.")) return;
+    if (!(await popup.confirm("Remove document?", "Remove this document? This cannot be undone.", { okLabel: "Remove", danger: true }))) return;
 
     const index = Number(docId.replace("doc-", ""));
     if (!Number.isInteger(index) || index < 0 || index >= documentURLs.length) return;

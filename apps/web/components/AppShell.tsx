@@ -414,7 +414,7 @@ function AccordionGroupNav({
   const groupActive = isGroupActive;
   const isOpen = forceExpand || expanded;
   const [flyoutOpen, setFlyoutOpen] = useState(false);
-  const [flyoutCoords, setFlyoutCoords] = useState<{ left: number; top: number } | null>(null);
+  const [flyoutCoords, setFlyoutCoords] = useState<{ left: number; top: number; maxBodyHeight: number } | null>(null);
   const flyoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
 
@@ -427,10 +427,13 @@ function AccordionGroupNav({
     if (flyoutTimerRef.current) clearTimeout(flyoutTimerRef.current);
     if (anchorRef.current && typeof window !== "undefined") {
       const rect = anchorRef.current.getBoundingClientRect();
-      const maxTop = Math.max(8, window.innerHeight - 360);
+      const estimatedHeight = Math.min(window.innerHeight - 24, group.items.length * 38 + 78);
+      const clampedTop = Math.max(12, Math.min(Math.round(rect.top), window.innerHeight - estimatedHeight - 12));
+      const maxBodyHeight = Math.max(140, window.innerHeight - clampedTop - 84);
       setFlyoutCoords({
         left: Math.round(rect.right + 8),
-        top: Math.max(8, Math.min(Math.round(rect.top), maxTop))
+        top: clampedTop,
+        maxBodyHeight
       });
     }
     setFlyoutOpen(true);
@@ -489,7 +492,10 @@ function AccordionGroupNav({
                 <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">{group.eyebrow}</p>
                 <p className="text-sm font-extrabold text-foreground">{group.label}</p>
               </div>
-              <div className="mt-1.5 max-h-[calc(100vh-120px)] space-y-0.5 overflow-y-auto">
+              <div
+                className="flyout-scroll mt-1.5 space-y-0.5 overflow-y-auto pr-1"
+                style={{ maxHeight: `${flyoutCoords.maxBodyHeight}px` }}
+              >
                 {group.items.map((item) => {
                   const ItemIcon = item.icon ?? FallbackIcon;
                   const active = item.href === activeItemHref;

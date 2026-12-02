@@ -34,4 +34,12 @@ test("resolveActiveNav selects exact sub-routes instead of parent overview links
     resolveActiveNav("/admin/report-cards/templates", adminNavigationGroups),
     { groupId: "academics", itemHref: "/admin/report-cards" }
   );
+  assert.deepEqual(
+    resolveActiveNav("/admin/ai-agent/quota", adminNavigationGroups),
+    { groupId: "admin", itemHref: "/admin/settings" }
+  );
+  assert.deepEqual(
+    resolveActiveNav("/admin/ai-agent", adminNavigationGroups),
+    { groupId: "insights", itemHref: "/admin/ai-agent" }
+  );
 });
