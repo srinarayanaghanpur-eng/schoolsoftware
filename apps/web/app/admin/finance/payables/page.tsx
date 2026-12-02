@@ -5,6 +5,7 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { hasPermission } from "@sri-narayana/shared";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type VendorPayable = { vendorId: string; vendorName: string; total: number; paid: number; due: number; count: number };
@@ -31,7 +32,15 @@ export default function PayablesPage() {
 
   return (
     <>
-      <PageHeader title="Payables" description="Outstanding bills and vendor-wise payable amounts." />
+      <PageHeader
+        title="Payables"
+        description="Outstanding bills and vendor-wise payable amounts."
+        action={
+          <Link href="/admin/finance/vendors" className="btn-primary text-xs">
+            Manage Vendors &amp; Pay Bills
+          </Link>
+        }
+      />
       <section className="space-y-4 p-4 md:p-7">
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
 

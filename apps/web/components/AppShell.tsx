@@ -70,7 +70,6 @@ import { LiveClock } from "@/components/LiveClock";
 import { DarkModeToggle } from "@/components/DarkModeToggle";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { KeyboardShortcuts, type ShortcutItem } from "@/components/KeyboardShortcuts";
-import { SectionTabs } from "@/components/SectionTabs";
 import { API_STATUS_EVENT } from "@/lib/adminApiClient";
 import { refreshClaims } from "@/lib/authClaims";
 import {
@@ -235,7 +234,6 @@ const pageTitles: Record<string, string> = {
   "/admin/masters": "Setup & Masters",
   "/admin/fee-challans": "Fee Challans",
   "/admin/finance/carry-forward": "Fees Carry Forward",
-  "/admin/finance/due-slips": "Due Slips",
   "/admin/finance/reminders": "Manual Due Reminders",
   "/admin/fee-reminders": "Auto Fee Reminders",
   "/admin/fee-concessions": "Fee Concessions",
@@ -1263,9 +1261,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (module && (!role || !canAccessModuleFromList(role, rolePermissions, module))) return;
       if (isPortalRole ? !isPortalPathEnabled(href, portalConfig) : !isAdminHrefEnabled(href, portalConfig)) return;
       if (!isRoleAllowedForPath(href, role)) return;
-      const key = `${href}::${label}`;
-      if (seen.has(key)) return;
-      seen.add(key);
+      if (seen.has(href)) return;
+      seen.add(href);
       result.push({ href, label, group, keywords: keywordsForHref(href) });
     };
 
@@ -1661,7 +1658,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <RefreshCw size={19} className={clsx(refreshing && "animate-spin")} />
           </button>
-          <KeyboardShortcuts items={shortcutItems} variant="bar" wide={isDesktop} canSearchStudents={canSearchStudents} />
+          <KeyboardShortcuts
+            items={shortcutItems}
+            variant="bar"
+            wide={isDesktop}
+            canSearchStudents={canSearchStudents}
+            onToggleSidebar={toggleMainNav}
+          />
           <div ref={profileMenuRef} className="relative">
             <button
               type="button"
@@ -1747,7 +1750,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="page-enter min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[76px] outline-none md:pb-0 print:overflow-visible print:pb-0 print:opacity-100"
         >
           <ErrorBoundary resetKey={pathname}>
-            {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : routeDenied ? <AccessDeniedState module={currentModule} homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : (<>{!contextualSubnav && <SectionTabs />}{children}</>)}
+            {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : routeDenied ? <AccessDeniedState module={currentModule} homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : <>{children}</>}
           </ErrorBoundary>
           {isPortalRole && !sessionLoading && !signingOut && (
             <footer className="mt-6 border-t border-border bg-card/60 px-4 py-6 text-center md:px-7">
@@ -1765,9 +1768,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
           {!isPortalRole && !sessionLoading && !signingOut && (
             <footer className="mt-6 border-t border-border px-4 py-4 text-center md:px-7 print:hidden">
-              {isDesktop && (
+              {isDesktop ? (
                 <p className="mb-1.5 text-[11px] font-bold text-muted-foreground">
-                  Desktop Workstation · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">Alt+Enter</kbd> Maximize · <kbd className="shortcut-key">F11</kbd> Fullscreen · <kbd className="shortcut-key">Ctrl+Shift+M</kbd> Messaging Agent
+                  Desktop Workstation · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">Alt+N</kbd> New · <kbd className="shortcut-key">Alt+F</kbd> Filter · <kbd className="shortcut-key">Ctrl+S</kbd> Save · <kbd className="shortcut-key">?</kbd> Keys
+                </p>
+              ) : (
+                <p className="mb-1.5 text-[11px] font-bold text-muted-foreground">
+                  Keyboard Mode · <kbd className="shortcut-key">Ctrl+K</kbd> Search · <kbd className="shortcut-key">Alt+N</kbd> New · <kbd className="shortcut-key">Alt+F</kbd> Filter · <kbd className="shortcut-key">Ctrl+S</kbd> Save · <kbd className="shortcut-key">?</kbd> Keys
                 </p>
               )}
               <p className="text-xs font-medium text-muted-foreground">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>

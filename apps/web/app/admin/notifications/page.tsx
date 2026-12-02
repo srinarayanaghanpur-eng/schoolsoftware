@@ -95,7 +95,11 @@ export default function NotificationsPage() {
   const [issuedLink, setIssuedLink] = useState<{ link: string; employeeId: string; name: string } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   // Filter bar was removed from this page; requests always load unfiltered.
-  const [typeFilter, setTypeFilter] = useState<RequestType | "all">("all");
+  const [typeFilter, setTypeFilter] = useState<RequestType | "all">(() => {
+    if (typeof window === "undefined") return "all";
+    const param = new URLSearchParams(window.location.search).get("type");
+    return param === "password_reset" || param === "leave" || param === "attendance_edit" ? param : "all";
+  });
   const startDate = "";
   const endDate = "";
   const search = "";

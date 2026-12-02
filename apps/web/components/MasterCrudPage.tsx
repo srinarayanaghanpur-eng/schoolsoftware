@@ -40,6 +40,34 @@ function inputType(field: MasterField): string {
   return "text";
 }
 
+const WORKFLOW_LINKS: Record<string, { href: string; label: string; note: string }> = {
+  "bank-accounts": {
+    href: "/admin/finance/banking",
+    label: "Open Bank Book",
+    note: "Use Bank Book to record deposits, withdrawals, running balances, and CSV exports for these accounts."
+  },
+  "staff-loans": {
+    href: "/admin/salary",
+    label: "Open Salary Advances",
+    note: "For salary advances automatically recovered during monthly payroll processing, record them in Salary & Payroll → Advances."
+  },
+  "id-card-designs": {
+    href: "/admin/templates",
+    label: "Open Template Studio",
+    note: "Need custom .docx / image backgrounds? Upload them in Templates & Uploads."
+  },
+  "ptm-meetings": {
+    href: "/portal/ptm",
+    label: "Parent Portal PTM view",
+    note: "Scheduled meetings here automatically appear in the Parent Portal PTM tab when enabled."
+  },
+  "gallery-albums": {
+    href: "/portal/gallery",
+    label: "Parent Portal Gallery",
+    note: "Albums marked Visible to Parents appear directly inside the Parent Portal Photo Gallery."
+  }
+};
+
 export function MasterCrudPage({ config }: { config: MasterConfig }) {
   const router = useRouter();
   const { hasPermission } = useAdminSession();
@@ -201,6 +229,15 @@ export function MasterCrudPage({ config }: { config: MasterConfig }) {
             </select>
           </div>
         </div>
+
+        {WORKFLOW_LINKS[config.slug] && (
+          <div className="card flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-primary px-4 py-3 text-xs">
+            <p className="font-semibold text-muted-foreground">{WORKFLOW_LINKS[config.slug].note}</p>
+            <Link href={WORKFLOW_LINKS[config.slug].href} className="btn-secondary !py-1.5 text-xs">
+              {WORKFLOW_LINKS[config.slug].label}
+            </Link>
+          </div>
+        )}
 
         {error && (
           <div className="card flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-destructive p-4 text-sm font-semibold text-destructive">

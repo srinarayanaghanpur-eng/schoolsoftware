@@ -110,7 +110,7 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       {
         label: "Setup & Masters Hub",
         href: "/admin/masters",
-        description: "Browse all 37 configurable school registries and workflow setup tables.",
+        description: "Browse all configurable school registries and workflow setup tables.",
         icon: Layers,
         module: "settings"
       },
@@ -196,13 +196,6 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
         description: "Bulk student and staff ID card printing.",
         icon: IdCard,
         module: "students"
-      },
-      {
-        label: "Custom Admission Fields",
-        href: "/admin/masters/custom-fields",
-        description: "Configure custom fields collected on admission and staff forms.",
-        icon: Layers,
-        module: "settings"
       }
     ]
   },
@@ -238,7 +231,6 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
 export default function SettingsPage() {
   const { role, permissions } = useAdminSession();
   const { config: portalConfig } = usePortalConfig();
-  const canViewActivity = role === "super_admin" || role === "settings_manager";
   const isSettingsManager = role === "settings_manager";
 
   const visibleGroups = useMemo(
@@ -318,26 +310,6 @@ export default function SettingsPage() {
               </p>
             </div>
           </div>
-
-          {canViewActivity && (
-            <Link
-              href="/admin/settings/activity-logs"
-              className="card flex items-center justify-between gap-3 p-4 transition hover:border-primary/40"
-            >
-              <div className="flex items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                  <ScrollText size={20} />
-                </span>
-                <div>
-                  <h2 className="font-semibold text-foreground">Activity Log</h2>
-                  <p className="text-sm font-medium text-muted-foreground">
-                    See every sign-in and data change across the app — who did it, when, and from which device.
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
-            </Link>
-          )}
 
           <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
             <div>

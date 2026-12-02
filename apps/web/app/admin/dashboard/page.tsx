@@ -45,7 +45,7 @@ const quickActions = [
   { href: "/admin/attendance", label: "Mark Attendance", icon: ClipboardCheck, tone: "bg-[#fff4df] text-[#c67711] dark:bg-yellow-400/15 dark:text-yellow-300" },
   { href: "/admin/payments", label: "Collect Fee", icon: CreditCard, tone: "bg-[#e9f8f0] text-[#0d8f5b] dark:bg-emerald-500/15 dark:text-emerald-300" },
   { href: "/admin/teachers", label: "Add Staff", icon: GraduationCap, tone: "bg-[#eef6ff] text-[#1967b2] dark:bg-blue-500/15 dark:text-blue-300" },
-  { href: "/admin/notifications", label: "New Notice", icon: Megaphone, tone: "bg-[#fff0f2] text-[#d1485c] dark:bg-rose-500/15 dark:text-rose-300" },
+  { href: "/admin/notices/circulars", label: "New Notice", icon: Megaphone, tone: "bg-[#fff0f2] text-[#d1485c] dark:bg-rose-500/15 dark:text-rose-300" },
   { href: "/admin/exams", label: "Create Exam", icon: BookOpenCheck, tone: "bg-[#f4efff] text-[#7445bd] dark:bg-indigo-500/15 dark:text-indigo-200" },
   { href: "/admin/reports", label: "Generate Report", icon: FileSpreadsheet, tone: "bg-[#eef7f8] text-[#17808a] dark:bg-cyan-500/15 dark:text-cyan-300" },
   { href: "/admin/ai-agent", label: "AI Agent", icon: Brain, tone: "bg-[#f0e7ff] text-[#7c3aed] dark:bg-purple-500/15 dark:text-purple-300" }
@@ -59,7 +59,7 @@ const moduleShortcuts = [
   { href: "/admin/promotions", label: "Promotion", icon: GraduationCap, tone: "bg-[#f4efff] text-[#7445bd] dark:bg-indigo-500/15 dark:text-indigo-200" },
   { href: "/admin/users", label: "Users & Roles", icon: UserCog, tone: "bg-[#edf1ff] text-[#2e38a4] dark:bg-indigo-500/15 dark:text-indigo-200" },
   { href: "/admin/approvals", label: "Approvals", icon: ShieldCheck, tone: "bg-[#eef7f8] text-[#17808a] dark:bg-cyan-500/15 dark:text-cyan-300" },
-  { href: "/admin/calendar", label: "Timetable", icon: CalendarDays, tone: "bg-[#fff4df] text-[#c67711] dark:bg-yellow-400/15 dark:text-yellow-300" },
+  { href: "/admin/timetable", label: "Timetable", icon: CalendarDays, tone: "bg-[#fff4df] text-[#c67711] dark:bg-yellow-400/15 dark:text-yellow-300" },
   { href: "/admin/transport", label: "Transport", icon: Bus, tone: "bg-[#eef6ff] text-[#1967b2] dark:bg-blue-500/15 dark:text-blue-300" },
   { href: "/admin/library", label: "Library", icon: Library, tone: "bg-[#f0f7ef] text-[#3d8b4d] dark:bg-emerald-500/15 dark:text-emerald-300" },
   { href: "/admin/hostel", label: "Hostel", icon: Hotel, tone: "bg-[#fff0f2] text-[#d1485c] dark:bg-rose-500/15 dark:text-rose-300" },

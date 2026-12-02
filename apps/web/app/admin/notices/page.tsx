@@ -72,9 +72,9 @@ export default function CommunicationPage() {
   const sections: Section[] = [
     { href: "/admin/notices/circulars", label: "Notices & Circulars", description: "Post announcements and circulars to roles and classes.", icon: Megaphone, tone: "bg-[#fff4df] text-[#c67711]", count: counts.notices },
     { href: "/admin/holidays", label: "Holiday Declaration", description: "Declare or cancel management holidays used by attendance & payroll.", icon: CalendarOff, tone: "bg-[#fff0f2] text-[#d1485c]", count: counts.managementHolidays, badge: "active" },
-    { href: "/admin/notifications", label: "Leave Requests", description: "Approve or reject teacher leave requests.", icon: ClipboardCheck, tone: "bg-[#e9f8f0] text-[#0d8f5b]", count: counts.leaveRequests, badge: "pending" },
-    { href: "/admin/notifications", label: "Password Reset Requests", description: "Review and resolve staff password reset requests.", icon: KeyRound, tone: "bg-[#edf1ff] text-[#2e38a4]", count: counts.passwordRequests, badge: "open" },
-    { href: "/admin/notifications", label: "Attendance Audit", description: "Track manual attendance edits and their audit reasons.", icon: FileClock, tone: "bg-[#eef7f8] text-[#17808a]", count: counts.attendanceAudits, badge: "logged" },
+    { href: "/admin/notifications?type=leave", label: "Leave Requests", description: "Approve or reject teacher leave requests.", icon: ClipboardCheck, tone: "bg-[#e9f8f0] text-[#0d8f5b]", count: counts.leaveRequests, badge: "pending" },
+    { href: "/admin/notifications?type=password_reset", label: "Password Reset Requests", description: "Review and resolve staff password reset requests.", icon: KeyRound, tone: "bg-[#edf1ff] text-[#2e38a4]", count: counts.passwordRequests, badge: "open" },
+    { href: "/admin/notifications?type=attendance_edit", label: "Attendance Audit", description: "Track manual attendance edits and their audit reasons.", icon: FileClock, tone: "bg-[#eef7f8] text-[#17808a]", count: counts.attendanceAudits, badge: "logged" },
     { href: "/admin/messages", label: "Messages", description: "Direct messages and conversations with staff and parents.", icon: Send, tone: "bg-[#eef6ff] text-[#1967b2]" },
     { href: "/admin/notifications", label: "Notifications", description: "All pending requests and reset history in one place.", icon: BellRing, tone: "bg-[#f4efff] text-[#7445bd]" }
   ];

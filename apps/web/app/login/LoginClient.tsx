@@ -455,7 +455,7 @@ function DesktopInput({
 }
 
 function useTeacherLoginController() {
-  const { status: authStatus, role: resolvedRole, error: authError, clearAuthError } = useAuth();
+  const { status: authStatus, role: resolvedRole, error: authError, clearAuthError, signOutAndClear } = useAuth();
   const [loginId, setLoginId] = useState("");
   const [loginIdCheckStatus, setLoginIdCheckStatus] = useState<LoginIdCheckStatus>("empty");
   const [password, setPassword] = useState("");
@@ -587,6 +587,15 @@ function useTeacherLoginController() {
     if (authStatus !== "authenticated" || !resolvedRole) return;
     if (yearsLoading) return;
 
+    if (resolvedRole === "driver") {
+      redirectedRef.current = true;
+      void signOutAndClear().finally(() => {
+        redirectedRef.current = false;
+        setError("Previous driver session was signed out. Driver accounts work only in the NarayanaOS mobile app.");
+      });
+      return;
+    }
+
     const selectedYear = getValidAcademicYearForRedirect(academicYears, selectedYearId);
     if (academicYears.length > 0 && !selectedYear) return;
 
@@ -617,6 +626,7 @@ function useTeacherLoginController() {
     router,
     selectedYearId,
     sessionCheckTimedOut,
+    signOutAndClear,
     skipAutoRedirect,
     yearsLoading
   ]);
@@ -684,7 +694,7 @@ function useTeacherLoginController() {
       const role = await signInAndResolveRole(loginId, password, rememberMe);
       persistSelectedAcademicYear(selectedYear);
       redirectedRef.current = true;
-      router.replace(destinationForRole(role));
+      router.replace(role === "driver" ? "/use-mobile-app?role=driver" : destinationForRole(role));
     } catch (err) {
       setError(getLoginErrorMessage(err));
     } finally {

@@ -211,7 +211,7 @@ export default function FinanceDashboardPage() {
     { label: "Add Expense", icon: <TrendingDown size={17} />, onClick: () => { window.location.href = "/admin/finance/expenses"; } },
     { label: "Add Concession", icon: <HandCoins size={17} />, onClick: () => { window.location.href = "/admin/students"; } },
     { label: "Send Reminder", icon: <Send size={17} />, onClick: () => { window.location.href = "/admin/finance/reminders"; } },
-    { label: "Print Receipt", icon: <Printer size={17} />, onClick: () => { window.location.href = "/admin/finance/receipts"; } },
+    { label: "Print Receipt", icon: <Printer size={17} />, onClick: () => { window.location.href = "/admin/payments"; } },
     { label: "Export Excel", icon: <Download size={17} />, onClick: exportTransactions, disabled: !transactions.length },
   ];
 
@@ -406,7 +406,7 @@ export default function FinanceDashboardPage() {
       icon={<Receipt size={40} />}
       title="Receipt Management"
       description="Search, reprint, or cancel receipts as needed."
-      action={<Link href="/admin/finance/receipts" className="inline-flex items-center gap-2 rounded-xl bg-[#2563eb] px-4 py-2 text-sm font-bold text-white hover:bg-[#1d4ed8] transition-colors"><Receipt size={16} />Manage Receipts</Link>}
+      action={<Link href="/admin/payments" className="inline-flex items-center gap-2 rounded-xl bg-[#2563eb] px-4 py-2 text-sm font-bold text-white hover:bg-[#1d4ed8] transition-colors"><Receipt size={16} />Manage Receipts</Link>}
     />
   );
 

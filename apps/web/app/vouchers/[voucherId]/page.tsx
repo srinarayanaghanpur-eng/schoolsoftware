@@ -53,10 +53,10 @@ export default function VoucherPreviewPage() {
                 <Link className="btn-secondary" href={`/vouchers/print/${voucher.id}?copies=1&autoPrint=1`}>
                   <FileDown size={16} /> Download PDF
                 </Link>
-                <Link className="btn-secondary" href="/admin/finance/debit-vouchers">
+                <Link className="btn-secondary" href="/admin/finance/expenses">
                   <Plus size={16} /> Create Another Voucher
                 </Link>
-                <Link className="btn-secondary" href="/admin/finance/debit-vouchers#voucher-history">
+                <Link className="btn-secondary" href="/admin/finance/expenses#voucher-history">
                   <History size={16} /> Go to Voucher History
                 </Link>
               </div>

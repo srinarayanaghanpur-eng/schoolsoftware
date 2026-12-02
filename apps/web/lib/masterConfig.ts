@@ -221,21 +221,6 @@ export const MASTER_CONFIGS: readonly MasterConfig[] = [
     ]
   },
   {
-    slug: "bank-accounts",
-    collection: "bank_accounts",
-    title: "Bank Accounts",
-    description: "School bank accounts used for deposits and reconciliation.",
-    module: "fees",
-    sortBy: "name",
-    fields: [
-      { key: "name", label: "Account name", type: "text", required: true },
-      { key: "accountNumber", label: "Account number", type: "text", required: true, max: 30 },
-      { key: "ifsc", label: "IFSC", type: "text", max: 15 },
-      { key: "branch", label: "Branch", type: "text", hideInTable: true },
-      { key: "openingBalance", label: "Opening balance (₹)", type: "number", min: 0, step: 0.01 }
-    ]
-  },
-  {
     slug: "student-houses",
     collection: "student_houses",
     title: "Student Houses",

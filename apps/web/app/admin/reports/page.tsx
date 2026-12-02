@@ -10,6 +10,8 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { CLASS_LABELS, CLASS_OPTIONS, SECTION_OPTIONS } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
+import { isAdminHrefEnabled } from "@/lib/portalConfig";
+import { usePortalConfig } from "@/lib/usePortalConfig";
 import { auth } from "@sri-narayana/shared/firebase/client";
 import { hasPermission } from "@sri-narayana/shared";
 import type { AcademicYear, AttendanceRecord, SalaryReport, Teacher } from "@sri-narayana/shared";
@@ -132,15 +134,6 @@ const FEE_REPORTS: ReportDefinition[] = [
   }
 ];
 
-const DAILY_COLLECTION_REPORT: ReportDefinition = {
-  id: "daily-collection",
-  label: "Daily Collection",
-  description: "Day-wise income, expense and closing balance.",
-  kind: "link",
-  href: "/admin/finance/collections",
-  icon: CalendarCheck
-};
-
 const DUES_REPORTS: ReportDefinition[] = [
   {
     id: "dues",
@@ -187,7 +180,7 @@ const DUES_REPORTS: ReportDefinition[] = [
     label: "Receipt Register",
     description: "Receipts, cancellations and payment history.",
     kind: "link",
-    href: "/admin/finance/receipts",
+    href: "/admin/payments",
     icon: Receipt
   },
   {
@@ -823,27 +816,29 @@ function AttendanceReportsSection({ canViewSalary }: { canViewSalary: boolean })
 
 export default function ReportsPage() {
   const { role } = useAdminSession();
+  const { config: portalConfig } = usePortalConfig();
   const { years, selectedYear, setSelectedYear } = useAcademicYears();
   const { sectionsFor } = useClassSections();
 
   const canViewReports = Boolean(role && hasPermission(role, "reports.view"));
   const canViewFees = Boolean(role && hasPermission(role, "fees.view"));
-  const canViewBus = Boolean(role && hasPermission(role, "bus_finance.export"));
+  const canViewBus = Boolean(role && hasPermission(role, "bus_finance.export") && portalConfig.modules.busFinance);
   const canViewAttendance = Boolean(role && hasPermission(role, "attendance.view"));
   const canViewSalary = Boolean(role && hasPermission(role, "salary.view"));
 
   const categoryReports = useMemo<Record<CategoryKey, ReportDefinition[]>>(() => {
-    const feeReports = canViewReports ? [...FEE_REPORTS] : [];
-    if (canViewFees) feeReports.push(DAILY_COLLECTION_REPORT);
+    const enabled = (list: ReportDefinition[]) =>
+      list.filter((item) => item.kind !== "link" || !item.href || isAdminHrefEnabled(item.href, portalConfig));
+    const feeReports = canViewReports && portalConfig.modules.fees ? [...FEE_REPORTS] : [];
     return {
       fees: feeReports,
-      dues: canViewFees ? DUES_REPORTS : [],
-      accounting: canViewFees ? ACCOUNTING_REPORTS : [],
+      dues: canViewFees && portalConfig.modules.fees ? enabled(DUES_REPORTS) : [],
+      accounting: canViewFees && portalConfig.modules.fees ? enabled(ACCOUNTING_REPORTS) : [],
       academics: canViewReports ? ACADEMIC_REPORTS : [],
       payroll: canViewReports && canViewAttendance ? [ATTENDANCE_REPORT] : [],
       transport: canViewBus ? BUS_REPORTS : []
     };
-  }, [canViewBus, canViewFees, canViewReports, canViewAttendance]);
+  }, [canViewBus, canViewFees, canViewReports, canViewAttendance, portalConfig]);
 
   const categories = useMemo(
     () => (Object.keys(CATEGORY_META) as CategoryKey[]).filter((key) => categoryReports[key].length > 0),

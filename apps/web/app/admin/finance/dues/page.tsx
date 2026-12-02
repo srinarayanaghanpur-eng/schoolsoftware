@@ -197,7 +197,7 @@ export default function DuesPage() {
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
         <div className="card flex items-center justify-between p-5"><span className="font-semibold text-[#7d86a8]">Total outstanding</span><span className="text-2xl font-extrabold text-[#e29813]">{inr(grand)}</span></div>
 
-        <div className="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div id="due-slips" className="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm font-semibold">
             Class
             <select className="field mt-1" value={slipClassId} onChange={(event) => setSlipClassId(event.target.value)}>

@@ -6,6 +6,7 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { hasPermission } from "@sri-narayana/shared";
 import { Search } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Defaulter = { id: string; studentName: string; className: string; admissionNumber: string; totalDue: number; lastPaymentDate: string | null; daysOverdue: number };
@@ -55,7 +56,20 @@ export default function DefaultersPage() {
 
   return (
     <>
-      <PageHeader title="Defaulters List" description="Students with outstanding fee dues." />
+      <PageHeader
+        title="Defaulters List"
+        description="Students with outstanding fee dues."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/finance/dues" className="btn-secondary text-xs">
+              Dues &amp; Due Slips
+            </Link>
+            <Link href="/admin/finance/reminders" className="btn-primary text-xs">
+              Send Reminders
+            </Link>
+          </div>
+        }
+      />
       <section className="space-y-5 p-4 md:p-7">
         {!selectedYear?.id && <div className="card p-5 text-sm font-semibold text-[#7d86a8]">Select an academic year to load defaulters.</div>}
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}

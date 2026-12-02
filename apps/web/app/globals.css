@@ -1696,3 +1696,13 @@ html[data-surface="desktop"] .erp-app thead th {
   top: 0;
   z-index: 5;
 }
+
+/* Keyboard row navigation highlight inside tables across all ERP modules */
+.erp-app tbody tr[data-kbd-active="true"] {
+  background-color: hsl(var(--accent)) !important;
+  box-shadow: inset 3px 0 0 hsl(var(--primary));
+}
+
+.erp-app tbody tr[data-kbd-active="true"] td {
+  color: hsl(var(--accent-foreground));
+}

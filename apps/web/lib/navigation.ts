@@ -80,7 +80,7 @@ const masterNavItems: NavigationItem[] = [
   { href: "/admin/masters/fee-groups", label: "Fee Groups", icon: Layers, module: "fees" },
   { href: "/admin/masters/income-heads", label: "Income Heads", icon: ReceiptIndianRupee, module: "fees" },
   { href: "/admin/masters/expense-heads", label: "Expense Heads", icon: Wallet, module: "fees" },
-  { href: "/admin/masters/bank-accounts", label: "Bank Accounts", icon: Building2, module: "fees" },
+  { href: "/admin/finance/banking", label: "Bank Book & Accounts", icon: Building2, module: "fees" },
   { href: "/admin/masters/student-houses", label: "Student Houses", icon: Users, module: "students" },
   { href: "/admin/masters/student-categories", label: "Student Categories", icon: UserCircle, module: "students" },
   { href: "/admin/masters/buildings", label: "Buildings & Blocks", icon: Building2, module: "academics" },
@@ -255,7 +255,6 @@ export const adminNavigationGroups: NavigationGroup[] = [
       "/admin/fee-reminders",
       "/admin/fee-fine-rules",
       "/admin/fee-challans",
-      "/admin/fee-reports",
       "/admin/salary"
     ],
     matchPrefixes: [
@@ -266,7 +265,6 @@ export const adminNavigationGroups: NavigationGroup[] = [
       "/admin/fee-reminders",
       "/admin/fee-fine-rules",
       "/admin/fee-challans",
-      "/admin/fee-reports",
       "/admin/salary"
     ],
     items: [
@@ -278,11 +276,11 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/fee-concessions", label: "Concessions", icon: ShieldCheck, module: "fees" },
       { href: "/admin/fee-reminders", label: "Auto Fee Reminders", icon: Bell, module: "fee_reminders" },
       { href: "/admin/finance/reminders", label: "Manual Due Reminders", icon: MessageSquare, module: "fees" },
-      { href: "/admin/reports", label: "Fee & Financial Reports", icon: BarChart3, module: "reports" },
       { href: "/admin/finance/carry-forward", label: "Carry Forward", icon: RefreshCw, module: "fees" },
       { href: "/admin/finance/expenses", label: "Expenses", icon: Wallet, module: "fees" },
       { href: "/admin/finance/dues", label: "Dues & Due Slips", icon: FileStack, module: "fees" },
       { href: "/admin/finance/invoices", label: "Invoices", icon: FileText, module: "fees" },
+      { href: "/admin/finance/banking", label: "Bank Book", icon: Building2, module: "fees" },
       { href: "/admin/salary", label: "Salary & Payroll", icon: Wallet, module: "payroll" }
     ]
   },
@@ -301,7 +299,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/masters/designations", label: "Designations", icon: UserCog, module: "staff" },
       { href: "/admin/masters/leave-types", label: "Leave Types", icon: CalendarDays, module: "staff" },
       { href: "/admin/masters/staff-loans", label: "Staff Loans", icon: Wallet, module: "payroll" },
-      { href: "/admin/masters/appraisals", label: "Appraisals", icon: ClipboardCheck, module: "payroll" }
+      { href: "/admin/masters/appraisals", label: "Staff Appraisals", icon: ClipboardCheck, module: "payroll" }
     ]
   },
   {
@@ -351,11 +349,9 @@ export const adminNavigationGroups: NavigationGroup[] = [
       "/admin/templates",
       "/admin/schools",
       "/admin/branches",
-      "/admin/academic-years",
       "/admin/users",
       "/admin/approvals",
       "/admin/biometric",
-      "/admin/backup",
       "/admin/masters"
     ],
     matchPrefixes: [
@@ -364,11 +360,9 @@ export const adminNavigationGroups: NavigationGroup[] = [
       "/admin/templates",
       "/admin/schools",
       "/admin/branches",
-      "/admin/academic-years",
       "/admin/users",
       "/admin/approvals",
       "/admin/biometric",
-      "/admin/backup",
       "/admin/masters"
     ],
     items: adminSettingsItems,
