@@ -701,19 +701,6 @@ export const MASTER_CONFIGS: readonly MasterConfig[] = [
     ]
   },
   {
-    slug: "module-toggles",
-    collection: "module_toggles",
-    title: "Module Settings",
-    description: "Turn optional modules on or off for this school.",
-    module: "settings",
-    sortBy: "moduleName",
-    fields: [
-      { key: "moduleName", label: "Module", type: "text", required: true, placeholder: "Hostel" },
-      { key: "enabled", label: "Enabled", type: "boolean" },
-      { key: "notes", label: "Notes", type: "textarea", hideInTable: true }
-    ]
-  },
-  {
     slug: "payment-gateways",
     collection: "payment_gateways",
     title: "Payment Gateways",

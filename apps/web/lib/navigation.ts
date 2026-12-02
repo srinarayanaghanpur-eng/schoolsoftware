@@ -116,8 +116,7 @@ const adminSettingsItems: NavigationItem[] = [
   { href: "/admin/users", label: "Users & Roles", icon: UserCog, module: "users" },
   { href: "/admin/approvals", label: "Approvals", icon: ShieldCheck, module: "settings" },
   { href: "/admin/masters", label: "Setup & Masters", icon: Layers, module: "settings" },
-  { href: "/admin/biometric", label: "Biometric", icon: CalendarCheck, module: "settings" },
-  { href: "/admin/backup", label: "Backup", icon: FileStack, module: "settings" }
+  { href: "/admin/biometric", label: "Biometric", icon: CalendarCheck, module: "settings" }
 ];
 
 export const adminNavigationGroups: NavigationGroup[] = [
@@ -179,7 +178,6 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/transport/insurance", label: "Insurance", icon: ShieldCheck, module: "transport" },
       { href: "/admin/transport/bus-finance", label: "Bus Finance / EMI", icon: Wallet, module: "bus_finance" },
       { href: "/admin/notices", label: "Notices", icon: Megaphone, module: "communication" },
-      { href: "/admin/notices/circulars", label: "Circulars", icon: ScrollText, module: "communication" },
       { href: "/admin/messages", label: "Parent Messages", icon: MessageSquare, module: "communication" },
       { href: "/admin/communications", label: "SMS & WhatsApp", icon: Smartphone, module: "communication" },
       { href: "/admin/notifications", label: "Requests & Logs", icon: Bell, module: "communication" }
@@ -236,8 +234,8 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/report-cards", label: "Report Cards", icon: ScrollText, module: "exams" },
       { href: "/admin/online-exams", label: "Online Exams", icon: FileText, module: "exams" },
       { href: "/admin/homework", label: "Homework", icon: BookOpen, module: "exams" },
-      { href: "/admin/timetable", label: "Timetable", icon: CalendarDays, module: "academics" },
-      { href: "/admin/calendar", label: "Attendance Calendar", icon: CalendarRange, module: "academics" },
+      { href: "/admin/timetable", label: "Class Timetable", icon: CalendarDays, module: "academics" },
+      { href: "/admin/calendar", label: "Staff Attendance Calendar", icon: CalendarRange, module: "academics" },
       { href: "/admin/holidays", label: "Holidays", icon: CalendarDays, module: "academics" },
       { href: "/admin/promotions", label: "Promotions", icon: GraduationCap, module: "promotions" }
     ]
@@ -278,8 +276,9 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/fee-fine-rules", label: "Fine Rules", icon: ShieldAlert, module: "fees" },
       { href: "/admin/fee-challans", label: "Challans", icon: ReceiptIndianRupee, module: "fees" },
       { href: "/admin/fee-concessions", label: "Concessions", icon: ShieldCheck, module: "fees" },
-      { href: "/admin/fee-reminders", label: "Fee Reminders", icon: Bell, module: "fee_reminders" },
-      { href: "/admin/fee-reports", label: "Fee Reports", icon: BarChart3, module: "fees" },
+      { href: "/admin/fee-reminders", label: "Auto Fee Reminders", icon: Bell, module: "fee_reminders" },
+      { href: "/admin/finance/reminders", label: "Manual Due Reminders", icon: MessageSquare, module: "fees" },
+      { href: "/admin/reports", label: "Fee & Financial Reports", icon: BarChart3, module: "reports" },
       { href: "/admin/finance/carry-forward", label: "Carry Forward", icon: RefreshCw, module: "fees" },
       { href: "/admin/finance/expenses", label: "Expenses", icon: Wallet, module: "fees" },
       { href: "/admin/finance/dues", label: "Dues & Due Slips", icon: FileStack, module: "fees" },

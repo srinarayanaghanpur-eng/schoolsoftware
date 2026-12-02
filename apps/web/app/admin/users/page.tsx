@@ -417,8 +417,8 @@ export default function UsersRolesPage() {
               <h2 className="font-extrabold text-foreground">Permission Matrix</h2>
               <p className="text-xs font-semibold text-muted-foreground">
                 {role === "settings_manager"
-                  ? "You can edit every role except Super Admin and Settings Manager."
-                  : "Use the on/off switches to allow or remove an action for that role."}
+                  ? "Per-role action switches (you can edit every role except Super Admin and Settings Manager). To turn whole portals or modules on/off school-wide, use Portal & Module Switches."
+                  : "Per-role action switches (who can view/create/edit/approve). For school-wide on/off toggles, use Portal & Module Switches."}
               </p>
             </div>
             {!canEditMatrix && <span className="rounded-full bg-[#fff8ea] px-3 py-1 text-xs font-extrabold text-[#9f7116] dark:bg-amber-950/50 dark:text-amber-300">Read only</span>}

@@ -92,7 +92,7 @@ export default function MastersHubPage() {
     <>
       <PageHeader
         title="Setup & Masters"
-        description="Browse and configure every school master table, template, and workflow registry."
+        description="Browse and configure school master tables, templates, and workflow registries."
       />
 
       <section className="space-y-6 p-4 md:p-7">

@@ -13,19 +13,17 @@ const GROUPS: { href: string; label: string }[][] = [
     { href: "/admin/reports", label: "Reports" }
   ],
   [
-    { href: "/admin/calendar", label: "Timetable" },
+    { href: "/admin/calendar", label: "Staff Calendar" },
     { href: "/admin/holidays", label: "Holidays" }
   ],
   [
     { href: "/admin/settings", label: "Settings" },
     { href: "/admin/portal", label: "Portal Switches" },
     { href: "/admin/branches", label: "Branches" },
-    { href: "/admin/biometric", label: "Biometric Devices" },
-    { href: "/admin/backup", label: "Backup & Restore" }
+    { href: "/admin/biometric", label: "Biometric Devices" }
   ],
   [
     { href: "/admin/notices", label: "Notices" },
-    { href: "/admin/notices/circulars", label: "Circulars" },
     { href: "/admin/notifications", label: "Requests & Logs" }
   ],
   [

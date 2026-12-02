@@ -693,7 +693,7 @@ export default async function AdminDashboardPage() {
                 </span>
               </span>
             </Link>
-            <Link href="/admin/backup" className="dashboard-animate rounded-lg border border-border bg-card p-4 text-card-foreground shadow-[0_8px_18px_rgba(31,42,116,0.04)] transition hover:-translate-y-0.5 hover:border-ring/40 dark:bg-slate-900 dark:shadow-black/20">
+            <Link href="/admin/settings#backup-restore" className="dashboard-animate rounded-lg border border-border bg-card p-4 text-card-foreground shadow-[0_8px_18px_rgba(31,42,116,0.04)] transition hover:-translate-y-0.5 hover:border-ring/40 dark:bg-slate-900 dark:shadow-black/20">
               <span className="flex items-center gap-3">
                 <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#e9f8f0] text-[#0d8f5b] dark:bg-emerald-500/15 dark:text-emerald-300"><ShieldCheck size={20} /></span>
                 <span>

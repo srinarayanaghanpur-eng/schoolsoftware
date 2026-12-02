@@ -219,7 +219,7 @@ export default function PortalPage() {
             <h2 className="text-sm font-extrabold text-foreground">Live workspace customization</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {canEdit
-                ? "Toggle any portal or module off to hide it from navigation and block access across the Parent Portal, Teacher Portal, and ERP sidebar. Core Dashboard, Settings, and Users & Roles stay active so you never lock yourself out."
+                ? "School-wide toggles: turn any portal, tab, or module on/off across web & mobile. (To control individual role actions like Create/Edit/Approve, use Users & Roles.)"
                 : "Read-only view. Super Admin or Settings Manager permission (settings.edit) is required to modify switches."}
             </p>
           </div>

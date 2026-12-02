@@ -156,6 +156,7 @@ const TEACHER_PREFIX_TO_KEY: Array<{ prefix: string; key: keyof PortalConfig["te
 const ADMIN_PREFIX_TO_MODULE: Array<{ prefix: string; key: keyof PortalConfig["modules"] }> = [
   { prefix: "/admin/schools", key: "multiSchool" },
   { prefix: "/admin/branches", key: "multiSchool" },
+  { prefix: "/admin/masters/subscription-plans", key: "multiSchool" },
   { prefix: "/admin/templates", key: "templatesStudio" },
   { prefix: "/admin/transport/bus-finance", key: "busFinance" },
   { prefix: "/admin/transport", key: "transport" },

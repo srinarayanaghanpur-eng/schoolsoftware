@@ -219,7 +219,7 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         label: "Backup and Restore",
-        href: "/admin/backup",
+        href: "/admin/settings#backup-restore",
         description: "Export, restore, and erase school data.",
         icon: DatabaseBackup,
         module: "settings"
@@ -368,7 +368,9 @@ export default function SettingsPage() {
             <BulkUploads />
           </div>
 
-          <BackupErasePanel />
+          <div id="backup-restore">
+            <BackupErasePanel />
+          </div>
 
           <div className="card space-y-1 p-4">
             <h2 className="font-semibold text-foreground">About this system</h2>

@@ -51,7 +51,7 @@ const QUICK_TASKS: TaskCard[] = [
   { href: "/admin/id-cards", label: "Print student / staff IDs", hint: "CR80 & portrait card batches", icon: IdCard, permission: "students.view" },
   { href: "/admin/templates", label: "Upload document templates", hint: ".docx, HTML & image layouts", icon: Layers, permission: "settings.view" },
   { href: "/admin/portal", label: "Toggle portals & modules", hint: "Day School mode, tabs, Multi-School switch", icon: SlidersHorizontal, permission: "settings.view" },
-  { href: "/admin/masters", label: "Browse all 37 Masters", hint: "Classrooms, PTM, loans, custom fields & more", icon: Building2, permission: "settings.view" },
+  { href: "/admin/masters", label: "Browse Setup & Masters", hint: "Classrooms, PTM, loans, custom fields & more", icon: Building2, permission: "settings.view" },
   { href: "/admin/users", label: "Manage users & permissions", hint: "Roles, accounts & Permission Matrix", icon: Users, permission: "users.view" }
 ];
 
