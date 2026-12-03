@@ -18,6 +18,7 @@ export async function GET(req: Request) {
   const branchId = searchParams.get("branchId") || "";
   const schoolId = searchParams.get("schoolId") || "";
   const academicYearId = searchParams.get("academicYearId") || "";
+  const q = (searchParams.get("q") || "").trim().toLowerCase();
   const pageSize = readLimit(searchParams.get("pageSize") ?? searchParams.get("limit"), 25, 100);
   const cursor = searchParams.get("cursor")?.trim() || "";
 
@@ -36,7 +37,10 @@ export async function GET(req: Request) {
       id: string;
       studentName: string;
       className: string;
+      section: string;
       admissionNumber: string;
+      totalFee: number;
+      totalPaid: number;
       totalDue: number;
       lastPaymentDate: string | null;
       daysOverdue: number;
@@ -46,13 +50,18 @@ export async function GET(req: Request) {
       .filter((doc) => {
         const data = doc.data();
         const balanceDue = Math.max(0, Number(data.dueAmount) || 0);
+        const matchesQuery =
+          !q ||
+          String(data.studentName || "").toLowerCase().includes(q) ||
+          String(data.admissionNumber || "").toLowerCase().includes(q);
         return balanceDue > 0
           && String(data.feeStatus || "") !== "paid"
           && (!schoolId || String(data.schoolId || "") === schoolId)
           && (!branchId || String(data.branchId || "") === branchId)
           && (!academicYearId || String(data.academicYearId || "") === academicYearId)
           && (!classFilter || String(data.classId || data.className || "") === classFilter)
-          && (!sectionFilter || String(data.sectionId || data.sectionName || "") === sectionFilter);
+          && (!sectionFilter || String(data.sectionId || data.sectionName || "") === sectionFilter)
+          && matchesQuery;
       })
       .sort((left, right) => (Number(right.data().dueAmount) || 0) - (Number(left.data().dueAmount) || 0));
     const startIndex = cursor ? Math.max(0, filteredDocs.findIndex((doc) => doc.id === cursor) + 1) : 0;
@@ -71,7 +80,10 @@ export async function GET(req: Request) {
         id: String(s.studentId || d.id),
         studentName: String(s.studentName || ""),
         className: String(s.className || s.classId || "—"),
+        section: String(s.sectionName || s.sectionId || ""),
         admissionNumber: String(s.admissionNumber || ""),
+        totalFee: Math.max(0, Number(s.totalFee) || 0),
+        totalPaid: Math.max(0, Number(s.totalPaid) || 0),
         totalDue,
         lastPaymentDate: lastDate,
         daysOverdue

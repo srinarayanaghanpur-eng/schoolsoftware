@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { hasPermission, type Role } from "@sri-narayana/shared";
 import { formatAuditActorLabel, fromLocalDatetimeInput, toLocalDateKey, toLocalDatetimeInput } from "./dateKeyUtils";
+import { buildCollectFeeRows } from "./feeLedgerHelpers";
 
 test("toLocalDateKey preserves the caller local calendar date without UTC day shift", () => {
   const localMidnight = new Date(2026, 3, 15, 0, 5, 0); // 00:05 local time
@@ -47,4 +48,47 @@ test("Parent portal receipt access boundary keeps markPrinted restricted to fees
   assert.equal(hasPermission("parent", "fees.view"), false);
   assert.equal(hasPermission("parent", "fees.create"), false);
   assert.equal(hasPermission("driver", "portal.view"), false);
+});
+
+test("buildCollectFeeRows reconciles matched fee head payments and remaining balances", () => {
+  const rows = buildCollectFeeRows({
+    feeHeads: [
+      { name: "Tuition Fee", original: 20000, committed: 18000 },
+      { name: "Transport Fee", original: 6000, committed: 6000 }
+    ],
+    totalFeeAmount: 26000,
+    totalFeesPaid: 10000,
+    totalFeesDue: 14000,
+    concessionAmount: 2000,
+    payments: [
+      { status: "completed", feeType: "transport_fee", amountPaid: 6000 },
+      { status: "completed", feeType: "tuition_fee", amountPaid: 4000 }
+    ]
+  });
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]!.name, "Tuition Fee");
+  assert.equal(rows[0]!.concession, 2000);
+  assert.equal(rows[0]!.paid, 4000);
+  assert.equal(rows[0]!.balance, 14000);
+  assert.equal(rows[0]!.status, "partial");
+
+  assert.equal(rows[1]!.name, "Transport Fee");
+  assert.equal(rows[1]!.paid, 6000);
+  assert.equal(rows[1]!.balance, 0);
+  assert.equal(rows[1]!.status, "paid");
+});
+
+test("buildCollectFeeRows appends carry-forward / other balance row when totalDue exceeds head balances", () => {
+  const rows = buildCollectFeeRows({
+    feeHeads: [{ name: "Tuition Fee", original: 10000, committed: 10000 }],
+    totalFeeAmount: 10000,
+    totalFeesPaid: 0,
+    totalFeesDue: 12500,
+    payments: []
+  });
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows.reduce((s, r) => s + r.balance, 0), 12500);
+  assert.equal(rows[1]!.name, "Other / Previous Balance");
 });
