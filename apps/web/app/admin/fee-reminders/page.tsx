@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -303,8 +304,9 @@ export default function FeeRemindersDashboardPage() {
 
       {/* Confirm Dialog */}
       {confirmAction && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setConfirmAction(null)}>
-          <div className="card w-full max-w-sm p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="card w-full max-w-sm max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-bold text-[#1f2136]">Confirm Action</h2>
             <p className="mt-2 text-sm font-medium text-[#5f6888]">
               Are you sure you want to <strong>{confirmAction.label}</strong>?
@@ -317,6 +319,7 @@ export default function FeeRemindersDashboardPage() {
             </div>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </>
   );

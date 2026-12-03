@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -354,8 +355,9 @@ export default function TransportPage() {
       </section>
 
       {editVehicle && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#10122d]/45 p-4 backdrop-blur-sm">
-          <form onSubmit={saveVehicle} className="w-full max-w-xl rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
+          <form onSubmit={saveVehicle} className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-extrabold text-[#1f2136]">Edit vehicle</h2>
@@ -376,11 +378,13 @@ export default function TransportPage() {
             </div>
           </form>
         </div>
+        </OverlayPortal>
       )}
 
       {editRoute && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#10122d]/45 p-4 backdrop-blur-sm">
-          <form onSubmit={saveRoute} className="w-full max-w-2xl rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
+          <form onSubmit={saveRoute} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-extrabold text-[#1f2136]">Edit route</h2>
@@ -415,6 +419,7 @@ export default function TransportPage() {
             </div>
           </form>
         </div>
+        </OverlayPortal>
       )}
     </>
   );

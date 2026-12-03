@@ -2,6 +2,7 @@
 
 import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
@@ -223,8 +224,9 @@ export default function AcademicYearsPage() {
         )}
 
         {showForm && (
+          <OverlayPortal>
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#10122d]/45 p-4 backdrop-blur-sm">
-            <form onSubmit={submitForm} className="w-full max-w-2xl rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
+            <form onSubmit={submitForm} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_24px_70px_rgba(16,18,45,0.22)] md:p-6">
               <div className="mb-5 flex items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-extrabold text-[#1f2136]">{editingYear ? "Edit academic year" : "Add academic year"}</h2>
@@ -270,6 +272,7 @@ export default function AcademicYearsPage() {
               </div>
             </form>
           </div>
+          </OverlayPortal>
         )}
 
         <div className="card overflow-hidden">

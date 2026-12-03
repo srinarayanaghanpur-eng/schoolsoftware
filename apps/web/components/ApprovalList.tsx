@@ -133,7 +133,10 @@ export function ApprovalList({ requestType }: { requestType?: string }) {
       }
       await fetchRequests();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to review approval");
+      const msg = err instanceof Error ? err.message : "Failed to review approval";
+      setError(msg);
+      popup.error("Could not process approval", msg);
+      await fetchRequests();
     } finally {
       setReviewingKey(null);
     }

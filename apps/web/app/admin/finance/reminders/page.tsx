@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -537,8 +538,9 @@ export default function RemindersPage() {
       </section>
 
       {sendSheetOpen && studentDetail && selectedFee && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
-          <div className="sheet-mobile w-full max-w-xl rounded-t-2xl border border-[#edf0f7] bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5">
+          <div className="sheet-mobile w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-t-2xl border border-[#edf0f7] bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-extrabold text-[#1f2136]">Send Reminder</h2>
@@ -579,6 +581,7 @@ export default function RemindersPage() {
             </div>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </>
   );

@@ -413,3 +413,28 @@ test("validateRestoreInput rejects malformed bodies, audit-only items, and weak 
   });
   assert.equal(numericId.ok, false);
 });
+
+test("normalizeRecycleItems prefers human displayTitle and displaySubtitle over raw legacy fields", () => {
+  const items = normalizeRecycleItems({
+    cancelledPayments: [],
+    rejectedExpenses: [],
+    rejectedConcessions: [],
+    decidedApprovals: [
+      {
+        id: "app-legacy-1",
+        title: "Cancel receipt for payment pk9jG5rxjSqq517cXPgGK2",
+        displayTitle: "Cancel Fee Receipt — Rohan (Class 8)",
+        subtitle: "122",
+        displaySubtitle: "receipt cancel",
+        actorName: "Ravi (Admin)",
+        reviewedAt: "2026-12-03T10:00:00.000Z",
+      },
+    ],
+    deletionAudits: [],
+  });
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, "Cancel Fee Receipt — Rohan (Class 8)");
+  assert.equal(items[0].subtitle, "receipt cancel");
+  assert.equal(items[0].actorName, "Ravi (Admin)");
+});

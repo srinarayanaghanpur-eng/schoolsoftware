@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
+import OverlayPortal from "@/components/OverlayPortal";
 import { usePopup } from "@/components/CenterPopup";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 
@@ -88,8 +89,9 @@ export function SectionManagerModal({
   };
 
   return (
+    <OverlayPortal>
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
-      <div className="card w-full max-w-lg p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="card w-full max-w-lg max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h3 className="text-lg font-bold text-[#1f2136]">Sections · {classLabel}</h3>
@@ -169,5 +171,6 @@ export function SectionManagerModal({
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 }

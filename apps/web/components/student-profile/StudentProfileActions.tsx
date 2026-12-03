@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, Edit2, Printer, QrCode, ReceiptText, Sparkles, X } from "lucide-react";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
+import OverlayPortal from "@/components/OverlayPortal";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { classIdToSlug } from "@/lib/studentClasses";
 
@@ -169,6 +170,7 @@ export function StudentProfileActions({
       </section>
 
       {showQr && (
+        <OverlayPortal>
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0f2e]/60 p-4 backdrop-blur-md"
           onClick={() => setShowQr(false)}
@@ -177,7 +179,7 @@ export function StudentProfileActions({
           aria-label="Student QR code"
         >
           <div
-            className="profile-panel relative w-full max-w-xs rounded-3xl border border-border bg-card p-6 text-center shadow-2xl"
+            className="profile-panel relative w-full max-w-xs max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 text-center shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -208,6 +210,7 @@ export function StudentProfileActions({
             </button>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </>
   );

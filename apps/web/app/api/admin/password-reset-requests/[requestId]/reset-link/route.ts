@@ -2,6 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, requireAdmin, resolveRole, json } from "@/lib/apiUtils";
 import { generateResetLinkForUid, resolveResetTarget } from "@/lib/passwordResetLink";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 
 type RouteContext = { params: { requestId: string } };
 
@@ -87,6 +89,14 @@ export async function POST(req: Request, { params }: RouteContext) {
       createdAt: issuedAt,
       createdBy: decodedToken.uid
     });
+
+    await syncTelegramApprovalCards({
+      source: "password_reset",
+      sourceId: requestId,
+      decision: "approved",
+      actorName: formatRequesterWithRole(decodedToken.name || decodedToken.email || "Admin", callerRole || "admin"),
+      channelLabel: "Web / Desktop ERP (Reset Link)"
+    }).catch(() => undefined);
 
     // NOTE: the link itself is returned once and never persisted — it is a
     // bearer token equivalent to account access until used/expired.

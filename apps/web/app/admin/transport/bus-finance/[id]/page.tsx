@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { uploadFile } from "@/lib/uploadService";
@@ -355,8 +356,9 @@ function PaymentModal({
   };
 
   return (
+    <OverlayPortal>
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
         <h3 className="text-base font-bold text-[#1f2136]">Record EMI #{emi.emiNumber} — {vehicleNumber}</h3>
         <p className="mt-1 text-xs text-[#7d86a8]">Due {emi.dueDate} · EMI {inr(emi.emiAmount)}. Pay the full EMI for “paid”, or less for “partial”.</p>
 
@@ -385,6 +387,7 @@ function PaymentModal({
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 }
 

@@ -42,9 +42,16 @@ function isoDate(value: unknown): string {
 
 function normalizeStatus(raw: unknown): "pending" | "approved" | "rejected" {
   const s = String(raw ?? "pending").toLowerCase();
-  if (s === "approved" || s === "resolved") return "approved";
+  if (s === "approved" || s === "resolved" || s === "link_issued" || s === "completed") return "approved";
   if (s === "rejected" || s === "dismissed" || s === "cancelled" || s === "expired") return "rejected";
   return "pending";
+}
+
+function safeReviewer(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return looksLikeRawId(trimmed) ? "Admin" : trimmed;
 }
 
 function inferChannel(data: Record<string, unknown>): string {
@@ -183,8 +190,8 @@ export async function GET(req: Request) {
         description: String(d.adminNote || `Reset requested for ${loginId}`),
         requestedBy: formatRequesterWithRole(name, targetRole),
         requestedAt: isoDate(d.requestedAt),
-        reviewedBy: typeof d.resolvedBy === "string" ? d.resolvedBy : undefined,
-        reviewedAt: isoDate(d.resolvedAt),
+        reviewedBy: safeReviewer(d.resolvedBy ?? d.linkIssuedBy),
+        reviewedAt: isoDate(d.resolvedAt || d.linkIssuedAt),
         channel: inferChannel(d)
       });
     });

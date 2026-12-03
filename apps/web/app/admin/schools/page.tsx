@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Building2, CheckCircle2, Pencil, Plus, Power, ShieldCheck, X } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { usePopup } from "@/components/CenterPopup";
 import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -343,8 +344,9 @@ export default function SchoolsManagerPage() {
       </section>
 
       {editingSchool && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
-          <form onSubmit={handleSaveEdit} className="card w-full max-w-2xl space-y-4 p-5">
+          <form onSubmit={handleSaveEdit} className="card w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-4 p-5">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
                 <h2 className="text-base font-extrabold text-foreground">Edit School</h2>
@@ -417,6 +419,7 @@ export default function SchoolsManagerPage() {
             </div>
           </form>
         </div>
+        </OverlayPortal>
       )}
     </>
   );

@@ -15,6 +15,7 @@ import {
   ShieldCheck
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { ResponsiveTable, type Column } from "@/components/ResponsiveTable";
 import { PaginationControls } from "@/components/PaginationControls";
 import { usePopup } from "@/components/CenterPopup";
@@ -402,8 +403,20 @@ export default function RecycleBinPage() {
       </section>
 
       {restoreTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <OverlayPortal>
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+            onClick={() => {
+              if (!restoringId) {
+                setRestoreTarget(null);
+                setRestoreReason("");
+              }
+            }}
+          >
+            <div
+              className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
             <h3 className="text-lg font-extrabold text-[#1f2440]">Confirm Record Restore</h3>
             <p className="mt-1 text-sm text-[#5b6488]">
               Restoring <span className="font-bold text-[#1f2440]">{restoreTarget.title}</span> ({TYPE_META[restoreTarget.itemType].label}).
@@ -436,8 +449,9 @@ export default function RecycleBinPage() {
                 {restoringId ? "Restoring..." : "Restore Record"}
               </button>
             </div>
+            </div>
           </div>
-        </div>
+        </OverlayPortal>
       )}
     </>
   );

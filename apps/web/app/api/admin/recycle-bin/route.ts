@@ -10,7 +10,7 @@ import {
   summarizeRecycleBin,
   validateRestoreInput
 } from "@/lib/recycleBinHelpers";
-import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
+import { formatApprovalRequestTitle, formatRequesterWithRole, looksLikeRawId } from "@/lib/telegram/telegramFormatting";
 
 export const dynamic = "force-dynamic";
 
@@ -61,12 +61,117 @@ export async function GET(req: Request) {
     return !["promotion", "new_user"].includes(requestType);
   });
 
+  const cancelledPaymentsRaw = serializeDocs(cancelledPaySnap.docs);
+  const rejectedExpensesRaw = serializeDocs(rejectedExpSnap.docs);
+  const rejectedConcessionsRaw = serializeDocs(rejectedConcSnap.docs);
+
+  // Batch-resolve actor UIDs to "Name (Role)" so raw Firebase UIDs never leak to UI rows.
+  const actorUids = new Set<string>();
+  const collectActor = (row: Record<string, unknown>) => {
+    for (const key of ["actorId", "cancelledBy", "reviewedBy", "rejectedBy", "requestedBy"]) {
+      const val = text(row[key]);
+      if (val && looksLikeRawId(val)) actorUids.add(val);
+    }
+  };
+  [...cancelledPaymentsRaw, ...rejectedExpensesRaw, ...rejectedConcessionsRaw, ...decidedApprovals, ...deletionAudits].forEach(collectActor);
+
+  const actorMap = new Map<string, string>();
+  const uidList = Array.from(actorUids).slice(0, 60);
+  if (uidList.length > 0) {
+    try {
+      const refs = uidList.map((uid) => db.collection("users").doc(uid));
+      const userSnaps = await db.getAll(...refs);
+      userSnaps.forEach((snap) => {
+        if (!snap.exists) return;
+        const u = (snap.data() ?? {}) as Record<string, unknown>;
+        const name = text(u.displayName) || text(u.fullName) || text(u.name) || text(u.employeeId);
+        const role = text(u.role);
+        if (name) {
+          actorMap.set(snap.id, formatRequesterWithRole(name, role || undefined));
+        }
+      });
+    } catch {
+      // Non-fatal fallback: unresolved raw IDs are still masked below.
+    }
+  }
+
+  const resolveActor = (row: Record<string, unknown>, ...keys: string[]) => {
+    for (const k of keys) {
+      const v = text(row[k]);
+      if (!v) continue;
+      if (actorMap.has(v)) return actorMap.get(v)!;
+      if (!looksLikeRawId(v)) return v;
+    }
+    return "Admin";
+  };
+
+  const cancelledPayments = cancelledPaymentsRaw.map((d) => ({
+    ...d,
+    displayTitle: text(d.receiptNumber)
+      ? `Receipt #${text(d.receiptNumber)}${text(d.studentName) ? ` — ${text(d.studentName)}` : ""}`
+      : text(d.studentName)
+        ? `Fee Receipt — ${text(d.studentName)}`
+        : "Cancelled Fee Receipt",
+    displaySubtitle: [text(d.paymentType) || "Fee Payment", text(d.paymentMethod)].filter(Boolean).join(" · "),
+    actorName: resolveActor(d, "cancelledByName", "cancelledBy", "updatedBy", "requestedBy")
+  }));
+
+  const rejectedExpenses = rejectedExpensesRaw.map((d) => ({
+    ...d,
+    displayTitle: text(d.description) || text(d.category) || "Rejected Expense",
+    displaySubtitle: [text(d.category), text(d.vendorName)].filter(Boolean).join(" · ") || "Expense Entry",
+    actorName: resolveActor(d, "reviewedByName", "reviewedBy", "rejectedBy", "submittedBy")
+  }));
+
+  const rejectedConcessions = rejectedConcessionsRaw.map((d) => ({
+    ...d,
+    displayTitle: `Fee Concession — ${text(d.studentName) || "Student"}`,
+    displaySubtitle: [
+      text(d.concessionType) || "Concession",
+      d.class ? `Class ${text(d.class)}` : "",
+      d.concessionPercent ? `${String(d.concessionPercent)}%` : ""
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    actorName: resolveActor(d, "reviewedByName", "reviewedBy", "requestedByName", "requestedBy")
+  }));
+
+  const formattedApprovals = decidedApprovals.map((d) => {
+    const payload = (d.payload && typeof d.payload === "object" ? d.payload : {}) as Record<string, unknown>;
+    const reqType = text(d.requestType) || "approval";
+    return {
+      ...d,
+      displayTitle: formatApprovalRequestTitle(d.title, reqType, payload),
+      displaySubtitle: reqType.replaceAll("_", " "),
+      actorName: resolveActor(d, "reviewedByName", "reviewedBy", "requestedByName", "requestedBy")
+    };
+  });
+
+  const formattedAudits = deletionAudits.map((d) => {
+    const oldVals = (d.oldValues && typeof d.oldValues === "object" ? d.oldValues : {}) as Record<string, unknown>;
+    const newVals = (d.newValues && typeof d.newValues === "object" ? d.newValues : {}) as Record<string, unknown>;
+    const entityName =
+      text(oldVals.studentName) ||
+      text(oldVals.fullName) ||
+      text(oldVals.name) ||
+      text(oldVals.description) ||
+      (text(oldVals.receiptNumber) ? `Receipt #${text(oldVals.receiptNumber)}` : "") ||
+      (text(newVals.receiptNumber) ? `Receipt #${text(newVals.receiptNumber)}` : "");
+    const actionLabel = (text(d.action) || "audit.record").replaceAll(".", " ").replace(/\b\w/g, (m) => m.toUpperCase());
+    return {
+      ...d,
+      displayTitle: entityName ? `${actionLabel} — ${entityName}` : actionLabel,
+      displaySubtitle: text(d.entityType) || "audit record",
+      actorName: resolveActor(d, "actorName", "actorId")
+    };
+  });
+
   const items = normalizeRecycleItems({
-    cancelledPayments: serializeDocs(cancelledPaySnap.docs),
-    rejectedExpenses: serializeDocs(rejectedExpSnap.docs),
-    rejectedConcessions: serializeDocs(rejectedConcSnap.docs),
-    decidedApprovals,
-    deletionAudits
+    cancelledPayments,
+    rejectedExpenses,
+    rejectedConcessions,
+    decidedApprovals: formattedApprovals,
+    deletionAudits: formattedAudits
   }).filter((item) => !item.schoolId || item.schoolId === schoolId);
 
   const summary = summarizeRecycleBin(items);

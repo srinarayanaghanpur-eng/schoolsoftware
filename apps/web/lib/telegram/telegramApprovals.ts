@@ -416,6 +416,9 @@ export async function decideTelegramApproval(params: {
       if (claimTx.error === "not_found") {
         return { ok: false, statusCode: 404, error: "Password reset request not found." };
       }
+      if (String(claimTx.status ?? "").toLowerCase() === "link_issued") {
+        return { ok: false, statusCode: 409, error: "A one-time password reset link has already been issued for this request." };
+      }
       return { ok: false, statusCode: 409, error: `Password request is already ${claimTx.status}.` };
     }
 

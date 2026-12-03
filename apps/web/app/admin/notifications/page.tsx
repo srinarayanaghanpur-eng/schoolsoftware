@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { usePopup } from "@/components/CenterPopup";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
@@ -497,8 +498,9 @@ export default function NotificationsPage() {
 
       {/* Password reset modal — issues a one-time Firebase link, never a password */}
       {resetTarget && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => { setResetTarget(null); setIssuedLink(null); }}>
-          <div className="card w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-bold text-[#1f2136]">Issue reset link</h2>
@@ -541,12 +543,14 @@ export default function NotificationsPage() {
             )}
           </div>
         </div>
+        </OverlayPortal>
       )}
 
       {/* Details modal */}
       {details && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setDetails(null)}>
-          <div className="card w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
               <h2 className="font-bold text-[#1f2136]">{TYPE_LABEL[details.type]} request</h2>
               <button type="button" className="grid h-9 w-9 place-items-center rounded-xl text-[#7d86a8] hover:bg-[#f4f5fb]" onClick={() => setDetails(null)}>
@@ -566,12 +570,14 @@ export default function NotificationsPage() {
             </dl>
           </div>
         </div>
+        </OverlayPortal>
       )}
 
       {/* Confirm modal */}
       {confirmState && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setConfirmState(null)}>
-          <div className="card w-full max-w-sm p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="card w-full max-w-sm max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-bold text-[#1f2136]">Please confirm</h2>
             <p className="mt-2 text-sm font-medium text-[#5f6888]">{confirmState.text}</p>
             <div className="mt-5 flex justify-end gap-2">
@@ -580,6 +586,7 @@ export default function NotificationsPage() {
             </div>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </>
   );

@@ -15,6 +15,7 @@ import {
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { openInternalRoute } from "@/lib/desktopBridge";
 import { useAcademicYears } from "@/components/AcademicYearContext";
+import OverlayPortal from "@/components/OverlayPortal";
 
 const CERTIFICATE_TYPES = [
   { id: "bonafide", label: "Bonafide Certificate" },
@@ -313,6 +314,7 @@ export function CertificatesTab({
       )}
 
       {issueOpen && canCreate && (
+        <OverlayPortal>
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0f2e]/60 p-4 backdrop-blur-md"
           onClick={() => setIssueOpen(false)}
@@ -320,7 +322,7 @@ export function CertificatesTab({
           aria-modal="true"
           aria-label="Issue certificate"
         >
-          <div className="profile-panel relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="profile-panel relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-violet-500/20">
@@ -393,6 +395,7 @@ export function CertificatesTab({
             </form>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </div>
   );

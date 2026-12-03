@@ -53,8 +53,8 @@ const ID_KEYS: Record<RecycleBinItemType, readonly string[]> = {
 
 const TITLE_KEYS: Record<RecycleBinItemType, readonly string[]> = {
   cancelled_payment: [
-    "title",
     "displayTitle",
+    "title",
     "paymentType",
     "feeType",
     "receiptNumber",
@@ -62,29 +62,29 @@ const TITLE_KEYS: Record<RecycleBinItemType, readonly string[]> = {
     "name",
   ],
   rejected_expense: [
-    "title",
     "displayTitle",
+    "title",
     "description",
     "expenseDescription",
     "category",
     "vendorName",
   ],
   rejected_concession: [
-    "title",
     "displayTitle",
+    "title",
     "concessionType",
     "studentName",
     "name",
   ],
   decided_approval: [
-    "title",
     "displayTitle",
+    "title",
     "entityType",
     "targetLabel",
     "entity",
     "action",
   ],
-  deleted_audit: ["title", "displayTitle", "action", "entityType", "description"],
+  deleted_audit: ["displayTitle", "title", "action", "entityType", "description"],
 };
 
 const DEFAULT_TITLES: Record<RecycleBinItemType, string> = {
@@ -97,8 +97,8 @@ const DEFAULT_TITLES: Record<RecycleBinItemType, string> = {
 
 const SUBTITLE_KEYS: Record<RecycleBinItemType, readonly string[]> = {
   cancelled_payment: [
-    "subtitle",
     "displaySubtitle",
+    "subtitle",
     "receiptNumber",
     "studentName",
     "admissionNumber",
@@ -107,34 +107,32 @@ const SUBTITLE_KEYS: Record<RecycleBinItemType, readonly string[]> = {
     "className",
   ],
   rejected_expense: [
-    "subtitle",
     "displaySubtitle",
+    "subtitle",
     "category",
     "vendorName",
     "submittedBy",
     "description",
   ],
   rejected_concession: [
-    "subtitle",
     "displaySubtitle",
+    "subtitle",
     "studentName",
     "className",
     "concessionType",
     "requestedByName",
   ],
   decided_approval: [
-    "subtitle",
     "displaySubtitle",
-    "entityId",
+    "subtitle",
     "targetLabel",
     "action",
     "requestedByName",
   ],
   deleted_audit: [
-    "subtitle",
     "displaySubtitle",
+    "subtitle",
     "entityType",
-    "entityId",
     "description",
     "reason",
   ],

@@ -15,6 +15,7 @@ import {
 import { uploadFile } from "@/lib/uploadService";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { usePopup } from "@/components/CenterPopup";
+import OverlayPortal from "@/components/OverlayPortal";
 
 const DOCUMENT_TYPES = [
   "Birth Certificate",
@@ -318,6 +319,7 @@ export function DocumentsTab({
       )}
 
       {uploadOpen && canEdit && (
+        <OverlayPortal>
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0f2e]/60 p-4 backdrop-blur-md"
           onClick={() => setUploadOpen(false)}
@@ -325,7 +327,7 @@ export function DocumentsTab({
           aria-modal="true"
           aria-label="Upload document"
         >
-          <div className="profile-panel relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="profile-panel relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-[#5751b8] text-white shadow-lg shadow-primary/20">
@@ -385,6 +387,7 @@ export function DocumentsTab({
             </form>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </div>
   );

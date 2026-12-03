@@ -2,6 +2,7 @@
 
 import { SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import OverlayPortal from "@/components/OverlayPortal";
 
 export type ActiveFilter = { key: string; label: string; onClear: () => void };
 
@@ -75,6 +76,7 @@ export function FilterSheet({ children, active = [], onClearAll, inlineExtra }: 
 
       {/* Mobile bottom sheet */}
       {open && (
+        <OverlayPortal>
         <div className="fixed inset-0 z-[60] flex items-end bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setOpen(false)}>
           <div
             className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-card p-4 shadow-2xl"
@@ -99,6 +101,7 @@ export function FilterSheet({ children, active = [], onClearAll, inlineExtra }: 
             </div>
           </div>
         </div>
+        </OverlayPortal>
       )}
     </div>
   );
