@@ -146,11 +146,70 @@ export function applyTemplatePlaceholders(rawHtml: string, values: Record<string
   return out;
 }
 
+const DANGEROUS_PAIRED_TAGS =
+  /<(script|iframe|object|embed|applet|svg|math|style|form|textarea|select|button|noscript|template|frameset)\b[\s\S]*?>[\s\S]*?<\/\1\s*>/gi;
+const DANGEROUS_VOID_OR_UNPAIRED_TAGS =
+  /<\/?(script|iframe|object|embed|applet|svg|math|style|form|input|textarea|select|button|option|link|meta|base|frame|frameset|noscript|template)\b[^>]*>/gi;
+const EVENT_HANDLER_ATTR =
+  /(\s|\/)on[a-z0-9_-]+\s*=\s*(?:"[\s\S]*?"|'[\s\S]*?'|[^\s>]+)/gi;
+const UNSAFE_ATTR_NAMES =
+  /(\s|\/)(srcdoc|formaction)\s*=\s*(?:"[\s\S]*?"|'[\s\S]*?'|[^\s>]+)/gi;
+const URI_ATTR =
+  /(\s|\/)(href|src|action|poster|background|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+const STYLE_ATTR =
+  /(\s|\/)style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+function isUnsafeUri(value: string): boolean {
+  // Strip ASCII control chars & whitespace to catch obfuscated `java\tscript:`.
+  const normalized = value.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+  if (
+    normalized.startsWith("javascript:") ||
+    normalized.startsWith("vbscript:") ||
+    normalized.startsWith("data:text/html") ||
+    normalized.startsWith("data:image/svg+xml")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeInlineStyle(styleValue: string): string {
+  return styleValue
+    .replace(/expression\s*\([\s\S]*?\)/gi, "")
+    .replace(/-moz-binding\s*:[^;"]*/gi, "")
+    .replace(/behavior\s*:[^;"]*/gi, "")
+    .replace(/@import[^;"]*;?/gi, "")
+    .replace(/url\s*\(\s*(['"]?)([\s\S]*?)\1\s*\)/gi, (full, _q, inner: string) =>
+      isUnsafeUri(inner) ? "none" : full
+    );
+}
+
 export function sanitizeTemplateHtml(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, "")
-    .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, "");
+  let out = String(raw ?? "");
+  // Repeat up to 5 passes so nested tags like `<scr<script>ipt>` cannot survive.
+  for (let pass = 0; pass < 5; pass += 1) {
+    const prev = out;
+    out = out
+      .replace(DANGEROUS_PAIRED_TAGS, "")
+      .replace(DANGEROUS_VOID_OR_UNPAIRED_TAGS, "")
+      .replace(EVENT_HANDLER_ATTR, "$1")
+      .replace(UNSAFE_ATTR_NAMES, "$1");
+    if (out === prev) break;
+  }
+
+  out = out.replace(URI_ATTR, (full, lead: string, attr: string, dq?: string, sq?: string, bare?: string) => {
+    const val = dq ?? sq ?? bare ?? "";
+    if (isUnsafeUri(val)) return `${lead}${attr}="#"`;
+    return full;
+  });
+
+  out = out.replace(STYLE_ATTR, (_full, lead: string, dq?: string, sq?: string) => {
+    const quote = dq !== undefined ? '"' : "'";
+    const cleaned = sanitizeInlineStyle(dq ?? sq ?? "");
+    return `${lead}style=${quote}${cleaned}${quote}`;
+  });
+
+  return out;
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;

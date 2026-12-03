@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { teacherLoginUpdateSchema, type LateDeductionMode, type EmploymentType } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { requireAdmin, requirePermission, resolveRole, json } from "@/lib/apiUtils";
+import { requireAdmin, requirePermission, resolveRole, invalidateRoleCache, json } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
 import { assertEmployeeIdAvailable, buildTeacherAuthProfile, serializeTeacherDoc } from "@/lib/teacherAdmin";
 
@@ -98,7 +98,8 @@ export async function PATCH(req: Request, { params }: { params: { teacherId: str
 
     await adminAuth().updateUser(uid, {
       email: teacherProfile.internalEmail,
-      displayName: teacherProfile.fullName
+      displayName: teacherProfile.fullName,
+      disabled: teacherProfile.status !== "active"
     });
     await adminAuth().setCustomUserClaims(uid, {
       role: "teacher",
@@ -106,6 +107,10 @@ export async function PATCH(req: Request, { params }: { params: { teacherId: str
       employeeId: teacherProfile.employeeId,
       status: teacherProfile.status
     });
+    if (teacherProfile.status !== "active") {
+      await adminAuth().revokeRefreshTokens(uid).catch(() => undefined);
+    }
+    invalidateRoleCache(uid);
 
     const timestamp = FieldValue.serverTimestamp();
     const updatedTeacherData: Record<string, unknown> = {
@@ -188,6 +193,8 @@ export async function DELETE(req: Request, { params }: { params: { teacherId: st
     // trail (same policy as fee payments on student delete).
     await docRef.delete();
     if (uid) {
+      invalidateRoleCache(uid);
+      await adminAuth().revokeRefreshTokens(uid).catch(() => undefined);
       await db.collection("users").doc(uid).delete().catch(() => undefined);
       await adminAuth().deleteUser(uid).catch(() => undefined);
     }

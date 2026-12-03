@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { faceEnrollmentSchema, normalizeEmbedding } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { enforceBodyLimit, errorMessage, requireAdmin } from "@/lib/apiUtils";
+import { prepareBiometricEmbeddingStorage } from "@/lib/crypto/fieldCipher";
 import { getFaceAttendanceSettings } from "@/lib/faceAttendance";
 import { getTeacherById } from "@/lib/firestoreServer";
 
@@ -42,10 +44,13 @@ export async function POST(req: Request) {
     const now = new Date().toISOString();
     const ref = adminDb().collection("teacher_faces").doc(teacher.id);
     const existing = await ref.get();
+    const embeddingPayload = prepareBiometricEmbeddingStorage(embedding);
     await ref.set(
       {
         teacherId: teacher.id,
-        embedding,
+        ...(embeddingPayload.encrypted
+          ? { embedding: FieldValue.delete(), embeddingEncrypted: embeddingPayload.embeddingEncrypted }
+          : { embedding: embeddingPayload.embedding }),
         dimensions: embedding.length,
         modelVersion: input.modelVersion,
         sampleCount: input.sampleCount,

@@ -1,31 +1,30 @@
 import { NextResponse } from "next/server";
 import { employeeIdToInternalEmail, isValidRole, passwordResetRequestCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { enforceBodyLimit } from "@/lib/apiUtils";
+import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { verifyAppCheckRequest } from "@/lib/security/appCheckAndMfa";
 import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
-
-// In-memory rate limiter: 10 req/min per IP to block queue-spam.
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 10;
-const rateMap = new Map<string, { count: number; resetAt: number }>();
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const entry = rateMap.get(ip);
-  if (!entry || entry.resetAt <= now) {
-    rateMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
-    if (rateMap.size > 2000) rateMap.clear();
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > RATE_MAX;
-}
 
 const GENERIC_SUCCESS = "If an account exists for this Login ID, a password request has been sent to admin.";
 
 export async function POST(req: Request) {
   try {
+    const appCheck = await verifyAppCheckRequest(req);
+    if (!appCheck.ok) {
+      return NextResponse.json({ ok: false, error: appCheck.error }, { status: appCheck.status });
+    }
+
+    const tooLarge = enforceBodyLimit(req, 16 * 1024);
+    if (tooLarge) return tooLarge;
+
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-    if (isRateLimited(ip)) {
+    const limit = await checkRateLimit({
+      key: `password_reset_req:${ip}`,
+      maxRequests: 10,
+      windowMinutes: 1
+    });
+    if (!limit.allowed) {
       return NextResponse.json({ ok: false, error: "Too many requests. Try again later." }, { status: 429 });
     }
     const { loginId } = passwordResetRequestCreateSchema.parse(await req.json());
@@ -41,11 +40,7 @@ export async function POST(req: Request) {
       .get();
 
     if (!existing.empty) {
-      return NextResponse.json({
-        ok: true,
-        requestId: existing.docs[0].id,
-        message: "A password request is already waiting for admin review."
-      });
+      return NextResponse.json({ ok: true, message: GENERIC_SUCCESS });
     }
 
     const teacherSnapshot = await db
@@ -114,7 +109,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      requestId: requestRef.id,
       message: GENERIC_SUCCESS
     });
   } catch (error) {

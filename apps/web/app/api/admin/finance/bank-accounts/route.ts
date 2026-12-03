@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { bankAccountCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
+import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 
 const COLLECTION = "bank_accounts";
 
@@ -9,7 +10,14 @@ export async function GET(req: Request) {
   const token = await requirePermission(req, "fees.view");
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
   const snap = await adminDb().collection(COLLECTION).limit(200).get();
-  return json({ ok: true, accounts: snap.docs.map((d) => serializeDoc(d)) });
+  const accounts = snap.docs.map((d) => {
+    const row = serializeDoc(d) as Record<string, unknown>;
+    if (typeof row.accountNumber === "string") {
+      row.accountNumber = decryptField(row.accountNumber, "finance-accounts");
+    }
+    return row;
+  });
+  return json({ ok: true, accounts });
 }
 
 export async function POST(req: Request) {
@@ -20,6 +28,7 @@ export async function POST(req: Request) {
     const now = FieldValue.serverTimestamp();
     const ref = await adminDb().collection(COLLECTION).add({
       ...parsed,
+      accountNumber: encryptFieldIfConfigured(parsed.accountNumber ?? "", "finance-accounts"),
       currentBalance: parsed.openingBalance,
       createdAt: now,
       updatedAt: now

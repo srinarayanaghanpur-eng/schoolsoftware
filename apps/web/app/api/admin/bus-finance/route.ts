@@ -5,6 +5,7 @@ import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { BUS_FINANCE_COLLECTION, generateEmiSchedule } from "@/lib/busFinanceService";
 import { docCursor, logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
+import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 
 /**
  * GET /api/admin/bus-finance
@@ -37,7 +38,11 @@ export async function GET(req: NextRequest) {
     const snap = await query.limit(pageSize + 1).get();
     logFirestoreRead("BusFinanceAPI", BUS_FINANCE_COLLECTION, snap, { status, academicYearId, schoolId, pageSize });
     const pageDocs = snap.docs.slice(0, pageSize);
-    const records = pageDocs.map((d) => serializeDoc(d) as Record<string, unknown> & { id: string });
+    const records = pageDocs.map((d) => {
+      const row = serializeDoc(d) as Record<string, unknown> & { id: string };
+      row.loanAccountNumber = decryptField(row.loanAccountNumber, "finance-accounts");
+      return row;
+    });
     const nextCursor = snap.docs.length > pageSize && pageDocs.length > 0 ? pageDocs[pageDocs.length - 1].id : null;
 
     return json({ ok: true, records, pageSize, nextCursor, hasMore: Boolean(nextCursor) });
@@ -90,7 +95,7 @@ export async function POST(req: NextRequest) {
       vehicleName: String(body.vehicleName).trim(),
       vehicleNumber,
       financeCompany: String(body.financeCompany).trim(),
-      loanAccountNumber: String(body.loanAccountNumber).trim(),
+      loanAccountNumber: encryptFieldIfConfigured(String(body.loanAccountNumber).trim(), "finance-accounts"),
       loanStartDate: String(body.loanStartDate),
       loanEndDate: String(body.loanEndDate),
       totalLoanAmount: Number(body.totalLoanAmount) || 0,

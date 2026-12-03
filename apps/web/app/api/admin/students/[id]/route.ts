@@ -5,6 +5,7 @@ import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { writeAuditLog } from "@/lib/auditLog";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { buildFeeFields, feeHeadsTotals } from "@/lib/feeModel";
+import { blindIndex, decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 
 function normalizeText(value: unknown) {
   return String(value ?? "").trim().toLowerCase();
@@ -31,7 +32,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     if (!snapshot.exists) {
       return json({ success: false, error: 'Student not found' }, { status: 404 });
     }
-    return json({ success: true, data: serializeDoc(snapshot) });
+    const data = serializeDoc(snapshot) as Record<string, unknown>;
+    data.aadhaarNumber = decryptField(data.aadhaarNumber, "student-pii");
+    delete data.aadhaarBlindIndex;
+    return json({ success: true, data });
   } catch (error) {
     console.error('Error fetching student:', error);
     return json({ success: false, error: 'Failed to fetch student' }, { status: 500 });
@@ -166,7 +170,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       district: district ?? existing.district ?? '',
       pincode: pincode ?? existing.pincode ?? '',
       photoURL: photoURL ?? existing.photoURL ?? '',
-      aadhaarNumber: aadhaarNumber ?? existing.aadhaarNumber ?? '',
+      aadhaarNumber: encryptFieldIfConfigured(
+        String(aadhaarNumber !== undefined ? aadhaarNumber : decryptField(existing.aadhaarNumber, "student-pii")),
+        "student-pii"
+      ),
+      aadhaarBlindIndex: blindIndex(
+        String(aadhaarNumber !== undefined ? aadhaarNumber : decryptField(existing.aadhaarNumber, "student-pii")),
+        "aadhaar"
+      ),
       bloodGroup: bloodGroup ?? existing.bloodGroup ?? '',
       emisId: emisId ?? existing.emisId ?? '',
       nationality: nationality ?? existing.nationality ?? '',
@@ -229,7 +240,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       }
     }
 
-    return json({ success: true, data: { id, ...existing, ...updateData } });
+    const responseData: Record<string, unknown> = { id, ...existing, ...updateData };
+    responseData.aadhaarNumber = decryptField(responseData.aadhaarNumber, "student-pii");
+    delete responseData.aadhaarBlindIndex;
+    return json({ success: true, data: responseData });
   } catch (error) {
     console.error('Error updating student:', error);
     return json({ success: false, error: 'Failed to update student' }, { status: 500 });

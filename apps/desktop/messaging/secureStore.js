@@ -7,9 +7,10 @@ const path = require("path");
  * development environments where OS encryption is unavailable.
  */
 class SecureStore {
-  constructor(filePath, safeStorage) {
+  constructor(filePath, safeStorage, options = {}) {
     this.filePath = filePath;
     this.safeStorage = safeStorage || null;
+    this.requireEncryption = Boolean(options.requireEncryption);
     this.data = {};
   }
 
@@ -46,6 +47,9 @@ class SecureStore {
         encrypted: true,
         value: this.safeStorage.encryptString(String(value)).toString("base64")
       };
+    }
+    if (this.requireEncryption) {
+      throw new Error("OS credential encryption (safeStorage) is unavailable; refusing to store plaintext secret.");
     }
     return {
       encrypted: false,

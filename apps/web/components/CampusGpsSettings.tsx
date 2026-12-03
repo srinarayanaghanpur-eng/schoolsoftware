@@ -1,8 +1,8 @@
 "use client";
 
+import { useAdminSession } from "@/components/AdminSessionContext";
+import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { DEFAULT_SETTINGS, type SchoolSettings } from "@sri-narayana/shared";
-import { db, isFirebaseConfigured } from "@sri-narayana/shared/firebase/client";
-import { doc, getDoc, setDoc } from "firebase/firestore";
 import { LocateFixed, MapPin, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -52,6 +52,9 @@ function getBrowserLocation() {
 }
 
 export function CampusGpsSettings() {
+  const { hasPermission } = useAdminSession();
+  const canView = hasPermission("settings.view");
+  const canEdit = hasPermission("settings.edit");
   const [form, setForm] = useState<CampusForm>(() => toForm(DEFAULT_SETTINGS));
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -64,15 +67,15 @@ export function CampusGpsSettings() {
   }, [form.campusLatitude, form.campusLongitude]);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) return;
+    if (!canView) return;
 
-    getDoc<Partial<SchoolSettings>>(doc(db, "settings", "school"))
-      .then((snapshot) => {
-        if (!snapshot.exists()) return;
-        setForm(toForm({ ...DEFAULT_SETTINGS, ...snapshot.data() }));
+    adminApiRequest<{ ok: boolean; settings?: Partial<SchoolSettings> }>("/api/admin/settings/school")
+      .then((res) => {
+        if (!res.settings) return;
+        setForm(toForm({ ...DEFAULT_SETTINGS, ...res.settings }));
       })
-      .catch(() => setMessage("Could not load GPS settings from Firebase."));
-  }, []);
+      .catch(() => setMessage("Could not load GPS settings."));
+  }, [canView]);
 
   const update = (key: keyof CampusForm, value: string | boolean) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -97,6 +100,7 @@ export function CampusGpsSettings() {
   };
 
   const save = async () => {
+    if (!canEdit) return;
     setLoading(true);
     setMessage(null);
     try {
@@ -107,14 +111,13 @@ export function CampusGpsSettings() {
       if (settings.geofenceRadiusMeters < 50 || settings.geofenceRadiusMeters > 1000) {
         throw new Error("Allowed radius should be between 50 and 1000 meters.");
       }
-      if (!isFirebaseConfigured) {
-        setMessage("Firebase is not configured, so GPS settings were not saved.");
-        return;
-      }
-      await setDoc(doc(db, "settings", "school"), settings, { merge: true });
-      setMessage("Campus GPS settings saved to Firebase.");
+      await adminApiRequest("/api/admin/settings/school", {
+        method: "PATCH",
+        body: JSON.stringify(settings)
+      });
+      setMessage("Campus GPS settings saved.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to save GPS settings.");
+      setMessage(error instanceof AdminApiError || error instanceof Error ? error.message : "Unable to save GPS settings.");
     } finally {
       setLoading(false);
     }

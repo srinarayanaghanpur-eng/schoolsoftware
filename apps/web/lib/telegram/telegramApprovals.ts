@@ -560,7 +560,7 @@ export async function decideTelegramApproval(params: {
       return { ok: false, statusCode: 409, error: `Change request is already ${String(data.status || "processed")}.` };
     }
     try {
-      const updated = await decideChangeRequest(sourceId, decision, actor.erpUid);
+      const updated = await decideChangeRequest(sourceId, decision, actor.erpUid, actor.erpRole);
       await adminDb()
         .collection("approvals")
         .doc(sourceId)

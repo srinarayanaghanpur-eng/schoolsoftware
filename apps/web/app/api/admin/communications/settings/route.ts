@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, json, requirePermission } from "@/lib/apiUtils";
 import { getSchoolId } from "@/lib/schoolScope";
 import { desktopOnly } from "@/lib/desktopGate";
+import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 import {
   DEFAULT_COMMUNICATION_SETTINGS,
   keepSecret,
@@ -26,7 +27,12 @@ export async function GET(req: Request) {
 
   try {
     const snap = await adminDb().collection(COLLECTION).doc(DOC_ID).get();
-    const settings = normalizeCommunicationSettings(snap.exists ? snap.data() : DEFAULT_COMMUNICATION_SETTINGS);
+    const raw = normalizeCommunicationSettings(snap.exists ? snap.data() : DEFAULT_COMMUNICATION_SETTINGS);
+    const settings: CommunicationSettings = {
+      ...raw,
+      smsApiKey: decryptField(raw.smsApiKey, "integration-secrets"),
+      whatsappToken: decryptField(raw.whatsappToken, "integration-secrets")
+    };
     return json({ ok: true, settings: maskCommunicationSettings(settings), providers: SMS_PROVIDERS });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load communication settings") }, { status: 500 });
@@ -44,7 +50,12 @@ export async function PUT(req: Request) {
     const body = (await req.json()) as Record<string, unknown>;
     const ref = adminDb().collection(COLLECTION).doc(DOC_ID);
     const snap = await ref.get();
-    const stored = normalizeCommunicationSettings(snap.exists ? snap.data() : DEFAULT_COMMUNICATION_SETTINGS);
+    const rawStored = normalizeCommunicationSettings(snap.exists ? snap.data() : DEFAULT_COMMUNICATION_SETTINGS);
+    const stored: CommunicationSettings = {
+      ...rawStored,
+      smsApiKey: decryptField(rawStored.smsApiKey, "integration-secrets"),
+      whatsappToken: decryptField(rawStored.whatsappToken, "integration-secrets")
+    };
     const incoming = normalizeCommunicationSettings(body);
     const next: CommunicationSettings = {
       ...incoming,
@@ -54,6 +65,8 @@ export async function PUT(req: Request) {
     await ref.set(
       {
         ...next,
+        smsApiKey: encryptFieldIfConfigured(next.smsApiKey, "integration-secrets"),
+        whatsappToken: encryptFieldIfConfigured(next.whatsappToken, "integration-secrets"),
         schoolId: getSchoolId(auth),
         updatedBy: auth.uid,
         updatedAt: FieldValue.serverTimestamp()

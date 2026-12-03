@@ -13,6 +13,7 @@ import {
   type Role
 } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { writeAuditLog } from "@/lib/auditLog";
 
 export type RoleDocument = {
   slug: Role;
@@ -189,14 +190,17 @@ export async function updateRolePermissionsBulk(params: {
   }, { merge: true });
 
   if (changed.length > 0) {
-    await db.collection("audit_logs").add({
-      type: "permission_update",
-      role: params.role,
-      permission: changed.map((c) => `${c.action}:${c.permission}`).join(", "),
-      action: changed.length === 1 ? changed[0].action : "bulk_update",
-      changedBy: params.changedBy,
-      changedByName: params.changedByName ?? "",
-      createdAt: FieldValue.serverTimestamp()
+    await writeAuditLog({
+      action: changed.length === 1 ? `role.permission_${changed[0].action}` : "role.permissions_updated",
+      entityType: "role",
+      entityId: params.role,
+      actorId: params.changedBy,
+      actorRole: params.changedByName || "admin",
+      newValues: {
+        role: params.role,
+        changes: changed.map((c) => `${c.action}:${c.permission}`)
+      },
+      source: "rbac-admin"
     });
   }
 

@@ -1,6 +1,8 @@
 import { createHash } from "crypto";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireAdmin, json } from "@/lib/apiUtils";
+import { requireStrictAdmin, json } from "@/lib/apiUtils";
+import { sanitizeBackupDocument } from "@/lib/security/backupSanitizer";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 import {
   createBackupManifest,
   isPreservedCollection,
@@ -9,7 +11,7 @@ import {
 
 export async function GET(req: Request) {
   try {
-    const decodedToken = await requireAdmin(req);
+    const decodedToken = await requireStrictAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Admin access required" }, { status: 403 });
     }
@@ -21,13 +23,21 @@ export async function GET(req: Request) {
       .filter((name) => !isPreservedCollection(name))
       .sort();
     const collections: Record<string, Array<{ id: string; data: unknown }>> = {};
+    const strippedSecretFields: string[] = [];
 
     for (const collectionName of collectionNames) {
       const snapshot = await db.collection(collectionName).get();
-      collections[collectionName] = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        data: serializeFirestoreValue(doc.data())
-      }));
+      collections[collectionName] = snapshot.docs.map((doc) => {
+        const serialized = serializeFirestoreValue(doc.data()) as Record<string, unknown>;
+        const sanitized = sanitizeBackupDocument(collectionName, serialized);
+        if (sanitized.strippedFields.length > 0) {
+          strippedSecretFields.push(...sanitized.strippedFields);
+        }
+        return {
+          id: doc.id,
+          data: sanitized.data
+        };
+      });
     }
 
     const manifest = createBackupManifest(collections);
@@ -43,6 +53,15 @@ export async function GET(req: Request) {
     const payload = JSON.stringify(backup, null, 2);
     const checksum = createHash("sha256").update(payload).digest("hex");
     const fileName = `sri-narayana-backup-${generatedAt.slice(0, 10)}-${checksum.slice(0, 8)}.json`;
+    await sendSecurityAlert({
+      event: "backup.created",
+      severity: "high",
+      actorId: decodedToken.uid,
+      actorRole: String(decodedToken.role || "admin"),
+      entityType: "backup",
+      entityId: fileName,
+      summary: `Full Firestore backup (${collectionNames.length} collections) downloaded.`
+    });
 
     await db.collection("backup_audit_logs").doc(checksum).set({
       checksum,
@@ -52,6 +71,7 @@ export async function GET(req: Request) {
       manifestVersion: manifest.manifestVersion,
       collectionNames: manifest.collectionNames,
       documentCounts: manifest.documentCounts,
+      strippedSecretFields: Array.from(new Set(strippedSecretFields)).sort(),
       totalDocuments: Object.values(manifest.documentCounts).reduce(
         (sum, count) => sum + count,
         0

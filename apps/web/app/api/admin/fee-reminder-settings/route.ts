@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { getSchoolId } from "@/lib/schoolScope";
 import { logFirestoreRead } from "@/lib/firestoreReadLogger";
+import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 
 const COLLECTION = "fee_reminder_settings";
 
@@ -71,11 +72,11 @@ function normalizeSettings(raw: Record<string, unknown> | null | undefined): Rec
     smsFallbackEnabled: has("smsFallbackEnabled") ? Boolean(source.smsFallbackEnabled) : Boolean(DEFAULT_SETTINGS.smsFallbackEnabled),
     smsProvider: String(source.smsProvider ?? DEFAULT_SETTINGS.smsProvider),
     messageTemplate: String(source.messageTemplate ?? DEFAULT_SETTINGS.messageTemplate),
-    whatsappApiKey: String(source.whatsappApiKey ?? ""),
+    whatsappApiKey: decryptField(String(source.whatsappApiKey ?? ""), "integration-secrets"),
     whatsappPhoneNumberId: String(source.whatsappPhoneNumberId ?? ""),
     whatsappBusinessAccountId: String(source.whatsappBusinessAccountId ?? ""),
     smsApiUrl: String(source.smsApiUrl ?? ""),
-    smsApiKey: String(source.smsApiKey ?? ""),
+    smsApiKey: decryptField(String(source.smsApiKey ?? ""), "integration-secrets"),
     smsSenderId: String(source.smsSenderId ?? ""),
     dltPeId: String(source.dltPeId ?? ""),
     dltHeaderId: String(source.dltHeaderId ?? ""),
@@ -231,18 +232,21 @@ export async function PUT(req: Request) {
     const existingDoc = existing ? (existing.data() as Record<string, unknown>) : null;
     const stored = clientToStored(incoming);
 
+    const nextWhatsappKey = keepExistingKey(
+      (incoming.whatsapp as Record<string, unknown> | undefined)?.apiKey ?? incoming.whatsappApiKey,
+      decryptField(existingDoc?.whatsappApiKey, "integration-secrets")
+    );
+    const nextSmsKey = keepExistingKey(
+      (incoming.sms as Record<string, unknown> | undefined)?.apiKey ?? incoming.smsApiKey,
+      decryptField(existingDoc?.smsApiKey, "integration-secrets")
+    );
+
     const data = {
       ...stored,
       academicYearId,
       schoolId,
-      whatsappApiKey: keepExistingKey(
-        (incoming.whatsapp as Record<string, unknown> | undefined)?.apiKey ?? incoming.whatsappApiKey,
-        existingDoc?.whatsappApiKey
-      ),
-      smsApiKey: keepExistingKey(
-        (incoming.sms as Record<string, unknown> | undefined)?.apiKey ?? incoming.smsApiKey,
-        existingDoc?.smsApiKey
-      ),
+      whatsappApiKey: encryptFieldIfConfigured(nextWhatsappKey, "integration-secrets"),
+      smsApiKey: encryptFieldIfConfigured(nextSmsKey, "integration-secrets"),
       updatedAt: now
     };
 

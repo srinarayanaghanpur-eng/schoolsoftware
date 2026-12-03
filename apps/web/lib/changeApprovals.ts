@@ -7,6 +7,7 @@ import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { writeAuditLog } from "@/lib/auditLog";
 import { sendTelegramApprovalAlert, syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { cleanPatch, canDecideChangeEntity } from "./changePatch";
 
 const COLLECTION = "approvals";
 
@@ -61,34 +62,7 @@ function serialize<T>(snap: FirebaseFirestore.QueryDocumentSnapshot | FirebaseFi
   return out as T;
 }
 
-function cleanValue(value: unknown, depth: number): string | number | boolean | null | unknown[] | undefined {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string") return value.slice(0, 2000);
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "boolean") return value;
-  if (Array.isArray(value) && depth < 1 && value.length <= 100) {
-    const items: unknown[] = [];
-    for (const item of value) {
-      const cleaned = cleanValue(item, depth + 1);
-      if (cleaned === undefined) return undefined;
-      items.push(cleaned);
-    }
-    return items;
-  }
-  return undefined;
-}
-
-function cleanPatch(input: unknown): Record<string, string | number | boolean | null | unknown[]> {
-  const patch: Record<string, string | number | boolean | null | unknown[]> = {};
-  if (!input || typeof input !== "object" || Array.isArray(input)) return patch;
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key)) continue;
-    const cleaned = cleanValue(value, 0);
-    if (cleaned === undefined) continue;
-    patch[key] = cleaned as string | number | boolean | null | unknown[];
-  }
-  return patch;
-}
+// Change patch sanitization lives in ./changePatch.ts so pure tests run without firebaseAdmin.
 
 export async function createChangeRequest(input: {
   entity: string;
@@ -149,7 +123,8 @@ export async function listChangeRequests(status = "pending", limit = 50): Promis
 export async function decideChangeRequest(
   id: string,
   decision: "approved" | "rejected",
-  deciderUid: string
+  deciderUid: string,
+  deciderRole?: Role
 ): Promise<ChangeRequest> {
   const ref = adminDb().collection(COLLECTION).doc(id);
   const snap = await ref.get();
@@ -158,6 +133,12 @@ export async function decideChangeRequest(
   if (request.status !== "pending") throw new Error("Request already decided.");
 
   if (decision === "approved") {
+    if (deciderRole) {
+      const canApproveFinance = await roleHasPermission(deciderRole, "fees.approve");
+      if (!canDecideChangeEntity(request.entity, canApproveFinance)) {
+        throw new Error("Permission fees.approve is required to approve financial change requests.");
+      }
+    }
     const collection = APPLY_TARGETS[request.entity];
     if (!collection) throw new Error("This item cannot be applied.");
     const target = adminDb().collection(collection).doc(request.entityId);
@@ -168,7 +149,10 @@ export async function decideChangeRequest(
         await deleteExamMarks(request.entityId);
       }
     } else {
-      const patch = { ...request.patch } as Record<string, unknown>;
+      const patch = cleanPatch(request.patch);
+      if (Object.keys(patch).length === 0) {
+        throw new Error("No permitted fields in change request patch.");
+      }
       if (request.entity === "fee_structure" && Array.isArray(patch.heads)) {
         const total = (patch.heads as { amount?: unknown }[]).reduce(
           (sum, h) => sum + (typeof h?.amount === "number" && Number.isFinite(h.amount) ? h.amount : 0),

@@ -42,14 +42,14 @@ const SETTING_KEYS = new Set([
 ]);
 
 class AgentService {
-  constructor({ userDataDir, safeStorage, getOrigin, getToken, focusErp, whatsapp = null }) {
+  constructor({ userDataDir, safeStorage, requireEncryption = false, getOrigin, getToken, focusErp, whatsapp = null }) {
     this.getOrigin = getOrigin;
     this.getToken = getToken;
     this.focusErp = focusErp;
 
     const base = path.join(userDataDir, "messaging");
     this.store = new QueueStore(path.join(base, "queue.json"));
-    this.secrets = new SecureStore(path.join(base, "secrets.json"), safeStorage);
+    this.secrets = new SecureStore(path.join(base, "secrets.json"), safeStorage, { requireEncryption });
     this.erp = new ErpClient({ getOrigin, getToken });
     this.whatsapp = whatsapp || new WhatsAppService({ authDir: path.join(base, "wa-auth") });
     this.runner = null;

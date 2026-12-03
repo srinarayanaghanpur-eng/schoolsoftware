@@ -1,11 +1,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { passwordResetSchema } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { errorMessage, requireAdmin, json } from "@/lib/apiUtils";
+import { errorMessage, invalidateRoleCache, requireStrictAdmin, json } from "@/lib/apiUtils";
 
 export async function POST(req: Request, { params }: { params: { teacherId: string } }) {
   try {
-    const decodedToken = await requireAdmin(req);
+    const decodedToken = await requireStrictAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Admin access required" }, { status: 403 });
     }
@@ -25,6 +25,8 @@ export async function POST(req: Request, { params }: { params: { teacherId: stri
     }
 
     await adminAuth().updateUser(uid, { password: parsed.password });
+    await adminAuth().revokeRefreshTokens(uid).catch(() => undefined);
+    invalidateRoleCache(uid);
     await docRef.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
     const note = typeof body.adminNote === "string" ? body.adminNote.trim() : "";

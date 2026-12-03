@@ -2,9 +2,10 @@ import type { DecodedIdToken } from "firebase-admin/auth";
 import type { DocumentSnapshot } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { isValidRole, type Permission, type Role } from "@sri-narayana/shared";
-import { adminDb, verifyBearerToken } from "./firebaseAdmin";
+import { adminDb, verifyBearerToken, verifyStrictBearerToken } from "./firebaseAdmin";
 import { roleHasAllPermissions, roleHasAnyPermission, roleHasPermission } from "./rbacAdmin";
 import { recordRequestActivity } from "./activityLog";
+import { satisfiesMfaPolicy } from "./security/appCheckAndMfa";
 
 /**
  * Effective role for a request. Prefers the Firestore `users/{uid}` assignment
@@ -161,6 +162,59 @@ export async function requirePermission(req: Request, permission: Permission): P
   if (!await roleHasPermission(role, permission)) {
     return null;
   }
+  await recordRequestActivity(req, decodedToken, role);
+  return decodedToken;
+}
+
+/**
+ * Strict permission gate: always checks token revocation (`checkRevoked: true`)
+ * even for GET requests (e.g. backups/exports) and optionally enforces recent
+ * step-up re-authentication via `maxAuthAgeSeconds` or `STEP_UP_AUTH_MAX_AGE_SECONDS`.
+ */
+export async function requireStrictPermission(
+  req: Request,
+  permission: Permission,
+  options: { maxAuthAgeSeconds?: number } = {}
+): Promise<DecodedIdToken | null> {
+  const decodedToken = await verifyStrictBearerToken(req, options.maxAuthAgeSeconds);
+  if (!decodedToken) return null;
+  const role = await resolveRole(decodedToken);
+  if (!satisfiesMfaPolicy(decodedToken, role)) {
+    return null;
+  }
+  if (!await roleHasPermission(role, permission)) {
+    return null;
+  }
+  await recordRequestActivity(req, decodedToken, role);
+  return decodedToken;
+}
+
+export async function requireStrictAdmin(
+  req: Request,
+  options: { maxAuthAgeSeconds?: number } = {}
+): Promise<DecodedIdToken | null> {
+  const decodedToken = await verifyStrictBearerToken(req, options.maxAuthAgeSeconds);
+  if (!decodedToken) return null;
+  const role = await resolveRole(decodedToken);
+  if (!satisfiesMfaPolicy(decodedToken, role)) {
+    return null;
+  }
+  if (role !== "super_admin" && role !== "admin" && role !== "settings_manager") return null;
+  await recordRequestActivity(req, decodedToken, role);
+  return decodedToken;
+}
+
+export async function requireStrictSuperAdmin(
+  req: Request,
+  options: { maxAuthAgeSeconds?: number } = {}
+): Promise<DecodedIdToken | null> {
+  const decodedToken = await verifyStrictBearerToken(req, options.maxAuthAgeSeconds);
+  if (!decodedToken) return null;
+  const role = await resolveRole(decodedToken);
+  if (!satisfiesMfaPolicy(decodedToken, role)) {
+    return null;
+  }
+  if (role !== "super_admin") return null;
   await recordRequestActivity(req, decodedToken, role);
   return decodedToken;
 }

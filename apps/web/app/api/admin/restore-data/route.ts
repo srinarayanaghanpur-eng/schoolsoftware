@@ -1,5 +1,7 @@
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireSuperAdmin, json } from "@/lib/apiUtils";
+import { enforceBodyLimit, requireStrictSuperAdmin, json } from "@/lib/apiUtils";
+import { writeAuditLog } from "@/lib/auditLog";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 
 const RESTORABLE_COLLECTIONS = new Set([
   "users",
@@ -41,10 +43,12 @@ function normalizeEntries(entries: unknown): Array<{ id?: string; data: Record<s
 
 export async function POST(req: Request) {
   try {
-    const decodedToken = await requireSuperAdmin(req);
+    const decodedToken = await requireStrictSuperAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Super admin access required" }, { status: 403 });
     }
+    const tooBig = enforceBodyLimit(req, 20 * 1024 * 1024);
+    if (tooBig) return tooBig;
 
     const body = await req.json();
     const collections = body.backup?.collections;
@@ -80,6 +84,24 @@ export async function POST(req: Request) {
       await batch.commit();
     }
 
+    await writeAuditLog({
+      action: "data.restored",
+      entityType: "database",
+      entityId: "restore",
+      actorId: decodedToken.uid,
+      actorRole: "super_admin",
+      newValues: { restoredCounts }
+    });
+    await sendSecurityAlert({
+      event: "security.data_restored",
+      severity: "critical",
+      actorId: decodedToken.uid,
+      actorRole: "super_admin",
+      entityType: "database",
+      entityId: "restore",
+      summary: "Backup data restore executed.",
+      details: { restoredCounts }
+    });
     await db.collection("admin_audit_logs").add({
       action: "restore_data_from_backup",
       restoredCounts,

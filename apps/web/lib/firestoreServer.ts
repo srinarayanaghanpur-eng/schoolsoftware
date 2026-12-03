@@ -7,13 +7,17 @@ import {
   type Teacher
 } from "@sri-narayana/shared";
 import { adminDb } from "./firebaseAdmin";
+import { decryptField } from "./crypto/fieldCipher";
 
 export async function getSchoolSettings(): Promise<SchoolSettings> {
   const snapshot = await adminDb().collection("settings").doc("school").get();
   const settings = snapshot.exists ? ({ ...DEFAULT_SETTINGS, ...snapshot.data() } as SchoolSettings) : DEFAULT_SETTINGS;
+  const storedSecret = settings.biometricApiSecret
+    ? decryptField(settings.biometricApiSecret, "integration-secrets")
+    : undefined;
   return {
     ...settings,
-    biometricApiSecret: settings.biometricApiSecret ?? process.env.BIOMETRIC_API_SECRET
+    biometricApiSecret: storedSecret || process.env.BIOMETRIC_API_SECRET
   };
 }
 

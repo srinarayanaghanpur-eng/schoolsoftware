@@ -10,6 +10,7 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { clearClientTemplateCache } from "@/lib/useActiveTemplate";
+import { applyTemplatePlaceholders } from "@/lib/templateUtils";
 
 type TemplateCategory = "certificate" | "id_card" | "report_card" | "fee_receipt" | "admission_form";
 type TemplateFormat = "html" | "docx" | "image";
@@ -82,13 +83,7 @@ function categoryLabel(cat: TemplateCategory) {
 }
 
 function renderSampleHtml(raw: string): string {
-  let out = raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, "");
-  for (const [token, sample] of Object.entries(SAMPLE_VALUES)) {
-    out = out.split(token).join(sample);
-  }
-  return out;
+  return applyTemplatePlaceholders(raw, SAMPLE_VALUES);
 }
 
 export default function TemplatesStudioPage() {

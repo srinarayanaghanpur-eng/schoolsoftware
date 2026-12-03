@@ -2,23 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { employeeIdToInternalEmail, normalizeEmployeeId } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
+import { enforceBodyLimit } from "@/lib/apiUtils";
 import { createApprovalRequest } from "@/lib/approvalEngine";
-
-const RATE_WINDOW_MS = 15 * 60_000;
-const RATE_MAX = 5;
-const rateMap = new Map<string, { count: number; resetAt: number }>();
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const entry = rateMap.get(ip);
-  if (!entry || entry.resetAt <= now) {
-    rateMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
-    if (rateMap.size > 2000) rateMap.clear();
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > RATE_MAX;
-}
+import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { verifyAppCheckRequest } from "@/lib/security/appCheckAndMfa";
 
 const roleLabels: Record<string, string> = {
   teacher: "Teacher",
@@ -60,8 +47,21 @@ export async function POST(req: Request) {
   let requestRef: FirebaseFirestore.DocumentReference | null = null;
 
   try {
+    const appCheck = await verifyAppCheckRequest(req);
+    if (!appCheck.ok) {
+      return NextResponse.json({ ok: false, error: appCheck.error }, { status: appCheck.status });
+    }
+
+    const tooLarge = enforceBodyLimit(req, 32 * 1024);
+    if (tooLarge) return tooLarge;
+
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-    if (isRateLimited(ip)) {
+    const limit = await checkRateLimit({
+      key: `new_user_req:${ip}`,
+      maxRequests: 5,
+      windowMinutes: 15
+    });
+    if (!limit.allowed) {
       return NextResponse.json({ ok: false, error: "Too many requests. Please try again later." }, { status: 429 });
     }
 

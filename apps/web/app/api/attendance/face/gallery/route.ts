@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyBearerToken } from "@/lib/firebaseAdmin";
+import { resolveRole } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import {
   getActiveTeachers,
@@ -9,10 +10,16 @@ import {
   getTeacherFace
 } from "@/lib/faceAttendance";
 
+const ALLOWED_FACE_ROLES = new Set(["super_admin", "admin", "principal", "teacher"]);
+
 export async function GET(req: Request) {
   const decodedToken = await verifyBearerToken(req);
   if (!decodedToken) {
     return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
+  }
+  const role = await resolveRole(decodedToken);
+  if (!role || !ALLOWED_FACE_ROLES.has(role)) {
+    return NextResponse.json({ ok: false, error: "Staff access required for face attendance." }, { status: 403 });
   }
 
   const url = new URL(req.url);

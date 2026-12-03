@@ -2,6 +2,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { activityLogCutoffIso, pruneExpiredActivityLogs } from "@/lib/activityLogCleanup";
 import { json, requireRole } from "@/lib/apiUtils";
+import { verifyAuditEntry } from "@/lib/security/auditIntegrity";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,8 @@ type ActivityEntry = {
   deviceInfo: string;
   source: string;
   createdAt: string;
+  integrityStatus?: "verified" | "tampered" | "unsigned";
+  integrityReason?: string;
   diffs?: ActivityDiffItem[];
 };
 
@@ -106,6 +109,8 @@ function normalizeAuditLog(doc: RawEntry): ActivityEntry {
   const action = String(doc.action ?? "");
   const entityType = String(doc.entityType ?? "");
   const entityId = String(doc.entityId ?? "");
+  const hasSig = typeof doc.integrityHash === "string" && doc.integrityHash.length > 0;
+  const sigCheck = hasSig ? verifyAuditEntry(doc) : null;
   return {
     id: `api:${String(doc.id ?? "")}`,
     action,
@@ -119,6 +124,8 @@ function normalizeAuditLog(doc: RawEntry): ActivityEntry {
     deviceInfo: String(doc.deviceInfo ?? ""),
     source: String(doc.source ?? ""),
     createdAt: toIso(doc.createdAt),
+    integrityStatus: !hasSig ? "unsigned" : sigCheck?.valid ? "verified" : "tampered",
+    ...(sigCheck && !sigCheck.valid ? { integrityReason: sigCheck.reason } : {}),
     diffs: buildDiffs(doc.oldValues, doc.newValues)
   };
 }
@@ -203,6 +210,7 @@ export async function GET(req: Request) {
   const type = url.searchParams.get("type") ?? "";
   const requestedFrom = url.searchParams.get("from") ?? "";
   const from = requestedFrom && requestedFrom > cutoffIso ? requestedFrom : cutoffIso;
+  const auditFrom = requestedFrom || cutoffIso;
   const to = url.searchParams.get("to") ?? "";
   const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), 500);
   const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
@@ -211,7 +219,7 @@ export async function GET(req: Request) {
   let truncated = false;
 
   try {
-    let query: FirebaseFirestore.Query = adminDb().collection("audit_logs").where("createdAt", ">=", from);
+    let query: FirebaseFirestore.Query = adminDb().collection("audit_logs").where("createdAt", ">=", auditFrom);
     if (to) query = query.where("createdAt", "<=", to);
     const snap = await query.orderBy("createdAt", "desc").limit(MAX_SCAN).get();
     truncated = snap.size >= MAX_SCAN;
@@ -223,7 +231,19 @@ export async function GET(req: Request) {
   }
 
   try {
-    let legacyQuery: FirebaseFirestore.Query = adminDb().collection("admin_audit_logs").where("createdAt", ">=", from);
+    let activityQuery: FirebaseFirestore.Query = adminDb().collection("activity_logs").where("createdAt", ">=", from);
+    if (to) activityQuery = activityQuery.where("createdAt", "<=", to);
+    const activitySnap = await activityQuery.orderBy("createdAt", "desc").limit(MAX_SCAN).get();
+    truncated = truncated || activitySnap.size >= MAX_SCAN;
+    for (const doc of activitySnap.docs) {
+      entries.push(normalizeAuditLog({ id: doc.id, ...doc.data() }));
+    }
+  } catch {
+    // activity_logs starts empty on first deploy.
+  }
+
+  try {
+    let legacyQuery: FirebaseFirestore.Query = adminDb().collection("admin_audit_logs").where("createdAt", ">=", auditFrom);
     if (to) legacyQuery = legacyQuery.where("createdAt", "<=", to);
     const legacySnap = await legacyQuery.orderBy("createdAt", "desc").limit(MAX_SCAN).get();
     truncated = truncated || legacySnap.size >= MAX_SCAN;
@@ -238,8 +258,12 @@ export async function GET(req: Request) {
 
   const filtered = dedupeGenericRequests(entries)
     .filter((entry) => {
-      if (!entry.createdAt || entry.createdAt < cutoffIso) return false;
-      if (from && entry.createdAt < from) return false;
+      if (!entry.createdAt) return false;
+      if (entry.source === "api" || entry.source === "auth") {
+        if (entry.createdAt < cutoffIso || (from && entry.createdAt < from)) return false;
+      } else if (auditFrom && entry.createdAt < auditFrom) {
+        return false;
+      }
       if (to && entry.createdAt > to) return false;
       if (actorId && entry.actorId !== actorId) return false;
       if (role && entry.actorRole !== role) return false;
@@ -266,6 +290,11 @@ export async function GET(req: Request) {
     : filtered;
 
   const page = searched.slice(offset, offset + limit);
+  const integritySummary = {
+    verified: searched.filter((e) => e.integrityStatus === "verified").length,
+    tampered: searched.filter((e) => e.integrityStatus === "tampered").length,
+    unsigned: searched.filter((e) => e.integrityStatus === "unsigned").length
+  };
 
   return json({
     ok: true,
@@ -277,7 +306,8 @@ export async function GET(req: Request) {
     truncated,
     modules,
     retentionDays: 3,
-    cutoffIso
+    cutoffIso,
+    integritySummary
   });
 }
 

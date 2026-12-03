@@ -5,6 +5,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 import { getAttendanceRecord, getHolidayByDate, getSchoolSettings, getTeacherByBiometricUserId } from "@/lib/firestoreServer";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 
 /**
  * Timing-safe device-secret check. Lives here (server-only) rather than in
@@ -32,6 +33,14 @@ export async function POST(req: Request) {
     const settings = await getSchoolSettings();
     const requestSecret = req.headers.get("x-biometric-secret");
     if (!validateBiometricSecret(requestSecret, settings.biometricApiSecret)) {
+      await sendSecurityAlert({
+        event: "security.biometric_secret_rejected",
+        severity: "high",
+        actorId: "biometric-device",
+        actorRole: "unauthenticated",
+        ipAddress: ip,
+        summary: `Rejected biometric webhook call from IP ${ip} due to invalid secret.`
+      });
       return NextResponse.json({ ok: false, error: "Invalid biometric API secret" }, { status: 401 });
     }
 

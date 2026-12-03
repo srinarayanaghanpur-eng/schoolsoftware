@@ -8,6 +8,7 @@ import {
   type TeacherFace
 } from "@sri-narayana/shared";
 import { adminDb } from "./firebaseAdmin";
+import { decryptNumberArray } from "./crypto/fieldCipher";
 import { getSchoolSettings } from "./firestoreServer";
 
 export function normalizeFaceAttendanceSettings(
@@ -59,7 +60,13 @@ export async function isApprovedFaceDevice(deviceId: string): Promise<boolean> {
 export async function getTeacherFace(teacherId: string): Promise<TeacherFace | null> {
   const snapshot = await adminDb().collection("teacher_faces").doc(teacherId).get();
   if (!snapshot.exists) return null;
-  return snapshot.data() as TeacherFace;
+  const raw = snapshot.data() as TeacherFace & { embeddingEncrypted?: unknown };
+  const embedding = raw.embeddingEncrypted
+    ? decryptNumberArray(raw.embeddingEncrypted, "biometrics")
+    : Array.isArray(raw.embedding)
+      ? raw.embedding
+      : [];
+  return { ...raw, embedding };
 }
 
 export async function getActiveTeachers(): Promise<Teacher[]> {

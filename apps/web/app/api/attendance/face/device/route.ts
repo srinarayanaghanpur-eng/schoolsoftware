@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { faceDeviceRegisterSchema } from "@sri-narayana/shared";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import { enforceBodyLimit } from "@/lib/apiUtils";
+import { enforceBodyLimit, resolveRole } from "@/lib/apiUtils";
 import { getFaceAttendanceSettings } from "@/lib/faceAttendance";
 import { getSchoolId } from "@/lib/schoolScope";
 
@@ -13,6 +13,10 @@ export async function POST(req: Request) {
   const decodedToken = await verifyBearerToken(req);
   if (!decodedToken) {
     return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
+  }
+  const role = await resolveRole(decodedToken);
+  if (!role || !["super_admin", "admin", "principal", "teacher"].includes(role)) {
+    return NextResponse.json({ ok: false, error: "Staff access required to register a face device." }, { status: 403 });
   }
   const tooLarge = enforceBodyLimit(req, 8192);
   if (tooLarge) return tooLarge;

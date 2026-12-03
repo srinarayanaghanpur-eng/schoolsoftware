@@ -1,7 +1,8 @@
 export const PRESERVED_COLLECTIONS = new Set([
   "backup_audit_logs",
   "admin_audit_logs",
-  "audit_logs"
+  "audit_logs",
+  "activity_logs"
 ]);
 
 export function isPreservedCollection(name: string): boolean {

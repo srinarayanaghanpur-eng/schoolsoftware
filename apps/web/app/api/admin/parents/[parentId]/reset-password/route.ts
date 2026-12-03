@@ -1,11 +1,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { passwordResetSchema } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { errorMessage, requirePermission, json } from "@/lib/apiUtils";
+import { errorMessage, invalidateRoleCache, requireStrictPermission, json } from "@/lib/apiUtils";
 
 export async function POST(req: Request, { params }: { params: { parentId: string } }) {
   try {
-    const decodedToken = await requirePermission(req, "parents.edit");
+    const decodedToken = await requireStrictPermission(req, "parents.edit");
     if (!decodedToken) {
       return json({ ok: false, error: "Missing or insufficient permissions." }, { status: 403 });
     }
@@ -25,6 +25,8 @@ export async function POST(req: Request, { params }: { params: { parentId: strin
     }
 
     await adminAuth().updateUser(params.parentId, { password: parsed.password });
+    await adminAuth().revokeRefreshTokens(params.parentId).catch(() => undefined);
+    invalidateRoleCache(params.parentId);
     await userRef.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });
 
     await adminDb().collection("password_reset_history").add({

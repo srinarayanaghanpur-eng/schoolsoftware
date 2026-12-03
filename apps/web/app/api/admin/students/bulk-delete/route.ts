@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requirePermission, resolveRole, json } from "@/lib/apiUtils";
+import { requireStrictPermission, resolveRole, json } from "@/lib/apiUtils";
 import { firestoreErrorResponse } from "@/lib/firebaseErrors";
 import { writeAuditLog } from "@/lib/auditLog";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 
 const MAX_IDS = 300;
 const BATCH_LIMIT = 400;
@@ -18,7 +19,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 // Body: { ids: string[] } — permanently deletes the selected student docs and
 // their studentFeeSummaries (to avoid orphaned dues). Batched and capped.
 export async function POST(request: NextRequest) {
-  const auth = await requirePermission(request, "students.delete");
+  const auth = await requireStrictPermission(request, "students.delete");
   if (!auth) return json({ success: false, error: "Unauthorized" }, { status: 401 });
 
   try {
@@ -55,14 +56,24 @@ export async function POST(request: NextRequest) {
 
     // Destructive op — one audit entry covering the whole batch.
     try {
+      const actorRole = (await resolveRole(auth)) ?? "unknown";
       await writeAuditLog({
         action: "students.bulk_deleted",
         entityType: "student",
         entityId: `bulk:${ids.length}`,
         actorId: auth.uid,
-        actorRole: (await resolveRole(auth)) ?? "unknown",
+        actorRole,
         oldValues: { deletedIds: ids, count: ids.length },
         newValues: { summariesDeleted }
+      });
+      await sendSecurityAlert({
+        event: "security.students_bulk_deleted",
+        severity: "high",
+        actorId: auth.uid,
+        actorRole,
+        entityType: "student",
+        entityId: `bulk:${ids.length}`,
+        summary: `Bulk deleted ${ids.length} student record(s).`
       });
     } catch (auditError) {
       console.error("Bulk student delete: audit log write failed:", auditError);

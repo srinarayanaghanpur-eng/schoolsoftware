@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { verifyAppCheckRequest } from "@/lib/security/appCheckAndMfa";
 
 export async function GET(req: Request) {
   try {
+    const appCheck = await verifyAppCheckRequest(req);
+    if (!appCheck.ok) {
+      return NextResponse.json({ ok: false, error: appCheck.error, exists: false }, { status: appCheck.status });
+    }
     // 30 req/min per IP (Firestore-backed — a per-instance Map resets on every
     // serverless cold start and never actually throttled anyone).
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";

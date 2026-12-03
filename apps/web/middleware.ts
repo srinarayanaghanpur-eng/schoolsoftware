@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkApiMutationOrigin } from "@/lib/security/originGuard";
 
 // NarayanaOS web is built for computers. Phones are shown a notice pointing to
 // the mobile app instead of the dashboard. Public share links (receipts, report
@@ -25,9 +26,24 @@ function isMobileDevice(request: NextRequest): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname.startsWith("/api/")) {
+    const hasSessionCookie = Boolean(request.cookies.get("__session")?.value);
+    const originCheck = checkApiMutationOrigin({
+      method: request.method,
+      headers: request.headers,
+      hasSessionCookie
+    });
+    if (!originCheck.allowed) {
+      return NextResponse.json(
+        { ok: false, error: originCheck.reason || "Forbidden origin" },
+        { status: 403 }
+      );
+    }
+    return NextResponse.next();
+  }
+
   if (
     request.method !== "GET" ||
-    pathname.startsWith("/api/") ||
     pathname.startsWith("/_next/") ||
     pathname === "/use-mobile-app" ||
     /\.[^/]+$/.test(pathname)

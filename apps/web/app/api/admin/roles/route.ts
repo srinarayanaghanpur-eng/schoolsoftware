@@ -10,7 +10,7 @@ import {
   roleHasAllPermissions,
   updateRolePermissionsBulk
 } from "@/lib/rbacAdmin";
-import { verifyBearerToken } from "@/lib/firebaseAdmin";
+import { verifyStrictBearerToken } from "@/lib/firebaseAdmin";
 
 const VIEW_PERMISSIONS: Permission[] = ["users.view", "roles.view", "permissions.view"];
 const EDIT_PERMISSIONS: Permission[] = ["roles.edit", "permissions.edit"];
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 // Non-super_admin actors cannot modify super_admin or settings_manager, nor
 // can any non-super_admin modify their own role to escalate or lock out.
 export async function PATCH(req: Request) {
-  const decoded = await verifyBearerToken(req);
+  const decoded = await verifyStrictBearerToken(req);
   if (!decoded) return json({ ok: false, error: "Missing or insufficient permissions." }, { status: 403 });
 
   const actorRole = await resolveRole(decoded);

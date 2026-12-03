@@ -35,13 +35,42 @@ export function adminAuth() {
   return getAuth(getAdminApp());
 }
 
-export async function verifyBearerToken(request: Request) {
+export type VerifyBearerOptions = {
+  checkRevoked?: boolean;
+  maxAuthAgeSeconds?: number;
+};
+
+export function isRecentAuth(authTimeSeconds: unknown, maxAuthAgeSeconds: number): boolean {
+  if (!Number.isFinite(maxAuthAgeSeconds) || maxAuthAgeSeconds <= 0) return true;
+  const authTime = Number(authTimeSeconds);
+  if (!Number.isFinite(authTime) || authTime <= 0) return false;
+  return Math.floor(Date.now() / 1000) - authTime <= maxAuthAgeSeconds;
+}
+
+export async function verifyBearerToken(request: Request, options: VerifyBearerOptions = {}) {
   const header = request.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined;
   if (!token) return null;
+
+  const checkRevoked =
+    options.checkRevoked ??
+    (process.env.STRICT_TOKEN_REVOCATION === "true" ||
+      (request.method !== "GET" && request.method !== "HEAD"));
+
   try {
-    return await adminAuth().verifyIdToken(token);
+    const decoded = await adminAuth().verifyIdToken(token, checkRevoked);
+    if (options.maxAuthAgeSeconds && !isRecentAuth(decoded.auth_time, options.maxAuthAgeSeconds)) {
+      return null;
+    }
+    return decoded;
   } catch {
     return null;
   }
+}
+
+export async function verifyStrictBearerToken(request: Request, maxAuthAgeSeconds?: number) {
+  const configuredMaxAge = Number(process.env.STEP_UP_AUTH_MAX_AGE_SECONDS || 0);
+  const effectiveMaxAge =
+    maxAuthAgeSeconds ?? (Number.isFinite(configuredMaxAge) && configuredMaxAge > 0 ? configuredMaxAge : undefined);
+  return verifyBearerToken(request, { checkRevoked: true, maxAuthAgeSeconds: effectiveMaxAge });
 }

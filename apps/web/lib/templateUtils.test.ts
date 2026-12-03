@@ -34,6 +34,21 @@ test("applyTemplatePlaceholders sanitizes scripts and substitutes tokens", () =>
   assert.ok(html.includes("Class 8"));
 });
 
+test("applyTemplatePlaceholders blocks iframe, svg, javascript URIs, CSS expressions, and nested script tags", () => {
+  const payload = [
+    `<scr<script>alert(1)</script>ipt>bad`,
+    `<iframe srcdoc="<script>alert(1)</script>"></iframe>`,
+    `<svg onload="alert(1)"><circle /></svg>`,
+    `<img src="x" onerror=alert(1) />`,
+    `<a href="java\tscript:alert(1)">click</a>`,
+    `<div style="width: expression(alert(1)); background: url('javascript:alert(1)'); color:#1e293b;">ok</div>`
+  ].join("");
+  const out = applyTemplatePlaceholders(payload, {});
+  assert.equal(/<script|<iframe|<svg|onerror|onload|javascript:|expression\s*\(/i.test(out), false);
+  assert.ok(out.includes("color:#1e293b;"));
+  assert.ok(out.includes("ok"));
+});
+
 test("templates cache stores and clears cleanly", () => {
   clearTemplatesCache();
   assert.equal(getTemplatesCache("school-1"), null);

@@ -8,6 +8,7 @@ import { firstNameOf, getParentUidsForStudents, sendPushToUsers } from "@/lib/pu
 import { cleanPhoneNumber, getChannelFromPriority } from "@/lib/reminder/messageBuilder";
 import { sendWhatsAppReminder } from "@/lib/reminder/whatsappProvider";
 import { sendSmsReminder } from "@/lib/reminder/smsProvider";
+import { decryptField } from "@/lib/crypto/fieldCipher";
 
 const MAX_PER_RUN = 5;
 
@@ -28,7 +29,7 @@ async function sendOnChannel(
         className: String(item.className || ""),
         dueAmount: String(item.dueAmount || "0")
       },
-      apiKey: String(settings.whatsappApiKey || ""),
+      apiKey: decryptField(String(settings.whatsappApiKey || ""), "integration-secrets"),
       phoneNumberId: String(settings.whatsappPhoneNumberId || "")
     });
   }
@@ -38,7 +39,7 @@ async function sendOnChannel(
     to,
     message: String(item.message || ""),
     apiUrl: String(settings.smsApiUrl || ""),
-    apiKey: String(settings.smsApiKey || ""),
+    apiKey: decryptField(String(settings.smsApiKey || ""), "integration-secrets"),
     senderId: String(settings.smsSenderId || ""),
     dltPeId: String(settings.dltPeId || ""),
     dltHeaderId: String(settings.dltHeaderId || ""),

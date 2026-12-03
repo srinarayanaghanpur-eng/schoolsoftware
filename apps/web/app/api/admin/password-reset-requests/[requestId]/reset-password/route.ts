@@ -2,7 +2,7 @@ import type { DocumentReference, DocumentSnapshot } from "firebase-admin/firesto
 import { FieldValue } from "firebase-admin/firestore";
 import { employeeIdToInternalEmail, isValidRole, passwordResetSchema } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { errorMessage, requireAdmin, resolveRole, json } from "@/lib/apiUtils";
+import { errorMessage, invalidateRoleCache, requireStrictAdmin, resolveRole, json } from "@/lib/apiUtils";
 import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 type RouteContext = { params: { requestId: string } };
@@ -108,7 +108,7 @@ async function resolveResetTarget(request: Record<string, unknown>): Promise<Res
 
 export async function POST(req: Request, { params }: RouteContext) {
   try {
-    const decodedToken = await requireAdmin(req);
+    const decodedToken = await requireStrictAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Admin access required" }, { status: 403 });
     }
@@ -144,6 +144,8 @@ export async function POST(req: Request, { params }: RouteContext) {
     const resetAt = new Date().toISOString();
 
     await adminAuth().updateUser(target.uid, { password: parsed.password });
+    await adminAuth().revokeRefreshTokens(target.uid).catch(() => undefined);
+    invalidateRoleCache(target.uid);
     if (target.ref) {
       await target.ref.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     }

@@ -1,6 +1,7 @@
 import { adminDb } from "@/lib/firebaseAdmin";
 import { activityLogExpiresAtTimestamp } from "@/lib/activityLogCleanup";
 import { removeUndefinedFields } from "@/lib/firestoreSanitize";
+import { buildActivityLogDocument, buildPermanentAuditDocument } from "@/lib/security/auditIntegrity";
 import type { AuditAction, AuditLogEntry } from "@sri-narayana/shared";
 
 type WriteAuditParams = {
@@ -23,7 +24,7 @@ type WriteAuditParams = {
 export async function writeAuditLog(params: WriteAuditParams): Promise<string> {
   const docRef = adminDb().collection("audit_logs").doc();
   const nowMs = Date.now();
-  const entry = removeUndefinedFields({
+  const baseEntry = removeUndefinedFields({
     action: params.action,
     entityType: params.entityType,
     entityId: params.entityId,
@@ -38,9 +39,41 @@ export async function writeAuditLog(params: WriteAuditParams): Promise<string> {
     approvalId: params.approvalId,
     academicYearId: params.academicYearId,
     source: params.source,
-    createdAt: new Date(nowMs).toISOString(),
-    expiresAt: activityLogExpiresAtTimestamp(nowMs)
-  } satisfies AuditLogEntry & { expiresAt: unknown });
+    createdAt: new Date(nowMs).toISOString()
+  } satisfies AuditLogEntry);
+
+  const entry = buildPermanentAuditDocument(baseEntry);
+  await docRef.set(entry);
+  return docRef.id;
+}
+
+/**
+ * Writes ordinary low-sensitivity HTTP/session activity records into
+ * `activity_logs` with a 3-day retention timestamp, keeping `audit_logs`
+ * strictly for permanent security and financial audit records.
+ */
+export async function writeActivityLog(params: WriteAuditParams): Promise<string> {
+  const docRef = adminDb().collection("activity_logs").doc();
+  const nowMs = Date.now();
+  const baseEntry = removeUndefinedFields({
+    action: params.action,
+    entityType: params.entityType,
+    entityId: params.entityId,
+    actorId: params.actorId,
+    actorRole: params.actorRole,
+    oldValues: params.oldValues,
+    newValues: params.newValues,
+    reason: params.reason,
+    branch: params.branch,
+    deviceInfo: params.deviceInfo,
+    ipAddress: params.ipAddress,
+    approvalId: params.approvalId,
+    academicYearId: params.academicYearId,
+    source: params.source,
+    createdAt: new Date(nowMs).toISOString()
+  } satisfies AuditLogEntry);
+
+  const entry = buildActivityLogDocument(baseEntry, activityLogExpiresAtTimestamp(nowMs));
   await docRef.set(entry);
   return docRef.id;
 }

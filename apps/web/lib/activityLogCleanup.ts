@@ -36,9 +36,17 @@ async function deleteQueryBatch(query: FirebaseFirestore.Query): Promise<number>
 }
 
 /**
- * Deletes audit logs and expired Telegram card refs older than 3 days (72h)
- * in bounded Spark-safe batches. Throttled to once every 4 hours unless `force` is true.
+ * Deletes ordinary activity logs (`activity_logs`) and expired Telegram card
+ * refs older than 3 days (72h) in bounded Spark-safe batches. Security and
+ * financial audit records in `audit_logs` and `admin_audit_logs` are preserved
+ * permanently and never purged by this sweep.
  */
+export const PRUNED_EPHEMERAL_COLLECTIONS = [
+  "activity_logs",
+  "telegram_alert_messages",
+  "telegram_callback_refs"
+] as const;
+
 export async function pruneExpiredActivityLogs(opts?: {
   force?: boolean;
 }): Promise<{ ran: boolean; deleted: number; cutoffIso: string }> {
@@ -69,10 +77,8 @@ export async function pruneExpiredActivityLogs(opts?: {
       }
 
       const counts = await Promise.all([
-        deleteQueryBatch(db.collection("audit_logs").where("createdAt", "<", cutoffIso)),
-        deleteQueryBatch(db.collection("audit_logs").where("expiresAt", "<", cutoffTs)),
-        deleteQueryBatch(db.collection("admin_audit_logs").where("createdAt", "<", cutoffIso)),
-        deleteQueryBatch(db.collection("admin_audit_logs").where("updatedAtServer", "<", cutoffTs)),
+        deleteQueryBatch(db.collection("activity_logs").where("createdAt", "<", cutoffIso)),
+        deleteQueryBatch(db.collection("activity_logs").where("expiresAt", "<", cutoffTs)),
         deleteQueryBatch(db.collection("telegram_alert_messages").where("updatedAt", "<", cutoffIso)),
         deleteQueryBatch(db.collection("telegram_callback_refs").where("createdAt", "<", cutoffIso))
       ]);

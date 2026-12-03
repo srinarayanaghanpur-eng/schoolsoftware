@@ -1,12 +1,13 @@
 import { json } from "@/lib/apiUtils";
-import { verifyBearerToken } from "@/lib/firebaseAdmin";
+import { verifyStrictBearerToken } from "@/lib/firebaseAdmin";
 import { decidePayrollAccessRequest, resolvePayrollRole } from "@/lib/payrollAccess";
+import { satisfiesMfaPolicy } from "@/lib/security/appCheckAndMfa";
 import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const token = await verifyBearerToken(req);
+  const token = await verifyStrictBearerToken(req);
   const role = await resolvePayrollRole(token);
-  if (!token || role !== "super_admin") {
+  if (!token || role !== "super_admin" || !satisfiesMfaPolicy(token, role)) {
     return json({ ok: false, error: "Admin access required" }, { status: 403 });
   }
 

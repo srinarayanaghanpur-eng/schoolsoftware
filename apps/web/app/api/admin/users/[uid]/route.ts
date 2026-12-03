@@ -1,6 +1,7 @@
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { errorMessage, invalidateRoleCache, json, requirePermission } from "@/lib/apiUtils";
+import { errorMessage, invalidateRoleCache, json, requireStrictPermission } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
  * and callers can never delete their own account.
  */
 export async function DELETE(req: Request, { params }: { params: { uid: string } }) {
-  const token = await requirePermission(req, "users.delete");
+  const token = await requireStrictPermission(req, "users.delete");
   if (!token) return json({ ok: false, error: "Permission denied: users.delete required" }, { status: 403 });
 
   const targetUid = params.uid;
@@ -58,6 +59,15 @@ export async function DELETE(req: Request, { params }: { params: { uid: string }
         email: existing.email ?? existing.internalEmail ?? "",
         role: targetRole
       }
+    });
+    await sendSecurityAlert({
+      event: "security.user_deleted",
+      severity: "high",
+      actorId: token.uid,
+      actorRole: actorRole || "unknown",
+      entityType: "user",
+      entityId: targetUid,
+      summary: `User account ${String(existing.displayName || targetUid)} (${targetRole}) was permanently deleted.`
     });
 
     return json({ ok: true, uid: targetUid });

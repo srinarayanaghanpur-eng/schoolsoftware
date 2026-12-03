@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, json } from "@/lib/apiUtils";
 import { BUS_FINANCE_COLLECTION, BUS_EMI_PAYMENTS_COLLECTION, recalcFinanceSummary } from "@/lib/busFinanceService";
+import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 
 /**
  * GET /api/admin/bus-finance/[id]
@@ -15,7 +16,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   try {
     const snap = await adminDb().collection(BUS_FINANCE_COLLECTION).doc(params.id).get();
     if (!snap.exists) return json({ ok: false, error: "Record not found" }, { status: 404 });
-    return json({ ok: true, record: { id: snap.id, ...snap.data() } });
+    const record: Record<string, unknown> = { id: snap.id, ...snap.data() };
+    record.loanAccountNumber = decryptField(record.loanAccountNumber, "finance-accounts");
+    return json({ ok: true, record });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load record";
     return json({ ok: false, error: message }, { status: 500 });
@@ -60,6 +63,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       if (body[key] === undefined) continue;
       if (NUMERIC_FIELDS.has(key)) {
         update[key] = body[key] === "" || body[key] === null ? null : Number(body[key]);
+      } else if (key === "loanAccountNumber") {
+        update[key] = encryptFieldIfConfigured(String(body[key]).trim(), "finance-accounts");
       } else {
         update[key] = body[key];
       }
@@ -73,7 +78,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     await recalcFinanceSummary(params.id);
 
     const fresh = await ref.get();
-    return json({ ok: true, record: { id: fresh.id, ...fresh.data() } });
+    const record: Record<string, unknown> = { id: fresh.id, ...fresh.data() };
+    record.loanAccountNumber = decryptField(record.loanAccountNumber, "finance-accounts");
+    return json({ ok: true, record });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update record";
     return json({ ok: false, error: message }, { status: 400 });

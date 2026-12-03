@@ -84,6 +84,9 @@ export async function POST(req: Request) {
     }
 
     const role = await resolveRole(decodedToken);
+    if (!role || !["super_admin", "admin", "principal", "teacher"].includes(role)) {
+      return NextResponse.json({ ok: false, error: "Staff access required for face attendance." }, { status: 403 });
+    }
     const isAdmin = role === "super_admin" || role === "admin";
     const device = await getFaceDevice(payload.deviceId);
     const approved = device?.status === "approved";

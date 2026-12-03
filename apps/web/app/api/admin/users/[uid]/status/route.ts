@@ -1,14 +1,15 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { errorMessage, invalidateRoleCache, json, requirePermission } from "@/lib/apiUtils";
+import { errorMessage, invalidateRoleCache, json, requireStrictPermission } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 
 // PATCH /api/admin/users/[uid]/status — activate or deactivate a login.
 // Firestore status is the source of truth; Firebase Auth disabled mirrors it so
 // the account cannot obtain a fresh token. Existing ID tokens are additionally
 // rejected by the shared API status gate.
 export async function PATCH(req: Request, { params }: { params: { uid: string } }) {
-  const token = await requirePermission(req, "users.edit");
+  const token = await requireStrictPermission(req, "users.edit");
   if (!token) return json({ ok: false, error: "Admin access required" }, { status: 403 });
 
   try {
@@ -36,8 +37,14 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
     invalidateRoleCache(params.uid);
 
     try {
-      await adminAuth().updateUser(params.uid, { disabled: status === "inactive" });
-      if (status === "inactive") await adminAuth().revokeRefreshTokens(params.uid);
+      const auth = adminAuth();
+      const userRecord = await auth.getUser(params.uid);
+      await auth.setCustomUserClaims(params.uid, {
+        ...(userRecord.customClaims ?? {}),
+        status
+      });
+      await auth.updateUser(params.uid, { disabled: status === "inactive" });
+      await auth.revokeRefreshTokens(params.uid);
     } catch (authError) {
       const code = (authError as { code?: string })?.code;
       if (code !== "auth/user-not-found") throw authError;
@@ -53,6 +60,15 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
         actorRole: (token.role as string) ?? "unknown",
         oldValues: { status: previousStatus },
         newValues: { status }
+      });
+      await sendSecurityAlert({
+        event: status === "inactive" ? "security.user_deactivated" : "security.user_activated",
+        severity: status === "inactive" ? "high" : "info",
+        actorId: token.uid,
+        actorRole: (token.role as string) ?? "unknown",
+        entityType: "user",
+        entityId: params.uid,
+        summary: `Account ${params.uid} status changed from ${previousStatus} to ${status}.`
       });
     }
 

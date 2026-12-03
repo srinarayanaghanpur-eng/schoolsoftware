@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   try {
     const body = (await req.json()) as Record<string, unknown>;
     const decision = body.decision === "rejected" ? "rejected" : "approved";
-    const request = await decideChangeRequest(params.id, decision, token.uid);
+    const request = await decideChangeRequest(params.id, decision, token.uid, role);
     return json({ ok: true, request });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to decide request";

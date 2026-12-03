@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 import { normalizeTelegramId, normalizeTelegramUsername } from "./telegramAuth";
 import type {
   TelegramAdminMapping,
@@ -78,9 +79,9 @@ function normalizeRecord(raw: Record<string, unknown> | undefined): TelegramSett
   const alertsRaw = (data.alerts ?? {}) as Record<string, unknown>;
   return {
     enabled: data.enabled === true,
-    botToken: String(data.botToken ?? "").trim(),
+    botToken: decryptField(String(data.botToken ?? ""), "integration-secrets").trim(),
     botUsername: normalizeTelegramUsername(data.botUsername as string | undefined),
-    webhookSecret: String(data.webhookSecret ?? "").trim(),
+    webhookSecret: decryptField(String(data.webhookSecret ?? ""), "integration-secrets").trim(),
     miniAppUrl: String(data.miniAppUrl ?? defaultTelegramMiniAppUrl())
       .trim()
       .replace(/\/+$/, ""),
@@ -198,7 +199,17 @@ export async function saveTelegramSettings(
     updatedBy: actorUid
   };
 
-  await adminDb().collection(COLLECTION).doc(DOC_ID).set(nextRecord, { merge: true });
+  await adminDb()
+    .collection(COLLECTION)
+    .doc(DOC_ID)
+    .set(
+      {
+        ...nextRecord,
+        botToken: encryptFieldIfConfigured(nextRecord.botToken, "integration-secrets"),
+        webhookSecret: encryptFieldIfConfigured(nextRecord.webhookSecret, "integration-secrets")
+      },
+      { merge: true }
+    );
   return nextRecord;
 }
 

@@ -1,30 +1,26 @@
 import crypto from "crypto";
+import { decryptField, encryptField, hasMasterEncryptionKey, isEncryptedField } from "@/lib/crypto/fieldCipher";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 16;
-const TAG_LENGTH = 16;
 
-function getEncryptionKey(): Buffer {
+function getLegacyEncryptionKey(): Buffer {
   const key = process.env.AI_SECRET_ENCRYPTION_KEY;
   if (!key) {
     throw new Error("Missing AI_SECRET_ENCRYPTION_KEY environment variable");
   }
-  const hash = crypto.createHash("sha256").update(key).digest();
-  return hash;
+  return crypto.createHash("sha256").update(key).digest();
 }
 
 export function encrypt(text: string): string {
-  const key = getEncryptionKey();
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-  let encrypted = cipher.update(text, "utf8", "hex");
-  encrypted += cipher.final("hex");
-  const tag = cipher.getAuthTag().toString("hex");
-  return `${iv.toString("hex")}:${tag}:${encrypted}`;
+  return encryptField(text, "ai-secrets");
 }
 
 export function decrypt(encryptedText: string): string {
-  const key = getEncryptionKey();
+  if (isEncryptedField(encryptedText)) {
+    return decryptField(encryptedText, "ai-secrets");
+  }
+  const key = getLegacyEncryptionKey();
   const parts = encryptedText.split(":");
   if (parts.length !== 3) {
     throw new Error("Invalid encrypted text format");
@@ -47,5 +43,5 @@ export function maskApiKey(apiKey: string): string {
 }
 
 export function hasEncryptionKey(): boolean {
-  return Boolean(process.env.AI_SECRET_ENCRYPTION_KEY);
+  return hasMasterEncryptionKey();
 }

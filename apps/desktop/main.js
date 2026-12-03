@@ -557,6 +557,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       preload: path.join(__dirname, "preload.js"),
     },
     width: savedState.width,
@@ -1125,6 +1126,7 @@ app.whenReady().then(async () => {
       messagingService = new AgentService({
         userDataDir: app.getPath("userData"),
         safeStorage,
+        requireEncryption: app.isPackaged,
         getOrigin: getErpOrigin,
         getToken: currentErpToken,
         focusErp: focusMainWindow

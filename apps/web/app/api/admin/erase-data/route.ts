@@ -1,5 +1,7 @@
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireSuperAdmin, json } from "@/lib/apiUtils";
+import { requireStrictSuperAdmin, json } from "@/lib/apiUtils";
+import { writeAuditLog } from "@/lib/auditLog";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 import {
   isPreservedCollection,
   validateBackupCoverage,
@@ -27,7 +29,7 @@ async function deleteCollection(collectionName: string) {
 
 export async function POST(req: Request) {
   try {
-    const decodedToken = await requireSuperAdmin(req);
+    const decodedToken = await requireStrictSuperAdmin(req);
     if (!decodedToken) {
       return json({ ok: false, error: "Super admin access required" }, { status: 403 });
     }
@@ -111,6 +113,24 @@ export async function POST(req: Request) {
       },
       { merge: true }
     );
+    await writeAuditLog({
+      action: "data.erased",
+      entityType: "database",
+      entityId: backupChecksum,
+      actorId: decodedToken.uid,
+      actorRole: "super_admin",
+      newValues: { backupChecksum, deletedCounts }
+    });
+    await sendSecurityAlert({
+      event: "security.data_erased",
+      severity: "critical",
+      actorId: decodedToken.uid,
+      actorRole: "super_admin",
+      entityType: "database",
+      entityId: backupChecksum,
+      summary: `Database erase executed after backup checksum ${backupChecksum.slice(0, 12)}.`,
+      details: { deletedCounts }
+    });
     await db.collection("admin_audit_logs").add({
       action: "erase_data_after_usb_backup",
       backupChecksum,

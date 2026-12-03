@@ -1,9 +1,10 @@
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
 import { isValidRole, type Role } from "@sri-narayana/shared";
-import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
+import { adminDb, verifyStrictBearerToken } from "@/lib/firebaseAdmin";
 import { roleHasPermission } from "@/lib/rbacAdmin";
 import { resolveRole } from "@/lib/apiUtils";
+import { satisfiesMfaPolicy } from "@/lib/security/appCheckAndMfa";
 
 export type PayrollApprovalStatus = "pending" | "approved" | "rejected";
 
@@ -167,10 +168,10 @@ export async function logPayrollAccessAudit({
 }
 
 export async function requirePayrollAccess(req: Request): Promise<PayrollAccessResult> {
-  const token = await verifyBearerToken(req);
+  const token = await verifyStrictBearerToken(req);
   const role = await resolvePayrollRole(token);
 
-  if (!token || !role || !await roleHasPermission(role, "payroll.view")) {
+  if (!token || !role || !satisfiesMfaPolicy(token, role) || !await roleHasPermission(role, "payroll.view")) {
     return { ok: false, status: 403, error: "Payroll access denied", token: token ?? undefined, role };
   }
 

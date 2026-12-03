@@ -5,6 +5,7 @@ import { enforceBodyLimit, errorMessage, json, requirePermission } from "@/lib/a
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { getSchoolId } from "@/lib/schoolScope";
 import { desktopOnly } from "@/lib/desktopGate";
+import { decryptField } from "@/lib/crypto/fieldCipher";
 import {
   DEFAULT_COMMUNICATION_SETTINGS,
   maskPhone,
@@ -137,9 +138,14 @@ export async function POST(req: Request) {
   try {
     const parsed = payloadSchema.parse(await req.json());
     const settingsSnap = await adminDb().collection("communication_settings").doc("default").get();
-    const settings = normalizeCommunicationSettings(
+    const rawSettings = normalizeCommunicationSettings(
       settingsSnap.exists ? settingsSnap.data() : DEFAULT_COMMUNICATION_SETTINGS
     );
+    const settings: CommunicationSettings = {
+      ...rawSettings,
+      smsApiKey: decryptField(rawSettings.smsApiKey, "integration-secrets"),
+      whatsappToken: decryptField(rawSettings.whatsappToken, "integration-secrets")
+    };
 
     if (parsed.channel === "sms" && !settings.smsEnabled) {
       return json({ ok: false, error: "SMS is disabled in Communication → Gateway." }, { status: 400 });

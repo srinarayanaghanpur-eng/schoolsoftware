@@ -1,6 +1,7 @@
 "use client";
 
 import { useAdminSession } from "@/components/AdminSessionContext";
+import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import {
   DEFAULT_SETTINGS,
   ROLES,
@@ -9,8 +10,6 @@ import {
   type Role,
   type SchoolSettings
 } from "@sri-narayana/shared";
-import { db, isFirebaseConfigured } from "@sri-narayana/shared/firebase/client";
-import { doc, getDoc, setDoc } from "firebase/firestore";
 import { LockKeyhole, Save, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -44,11 +43,11 @@ export function AppLockSettings() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!canManage || !isFirebaseConfigured) return;
-    getDoc<Partial<SchoolSettings>>(doc(db, "settings", "school"))
-      .then((snapshot) => {
-        if (!snapshot.exists()) return;
-        setForm(normalize(snapshot.data()?.appLock));
+    if (!canManage) return;
+    adminApiRequest<{ ok: boolean; settings?: Partial<SchoolSettings> }>("/api/admin/settings/school")
+      .then((res) => {
+        if (!res.settings) return;
+        setForm(normalize(res.settings.appLock));
       })
       .catch(() => setError("Could not load app lock settings."));
   }, [canManage]);
@@ -74,20 +73,16 @@ export function AppLockSettings() {
     setMessage(null);
     setError(null);
     try {
-      if (!isFirebaseConfigured) {
-        throw new Error("Firebase is not configured, so app lock settings were not saved.");
-      }
       if (form.roles.length === 0) {
         throw new Error("Select at least one role for the app lock.");
       }
-      await setDoc(
-        doc(db, "settings", "school"),
-        { appLock: { ...form, roles: [...form.roles] } },
-        { merge: true }
-      );
+      await adminApiRequest("/api/admin/settings/school", {
+        method: "PATCH",
+        body: JSON.stringify({ appLock: { ...form, roles: [...form.roles] } })
+      });
       setMessage("App lock settings saved. They apply the next time the mobile app opens.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save app lock settings.");
+      setError(err instanceof AdminApiError || err instanceof Error ? err.message : "Unable to save app lock settings.");
     } finally {
       setLoading(false);
     }

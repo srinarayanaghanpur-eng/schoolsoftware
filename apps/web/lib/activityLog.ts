@@ -1,6 +1,6 @@
 import type { DecodedIdToken } from "firebase-admin/auth";
 import type { Role } from "@sri-narayana/shared";
-import { writeAuditLog } from "@/lib/auditLog";
+import { writeActivityLog } from "@/lib/auditLog";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -92,7 +92,7 @@ export async function recordRequestActivity(
     if (!activity) return;
     loggedRequests.add(req);
     const pathname = new URL(req.url).pathname;
-    await writeAuditLog({
+    await writeActivityLog({
       action: activity.action,
       entityType: activity.entityType,
       entityId: activity.entityId,
@@ -117,7 +117,7 @@ export async function recordSessionActivity(
   reason?: string
 ): Promise<void> {
   try {
-    await writeAuditLog({
+    await writeActivityLog({
       action,
       entityType: "user",
       entityId: token.uid,

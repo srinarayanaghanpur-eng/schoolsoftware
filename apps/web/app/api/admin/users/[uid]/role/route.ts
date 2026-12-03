@@ -1,8 +1,9 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { isValidRole } from "@sri-narayana/shared";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { requirePermission, resolveRole, invalidateRoleCache, json } from "@/lib/apiUtils";
+import { requireStrictPermission, resolveRole, invalidateRoleCache, json } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
+import { sendSecurityAlert } from "@/lib/security/securityAlerts";
 
 // PATCH /api/admin/users/[uid]/role — assign a role (requires users.edit).
 // Sets the Firebase custom claim AND the users/{uid} doc so login resolves it.
@@ -14,7 +15,7 @@ import { writeAuditLog } from "@/lib/auditLog";
 const PRIVILEGED_ROLES = new Set(["super_admin", "settings_manager"]);
 
 export async function PATCH(req: Request, { params }: { params: { uid: string } }) {
-  const token = await requirePermission(req, "users.edit");
+  const token = await requireStrictPermission(req, "users.edit");
   if (!token) return json({ ok: false, error: "Admin access required" }, { status: 403 });
 
   try {
@@ -37,8 +38,6 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
     const existingClaims = user.customClaims ?? {};
     const previousRole = typeof existingClaims.role === "string" ? existingClaims.role : "";
 
-    await auth.setCustomUserClaims(params.uid, { ...existingClaims, role });
-
     // Role changes must never reactivate a deactivated account.
     const userRef = adminDb().collection("users").doc(params.uid);
     const userSnap = await userRef.get();
@@ -46,6 +45,8 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
       ? (userSnap.data() as { status?: unknown })?.status
       : undefined;
     const status = existingStatus === "active" || existingStatus === "inactive" ? existingStatus : "active";
+
+    await auth.setCustomUserClaims(params.uid, { ...existingClaims, role, status });
 
     await userRef.set({ uid: params.uid, role, status, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
 
@@ -61,6 +62,15 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
         actorRole: actorRole ?? "unknown",
         oldValues: previousRole ? { role: previousRole } : undefined,
         newValues: { role }
+      });
+      await sendSecurityAlert({
+        event: "security.role_changed",
+        severity: PRIVILEGED_ROLES.has(role) || role === "admin" ? "critical" : "high",
+        actorId: token.uid,
+        actorRole: actorRole ?? "unknown",
+        entityType: "user",
+        entityId: params.uid,
+        summary: `Account role changed from ${previousRole || "none"} to ${role}.`
       });
     }
 

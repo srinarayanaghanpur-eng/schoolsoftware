@@ -5,6 +5,7 @@ import { createApprovalRequest } from "@/lib/approvalEngine";
 import { docCursor, logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { firestoreErrorResponse, firestoreQuotaResponse, isFirestoreQuotaPaused } from "@/lib/firebaseErrors";
 import { getSchoolId } from "@/lib/schoolScope";
+import { blindIndex, decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { buildFeeFields, feeHeadsTotals } from "@/lib/feeModel";
 import { createHash } from "node:crypto";
@@ -206,8 +207,12 @@ export async function GET(request: NextRequest) {
     // them from LIST payloads — the edit/detail view fetches the full doc by
     // id when needed. Everything else stays for table/edit prefill.
     const students = pageDocs.map((doc: { id: string; data: () => any }) => {
-      const { photoURL: _photo, documentURLs: _docs, ...rest } = doc.data() as Record<string, unknown>;
-      return { id: doc.id, ...rest };
+      const { photoURL: _photo, documentURLs: _docs, aadhaarBlindIndex: _idx, ...rest } = doc.data() as Record<string, unknown>;
+      return {
+        id: doc.id,
+        ...rest,
+        aadhaarNumber: decryptField(rest.aadhaarNumber, "student-pii")
+      };
     });
 
     const nextCursor = canUseCursorPaging && !sortedInMemory && snapshot.docs.length > pageSize && pageDocs.length > 0
@@ -398,7 +403,8 @@ export async function POST(request: NextRequest) {
       district: district || '',
       pincode: pincode || '',
       photoURL: photoURL || '',
-      aadhaarNumber: aadhaarNumber || '',
+      aadhaarNumber: encryptFieldIfConfigured(String(aadhaarNumber || ''), "student-pii"),
+      aadhaarBlindIndex: blindIndex(String(aadhaarNumber || ''), "aadhaar"),
       bloodGroup: bloodGroup || '',
       emisId: emisId || '',
       nationality: nationality || '',

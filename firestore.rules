@@ -23,25 +23,37 @@ service cloud.firestore {
     }
 
     function effectiveRole() {
-      return request.auth.token.role != null
+      return request.auth.token.get("role", null) != null
         ? request.auth.token.role
-        : userDoc().role;
+        : userDoc().get("role", null);
     }
 
     function effectiveStatus() {
-      return request.auth.token.status != null
+      return request.auth.token.get("status", null) != null
         ? request.auth.token.status
-        : userDoc().status;
+        : userDoc().get("status", null);
     }
 
     function effectiveTeacherId() {
-      return request.auth.token.teacherId != null
+      return request.auth.token.get("teacherId", null) != null
         ? request.auth.token.teacherId
-        : userDoc().teacherId;
+        : userDoc().get("teacherId", null);
+    }
+
+    function isActiveAccount() {
+      return signedIn() && (
+        request.auth.token.get("status", null) != null
+          ? request.auth.token.status == "active"
+          : userDoc().get("status", "active") == "active"
+      );
+    }
+
+    function isActiveUser() {
+      return isActiveAccount() && effectiveRole() != null;
     }
 
     function isAdmin() {
-      return signedIn() && (effectiveRole() == "admin" || effectiveRole() == "super_admin");
+      return isActiveAccount() && (effectiveRole() == "admin" || effectiveRole() == "super_admin");
     }
 
     // Shared read gate for transport master data and driver records.
@@ -50,15 +62,15 @@ service cloud.firestore {
     }
 
     function isSettingsManager() {
-      return signedIn() && effectiveRole() == "settings_manager";
+      return isActiveAccount() && effectiveRole() == "settings_manager";
     }
 
     function isSuperAdmin() {
-      return signedIn() && effectiveRole() == "super_admin";
+      return isActiveAccount() && effectiveRole() == "super_admin";
     }
 
     function isFinanceRole() {
-      return signedIn() && (
+      return isActiveAccount() && (
         effectiveRole() == "super_admin" ||
         effectiveRole() == "admin" ||
         effectiveRole() == "accountant"
@@ -66,7 +78,7 @@ service cloud.firestore {
     }
 
     function isActiveTeacher() {
-      return signedIn() && effectiveRole() == "teacher" && effectiveStatus() == "active";
+      return isActiveAccount() && effectiveRole() == "teacher";
     }
 
     function isTeacher() {
@@ -74,13 +86,13 @@ service cloud.firestore {
     }
 
     function isDriver() {
-      return signedIn() && effectiveRole() == "driver" && effectiveStatus() == "active";
+      return isActiveAccount() && effectiveRole() == "driver";
     }
 
     // Every back-office role, including teachers. Used to keep finance,
     // transport, library and inventory collections out of the parent portal.
     function isStaff() {
-      return signedIn() && (
+      return isActiveAccount() && (
         effectiveRole() == "super_admin" ||
         effectiveRole() == "admin" ||
         effectiveRole() == "settings_manager" ||
@@ -91,11 +103,16 @@ service cloud.firestore {
     }
 
     function isOwnTeacherProfile() {
-      return isActiveTeacher() && resource.data.uid == request.auth.uid;
+      return isActiveTeacher() && resource.data.uid is string && resource.data.uid == request.auth.uid;
     }
 
     function isOwnTeacherId(teacherId) {
-      return isActiveTeacher() && effectiveTeacherId() == teacherId;
+      return isActiveTeacher()
+        && teacherId is string
+        && teacherId != ""
+        && effectiveTeacherId() is string
+        && effectiveTeacherId() != ""
+        && effectiveTeacherId() == teacherId;
     }
 
     match /users/{uid} {
@@ -107,8 +124,9 @@ service cloud.firestore {
     }
 
     match /teachers/{teacherId} {
-      allow read: if isAdmin() || isOwnTeacherProfile();
-      allow write: if isAdmin();
+      allow read: if isAdmin() || isOwnTeacherProfile() || isOwnTeacherId(teacherId);
+      // Server-only: teacher creation/updates sync Auth + custom claims + audit logs.
+      allow write: if false;
     }
 
     // Face embeddings are biometric templates. They are never exposed to a
@@ -213,10 +231,6 @@ service cloud.firestore {
       allow read: if isAdmin() || isAccountant() || isPrincipal();
       allow write: if false;
     }
-    match /bank_accounts/{id} {
-      allow read: if isAdmin() || isAccountant() || isPrincipal();
-      allow write: if false;
-    }
     match /student_houses/{id} {
       allow read: if isMasterReader();
       allow write: if false;
@@ -258,7 +272,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /surveys/{id} {
-      allow read: if isAdmin() || isPrincipal() || isActiveTeacher() || request.auth != null;
+      allow read: if isAdmin() || isPrincipal() || isActiveTeacher();
       allow write: if false;
     }
     match /assessments/{id} {
@@ -266,7 +280,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /gallery_albums/{id} {
-      allow read: if isAdmin() || isPrincipal() || isActiveTeacher() || request.auth != null;
+      allow read: if isAdmin() || isPrincipal() || isActiveTeacher();
       allow write: if false;
     }
     match /qr_sessions/{id} {
@@ -274,7 +288,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /ptm_meetings/{id} {
-      allow read: if isAdmin() || isPrincipal() || isActiveTeacher() || request.auth != null;
+      allow read: if isAdmin() || isPrincipal() || isActiveTeacher();
       allow write: if false;
     }
     match /ptm_records/{id} {
@@ -338,36 +352,34 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Password reset requests: admins review/approve/reject/archive; a teacher
-    // may only create their own request. Hard delete is super-admin only.
+    // Password reset requests & history: server-only writes via Admin SDK APIs
+    // (enforces App Check, rate limiting, notifications, and audit logs).
     match /password_reset_requests/{requestId} {
       allow read: if isAdmin();
-      allow create: if isAdmin() || isOwnTeacherId(request.resource.data.teacherId);
-      allow update: if isAdmin();
-      allow delete: if isSuperAdmin();
+      allow write: if false;
     }
 
     match /password_reset_history/{historyId} {
       allow read: if isAdmin();
-      allow create, update: if isAdmin();
-      allow delete: if isSuperAdmin();
+      allow write: if false;
     }
 
+    // Leave requests: server-only writes via /api/leave-requests and admin review APIs
+    // (enforces rate limits, date validation, attendance updates, and audit logs).
     match /leave_requests/{requestId} {
       allow read: if isAdmin() || isOwnTeacherId(resource.data.teacherId);
-      // Teachers may only file a request that starts as "pending" — approval
-      // is an admin-only transition (approved leaves feed payroll calculations,
-      // so a self-approved request would directly inflate salary deductions).
-      allow create: if isAdmin() ||
-        (isOwnTeacherId(request.resource.data.teacherId) && request.resource.data.status == "pending");
-      allow update: if isAdmin();
-      allow delete: if isSuperAdmin();
+      allow write: if false;
     }
 
     // Canonical audit trail — written exclusively by the Admin SDK through the
     // API layer. Clients may neither read nor write it (the catch-all deny
     // below also enforces this; kept explicit so it survives future edits).
     match /audit_logs/{entryId} {
+      allow read, write: if false;
+    }
+
+    // Ordinary 3-day HTTP/session activity logs — Admin SDK only.
+    match /activity_logs/{entryId} {
       allow read, write: if false;
     }
 
@@ -380,64 +392,59 @@ service cloud.firestore {
     }
 
     match /admin_notifications/{notificationId} {
-      allow read, write: if isAdmin();
-    }
-
-    match /holidays/{holidayId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
-
-    // Settings documents (school, payment, admissions, class-sections, ...).
-    // SECURITY: teachers/parents/students must never read these — settings/school
-    // stores the biometric webhook secret. Principal/accountant may read the
-    // non-secret settings docs, but `settings/school` is admin/settings_manager
-    // only. Writes stay limited to admin/settings_manager.
-    match /settings/{settingsId} {
-      allow read: if isAdmin() || isSettingsManager() ||
-        ((isPrincipal() || isAccountant()) && settingsId != "school");
-      allow write: if isAdmin() || isSettingsManager();
-    }
-
-    // RBAC role documents are read by the app shell for live client-side
-    // permission gating. Writes must go through the admin API so validation,
-    // lockout protection, and audit logging are enforced server-side.
-    match /roles/{roleId} {
-      allow read: if signedIn();
+      allow read: if isAdmin();
       allow write: if false;
     }
 
-    // Academic years: any signed-in user can read the active year; writes go via admin SDK.
-    match /academic_years/{yearId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
+    match /holidays/{holidayId} {
+      allow read: if isStaff();
+      allow write: if false;
     }
 
-    // Phase 2: exams, marks, notices. Reads for signed-in users; writes via admin SDK
-    // (the API routes enforce per-role permissions).
+    // Settings documents (school, payment, admissions, portals, face_attendance, ...)
+    // contain secrets (biometricApiSecret) and financial payment targets (upiId).
+    // Every settings read and write goes through authenticated Admin SDK APIs.
+    match /settings/{settingsId} {
+      allow read, write: if false;
+    }
+
+    // RBAC role documents are read by the app shell for live client-side
+    // permission gating (each active user only needs their own role doc).
+    match /roles/{roleId} {
+      allow read: if isAdmin() || (isActiveUser() && effectiveRole() == roleId);
+      allow write: if false;
+    }
+
+    // Academic years, exams, notices, fees, and structures — server-only writes via Admin SDK.
+    match /academic_years/{yearId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     match /exams/{examId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
+      allow read: if isStaff();
+      allow write: if false;
     }
     // Marks contain student PII — never expose to every signed-in user.
     // Direct client reads: staff only. Parents/students must use the portal
     // API (admin SDK) which enforces parent_student_links ownership.
     match /exam_marks/{markId} {
       allow read: if isAdmin() || isActiveTeacher() || isFinanceRole() || isPrincipal();
-      allow write: if isAdmin();
+      allow write: if false;
     }
     match /notices/{noticeId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
+      allow read: if isActiveUser();
+      allow write: if false;
     }
 
     // Phase 3: fee structures + online payment orders. Writes/orders go via admin SDK.
     match /fee_structures/{id} {
       allow read: if isStaff();
-      allow write: if isAdmin();
+      allow write: if false;
     }
     match /payment_orders/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Finance/accounting: sensitive — admin/accountant via admin SDK (API enforces role).
@@ -476,7 +483,7 @@ service cloud.firestore {
     match /fee_reminder_settings/{id} { allow read, write: if false; }
     match /fee_reminder_queue/{id} { allow read: if isAdmin() || isAccountant(); allow write: if false; }
     match /fee_reminder_logs/{id} { allow read: if isAdmin() || isAccountant(); allow write: if false; }
-    match /student_reminder_consent/{id} { allow read: if isAdmin() || isAccountant(); allow write: if isAdmin(); }
+    match /student_reminder_consent/{id} { allow read: if isAdmin() || isAccountant(); allow write: if false; }
     match /counters/{id} {
       allow read: if isFinanceRole();
       // Receipt-number allocation must be atomic on the server.
@@ -541,19 +548,18 @@ service cloud.firestore {
 
     // Fee Concession Management Rules
     function isAccountant() {
-      return signedIn() && effectiveRole() == "accountant";
+      return isActiveAccount() && effectiveRole() == "accountant";
     }
 
     function isPrincipal() {
-      return signedIn() && effectiveRole() == "principal";
+      return isActiveAccount() && effectiveRole() == "principal";
     }
 
-    // Concessions collection
+    // Concessions collection — all mutations go through Admin SDK (/api/admin/concessions*)
+    // so approval transitions, amounts, and audit logs are enforced server-side.
     match /concessions/{concessionId} {
       allow read: if isAdmin() || isAccountant() || isPrincipal();
-      allow create: if isAdmin();
-      allow update: if isAdmin() || (isPrincipal() && request.resource.data.status != resource.data.status);
-      allow delete: if isAdmin();
+      allow write: if false;
     }
 
     // NOTE: Fee structures use the canonical snake_case collection `fee_structures`
@@ -633,11 +639,9 @@ service cloud.firestore {
 
     match /parent_messages/{msgId} {
       allow read: if isAdmin() || isOwnMessage(resource.data.parentUid);
-      allow create: if signedIn()
-        && effectiveRole() == "parent"
-        && request.resource.data.parentUid == request.auth.uid
-        && request.resource.data.keys().hasAll(['parentUid', 'message']);
-      allow update: if isAdmin();
+      // Parents submit messages through POST /api/portal/messages (Admin SDK),
+      // which enforces parent_student_links ownership and message schema.
+      allow write: if false;
     }
 
     match /approval_requests/{reqId} {
@@ -653,37 +657,32 @@ service cloud.firestore {
     }
 
     function isOwnLink(parentUid) {
-      return signedIn() && request.auth.uid == parentUid;
+      return isActiveAccount() && parentUid is string && parentUid != "" && request.auth.uid == parentUid;
     }
 
     function isOwnMessage(parentUid) {
-      return signedIn() && request.auth.uid == parentUid;
+      return isActiveAccount() && parentUid is string && parentUid != "" && request.auth.uid == parentUid;
     }
 
     // ===== Homework (Phase 3) =====
     match /homework/{hwId} {
       allow read: if isAdmin() || isActiveTeacher();
-      allow write: if isAdmin();
+      allow write: if false;
     }
     match /homework_submissions/{subId} {
-      allow read: if isAdmin() || isActiveTeacher();
-      allow create: if signedIn()
-        && (
-          (effectiveRole() == "parent" && request.resource.data.parentUid == request.auth.uid)
-          || (isActiveTeacher() && request.resource.data.teacherId == effectiveTeacherId())
-        );
-      allow update: if isAdmin() || isActiveTeacher();
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // ===== Timetable (Phase 4) =====
     match /timetable/{entryId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
+      allow read: if isStaff();
+      allow write: if false;
     }
 
     match /classes/{classId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
+      allow read: if isStaff();
+      allow write: if false;
     }
 
     // ===== Student QR tokens =====

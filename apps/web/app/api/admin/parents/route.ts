@@ -90,7 +90,8 @@ export async function POST(req: Request) {
     createdUid = authUser.uid;
 
     await adminAuth().setCustomUserClaims(authUser.uid, {
-      role: "parent"
+      role: "parent",
+      status: "active"
     });
 
     const timestamp = FieldValue.serverTimestamp();
