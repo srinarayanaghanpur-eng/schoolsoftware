@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { Plus, Trash2, ShieldCheck, IndianRupee, X, AlertTriangle } from "lucide-react";
@@ -24,6 +25,7 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function InsurancePage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const popup = usePopup();
   const [records, setRecords] = useState<InsuranceRecord[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -63,13 +65,18 @@ export default function InsurancePage() {
   }
 
   async function deleteRecord(id: string) {
-    if (!confirm("Delete this insurance record?")) return;
-    try { await adminApiRequest(`/api/admin/transport/insurance/${id}`, { method: "DELETE" }); await load(); }
+    if (!(await popup.confirm("Delete this insurance record?", "This cannot be undone.", { okLabel: "Delete", danger: true }))) return;
+    try {
+      await adminApiRequest(`/api/admin/transport/insurance/${id}`, { method: "DELETE" });
+      popup.success("Insurance record deleted");
+      await load();
+    }
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
   }
 
   const selectedIds = vehicleFilter === "all" ? Object.keys(vehicleMap) : [vehicleFilter];
-  const totalPremium = records.filter(r => selectedIds.includes(r.vehicleId)).reduce((s, r) => s + r.premium, 0);
+  const filtered = records.filter(r => selectedIds.includes(r.vehicleId));
+  const totalPremium = filtered.reduce((s, r) => s + r.premium, 0);
   const expiringSoon = records.filter(r => {
     const renewal = new Date(r.renewalDate);
     const thirtyDays = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -112,14 +119,14 @@ export default function InsurancePage() {
               <ShieldCheck size={16} />
               <span className="text-xs font-semibold">Policies</span>
             </div>
-            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{records.filter(r => selectedIds.includes(r.vehicleId)).length}</p>
+            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{filtered.length}</p>
           </div>
         </div>
 
         <AiTransportInsight
           title="Insurance Analysis"
           prompt="Analyze these insurance records for the school transport fleet. Identify: 1) Insurance expiry patterns and renewal risks 2) Premium cost distribution across vehicles 3) Vehicles with expiring or expired policies 4) Recommendations for managing renewals and reducing premium costs. Give actionable insights."
-          data={records.filter(r => selectedIds.includes(r.vehicleId)).slice(0, 50)}
+          data={filtered.slice(0, 50)}
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -165,8 +172,10 @@ export default function InsurancePage() {
             <tbody className="divide-y divide-stone-100">
               {records.length === 0 ? (
                 <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-400">No insurance records yet.</td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">No matching records for the selected vehicle filter.</td></tr>
               ) : (
-                records.filter(r => selectedIds.includes(r.vehicleId)).map((r) => {
+                filtered.map((r) => {
                   const renewal = new Date(r.renewalDate);
                   const now = new Date();
                   const expiring = renewal <= new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) && renewal >= now;

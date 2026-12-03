@@ -81,8 +81,9 @@ export function SalarySlipPrint({
     const gross = basic + allowances;
     const net = Math.max(0, report.netPayable || 0);
     const deduction = Math.max(0, gross - net);
-    const advance = 0;
-    const leave = Math.min(report.salaryDeduction || 0, deduction);
+    const rawAdvance = Number((report as SalaryReport & { advanceDeduction?: number }).advanceDeduction ?? report.manualDeduction ?? 0);
+    const advance = Math.max(0, Math.min(rawAdvance, deduction));
+    const leave = Math.min(report.salaryDeduction || 0, Math.max(0, deduction - advance));
     const other = Math.max(0, deduction - leave - advance);
     return { basic, allowances, leave, advance, other, gross, deduction, net };
   }, [report]);
@@ -192,7 +193,7 @@ export function SalarySlipPrint({
         .slip-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 0; background: #222; color: #fff; cursor: pointer; }
         .slip-btn-ghost { background: #eef0f7; color: #222; }
         .slip-wrap { overflow-x: auto; padding: 20px 12px; }
-        .slip-page { width: 210mm; min-height: 148mm; margin: 0 auto; background: #fff; padding: 12mm 14mm; font-size: 11.5pt; box-sizing: border-box; }
+        .slip-page { width: 100%; max-width: 190mm; margin: 0 auto; background: #fff; padding: 12mm 14mm; font-size: 11.5pt; box-sizing: border-box; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
         .slip-head { display: flex; align-items: center; gap: 6mm; border-bottom: 2px solid #000; padding-bottom: 3mm; }
         .slip-head img { width: 18mm; height: 18mm; object-fit: contain; }
         .slip-head-text { flex: 1; text-align: center; }
@@ -207,7 +208,7 @@ export function SalarySlipPrint({
         .slip-words { margin: 3mm 0 0; }
         .slip-sign { margin-top: 18mm; display: flex; justify-content: space-between; }
         .slip-sign div { text-align: center; min-width: 55mm; border-top: 1px solid #000; padding-top: 1.5mm; }
-        @page { size: 210mm 148mm; margin: 0; }
+        @page { size: A4 portrait; margin: 10mm; }
         @media print {
           html, body { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; overflow: visible !important; }
           body > *:not(.slip-overlay) { display: none !important; }
@@ -216,7 +217,7 @@ export function SalarySlipPrint({
           .slip-overlay, .slip-overlay * { visibility: visible; }
           .slip-bar { display: none !important; }
           .slip-wrap { padding: 0 !important; margin: 0 !important; overflow: visible !important; }
-          .slip-page { position: static !important; left: auto !important; top: auto !important; margin: 0 auto !important; min-height: 0 !important; max-height: 147mm !important; break-inside: avoid; page-break-inside: avoid; }
+          .slip-page { position: static !important; left: auto !important; top: auto !important; margin: 0 auto !important; box-shadow: none !important; max-width: none !important; break-inside: avoid; page-break-inside: avoid; }
         }
       `}</style>
     </div>,

@@ -5,7 +5,8 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { CLASS_SELECTOR_CLASSES, SECTION_OPTIONS } from "@/lib/studentClasses";
+import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { useClassSections } from "@/lib/useClassSections";
 import { formatLabel } from "@sri-narayana/shared";
 import { BarChart3, CheckCircle2, Loader2, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -61,6 +62,7 @@ export default function OnlineExamsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
   const toast = usePopup();
+  const { sectionsFor } = useClassSections();
   const notify = (message: string, kind: "success" | "error") => (kind === "success" ? toast.success(message) : toast.error(message));
   const canCreate = dynamicHasPermission( "exams.create");
   const canEdit = dynamicHasPermission( "exams.edit");
@@ -205,7 +207,11 @@ export default function OnlineExamsPage() {
   }
 
   async function remove(exam: OnlineExam) {
-    if (!window.confirm(`Delete "${exam.title}" and all its attempts?`)) return;
+    const ok = await toast.confirm("Delete online exam?", `Delete "${exam.title}" and all its attempts?`, {
+      okLabel: "Delete",
+      danger: true
+    });
+    if (!ok) return;
     try {
       await adminApiRequest(`/api/admin/online-exams/${exam.id}`, { method: "DELETE" });
       notify("Online exam deleted.", "success");
@@ -257,8 +263,8 @@ export default function OnlineExamsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-semibold text-[#303247]">Title<input className="field mt-1" required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Unit Test 1 - Science" /></label>
               <label className="text-sm font-semibold text-[#303247]">Academic year<select className="field mt-1" required value={form.academicYearId} onChange={(event) => setForm({ ...form, academicYearId: event.target.value })}><option value="">Select</option>{years.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isActive ? " (active)" : ""}</option>)}</select></label>
-              <label className="text-sm font-semibold text-[#303247]">Class<select className="field mt-1" required value={form.className} onChange={(event) => setForm({ ...form, className: event.target.value })}><option value="">Select class</option>{CLASS_SELECTOR_CLASSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-              <label className="text-sm font-semibold text-[#303247]">Section (optional)<select className="field mt-1" value={form.section} onChange={(event) => setForm({ ...form, section: event.target.value })}><option value="">All sections</option>{SECTION_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
+              <label className="text-sm font-semibold text-[#303247]">Class<select className="field mt-1" required value={form.className} onChange={(event) => setForm({ ...form, className: event.target.value, section: "" })}><option value="">Select class</option>{CLASS_SELECTOR_CLASSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+              <label className="text-sm font-semibold text-[#303247]">Section (optional)<select className="field mt-1" value={form.section} onChange={(event) => setForm({ ...form, section: event.target.value })}><option value="">All sections</option>{(form.className ? sectionsFor(form.className) : ["A", "B", "C", "D"]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
               <label className="text-sm font-semibold text-[#303247]">Subject<input className="field mt-1" value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} placeholder="Science" /></label>
               <label className="text-sm font-semibold text-[#303247]">Duration (minutes)<input className="field mt-1" type="number" min="5" max="300" value={form.durationMinutes} onChange={(event) => setForm({ ...form, durationMinutes: event.target.value })} /></label>
               <label className="text-sm font-semibold text-[#303247]">Starts at (optional)<input className="field mt-1" type="datetime-local" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} /></label>

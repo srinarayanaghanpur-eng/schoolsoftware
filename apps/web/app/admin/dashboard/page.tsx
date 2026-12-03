@@ -90,6 +90,7 @@ type DashboardData = {
   feesOutstanding: number;
   totalFeeAmount: number;
   studentsPending: number;
+  pendingApprovalsCount: number;
   weekAttendance: { day: string; value: number }[];
   recentStudents: { name: string; cls: string; initials: string }[];
   notices: { title: string; meta: string }[];
@@ -145,7 +146,7 @@ async function loadDashboard(): Promise<DashboardData> {
           // A degraded snapshot must never be served as "clean" — otherwise a
           // single transient failure pins the warning banner until the next
           // mutation. Rebuild instead.
-          if (summary.totalStudents !== undefined && !summary.degraded) {
+          if (summary.totalStudents !== undefined && summary.pendingApprovalsCount !== undefined && !summary.degraded) {
             return summary;
           }
         }
@@ -200,7 +201,11 @@ async function loadDashboardUncached(yearId: string): Promise<DashboardData> {
     feesCollectedTodaySnap,
     weekAttSnap,
     noticesSnap,
-    recentStudentsSnap
+    recentStudentsSnap,
+    pendingApprovalReqSnap,
+    pendingConcessionsSnap,
+    pendingPasswordSnap,
+    pendingLeavesSnap
   ] = await Promise.all([
     studentsCountQuery.get(),
     activeTeachersCountQuery.get(),
@@ -212,7 +217,11 @@ async function loadDashboardUncached(yearId: string): Promise<DashboardData> {
     // if the collection ever mixes student + staff records.
     db.collection("attendance").where("date", ">=", weekAgo).where("date", "<=", today).limit(2000).get(),
     db.collection("notifications").orderBy("createdAt", "desc").limit(3).get().catch(() => null),
-    db.collection("students").orderBy("createdAt", "desc").limit(3).get().catch(() => null)
+    db.collection("students").orderBy("createdAt", "desc").limit(3).get().catch(() => null),
+    db.collection("approval_requests").where("status", "==", "pending").count().get().catch(() => null),
+    db.collection("concessions").where("status", "==", "pending").count().get().catch(() => null),
+    db.collection("password_reset_requests").where("status", "==", "pending").count().get().catch(() => null),
+    db.collection("leave_requests").where("status", "==", "pending").count().get().catch(() => null)
   ]);
 
   logFirestoreAggregateRead("AdminDashboard", "students", { operation: "count" });
@@ -230,6 +239,11 @@ async function loadDashboardUncached(yearId: string): Promise<DashboardData> {
   const totalFeeAmount = Number(feeTotals.totalFeeAmount || 0);
   const feesOutstanding = Number(feeTotals.feesOutstanding || 0);
   const studentsPending = Number(studentsPendingSnap?.data().count || 0);
+  const pendingApprovalsCount =
+    Number(pendingApprovalReqSnap?.data().count || 0) +
+    Number(pendingConcessionsSnap?.data().count || 0) +
+    Number(pendingPasswordSnap?.data().count || 0) +
+    Number(pendingLeavesSnap?.data().count || 0);
   const feesCollected = Number(feesCollectedSnap?.data().feesCollected || feeTotals.totalPaid || 0);
   const feesCollectedToday = Number(feesCollectedTodaySnap?.data().feesCollectedToday || 0);
 
@@ -300,6 +314,7 @@ async function loadDashboardUncached(yearId: string): Promise<DashboardData> {
     feesOutstanding,
     totalFeeAmount,
     studentsPending,
+    pendingApprovalsCount,
     weekAttendance,
     recentStudents,
     notices,
@@ -475,6 +490,7 @@ export default async function AdminDashboardPage() {
     feesOutstanding: 0,
     totalFeeAmount: 0,
     studentsPending: 0,
+    pendingApprovalsCount: 0,
     weekAttendance: DAY_LABELS.map((day) => ({ day, value: 0 })),
     recentStudents: [],
     notices: [],
@@ -554,9 +570,9 @@ export default async function AdminDashboardPage() {
           <h2 className="text-base font-extrabold text-foreground dark:text-slate-100">Fee Collection Overview</h2>
           <div className="mt-6 flex flex-col items-center gap-5">
             <div className="grid h-36 w-36 place-items-center rounded-full" style={{ background: `conic-gradient(hsl(var(--accent-number)) 0 ${collectedPct}%, hsl(var(--muted)) ${collectedPct}% 100%)` }}>
-              <div className="grid h-[102px] w-[102px] place-items-center rounded-full bg-card text-center shadow-inner dark:bg-slate-950">
-                <span className="text-3xl font-extrabold text-accent-number dark:text-indigo-200">{collectedPct}%</span>
-                <span className="-mt-7 text-xs font-bold text-muted-foreground">Collected</span>
+              <div className="flex h-[102px] w-[102px] flex-col items-center justify-center gap-1 rounded-full bg-card text-center shadow-inner dark:bg-slate-950">
+                <span className="text-2xl font-extrabold leading-none text-accent-number dark:text-indigo-200">{collectedPct}%</span>
+                <span className="text-xs font-bold leading-none text-muted-foreground">Collected</span>
               </div>
             </div>
             <div className="grid w-full gap-3 text-sm">
@@ -628,16 +644,20 @@ export default async function AdminDashboardPage() {
             </div>
           </div>
         </Panel>
-        <Panel className="p-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#fff0f2] text-[#d1485c] dark:bg-rose-500/15 dark:text-rose-300"><ShieldCheck size={20} /></span>
-            <div>
-              <p className="text-xs font-bold text-muted-foreground">Pending Approvals</p>
-              <p className="mt-1 text-sm font-extrabold text-foreground dark:text-white">{d.studentsPending}</p>
-              <p className="text-xs font-bold text-muted-foreground">Review fee follow-ups</p>
+        <Link href="/admin/approvals" className="block transition hover:-translate-y-0.5">
+          <Panel className="p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#fff0f2] text-[#d1485c] dark:bg-rose-500/15 dark:text-rose-300"><ShieldCheck size={20} /></span>
+              <div>
+                <p className="text-xs font-bold text-muted-foreground">Pending Approvals</p>
+                <p className="mt-1 text-sm font-extrabold text-foreground dark:text-white">{d.pendingApprovalsCount}</p>
+                <p className="text-xs font-bold text-muted-foreground">
+                  {d.pendingApprovalsCount > 0 ? "Review in Approvals Inbox" : "All caught up"}
+                </p>
+              </div>
             </div>
-          </div>
-        </Panel>
+          </Panel>
+        </Link>
         <Panel className="p-4">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#fff4df] text-[#c67711] dark:bg-yellow-400/15 dark:text-yellow-300"><CalendarDays size={20} /></span>

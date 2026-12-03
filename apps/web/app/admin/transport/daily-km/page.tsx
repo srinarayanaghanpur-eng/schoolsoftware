@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { Plus, Trash2, Gauge, X } from "lucide-react";
@@ -21,6 +22,7 @@ interface Vehicle { id: string; regNo: string; }
 
 export default function DailyKmPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const popup = usePopup();
   const [logs, setLogs] = useState<DailyKmLog[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -60,13 +62,18 @@ export default function DailyKmPage() {
   }
 
   async function deleteLog(id: string) {
-    if (!confirm("Delete this KM log?")) return;
-    try { await adminApiRequest(`/api/admin/transport/daily-km/${id}`, { method: "DELETE" }); await load(); }
+    if (!(await popup.confirm("Delete this KM log?", "This cannot be undone.", { okLabel: "Delete", danger: true }))) return;
+    try {
+      await adminApiRequest(`/api/admin/transport/daily-km/${id}`, { method: "DELETE" });
+      popup.success("KM log deleted");
+      await load();
+    }
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
   }
 
   const selectedIds = vehicleFilter === "all" ? Object.keys(vehicleMap) : [vehicleFilter];
-  const totalKm = logs.filter(l => selectedIds.includes(l.vehicleId)).reduce((s, l) => s + l.kmRun, 0);
+  const filtered = logs.filter(l => selectedIds.includes(l.vehicleId));
+  const totalKm = filtered.reduce((s, l) => s + l.kmRun, 0);
 
   if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
@@ -91,14 +98,14 @@ export default function DailyKmPage() {
               <Gauge size={16} />
               <span className="text-xs font-semibold">Entries</span>
             </div>
-            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{logs.filter(l => selectedIds.includes(l.vehicleId)).length}</p>
+            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{filtered.length}</p>
           </div>
         </div>
 
         <AiTransportInsight
           title="KM Analysis"
           prompt="Analyze these daily KM logs for the school transport fleet. Identify: 1) KM usage patterns and trends 2) Vehicles with unusually high or low daily KM 3) Operational efficiency insights 4) Recommendations for optimizing routes and reducing KM. Give actionable insights."
-          data={logs.filter(l => selectedIds.includes(l.vehicleId)).slice(0, 50)}
+          data={filtered.slice(0, 50)}
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -144,8 +151,10 @@ export default function DailyKmPage() {
             <tbody className="divide-y divide-stone-100">
               {logs.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-8 text-center text-stone-400">No KM logs yet.</td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">No matching records for the selected vehicle filter.</td></tr>
               ) : (
-                logs.filter(l => selectedIds.includes(l.vehicleId)).map((log) => (
+                filtered.map((log) => (
                   <tr key={log.id} className="hover:bg-stone-50">
                     <td className="px-4 py-3">{log.date}</td>
                     <td className="px-4 py-3 font-semibold text-[#1f2136]">{vehicleMap[log.vehicleId] || log.vehicleId}</td>

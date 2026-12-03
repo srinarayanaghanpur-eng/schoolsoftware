@@ -2,6 +2,7 @@
 
 import { auth } from "@sri-narayana/shared/firebase/client";
 import { DEFAULT_SETTINGS, type Teacher } from "@sri-narayana/shared";
+import { usePopup } from "@/components/CenterPopup";
 import { LocateFixed, Power, Save, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -32,6 +33,7 @@ function getBrowserLocation() {
 }
 
 export function TeacherGpsSettings() {
+  const popup = usePopup();
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [form, setForm] = useState<TeacherGpsForm>(() => formFromTeacher());
@@ -122,8 +124,13 @@ export function TeacherGpsSettings() {
       return;
     }
 
-    if (mode === "all" && !window.confirm("Apply this GPS setting to every teacher?")) {
-      return;
+    if (mode === "all") {
+      const ok = await popup.confirm(
+        "Apply GPS settings to all teachers?",
+        "This overwrites individual teacher geofence coordinates and radius settings.",
+        { okLabel: "Apply to All", danger: true }
+      );
+      if (!ok) return;
     }
 
     setLoading(true);

@@ -76,7 +76,7 @@ function PaymentHistory() {
             No payments recorded yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="card overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="bg-[#f7f8fd] text-xs uppercase text-[#6f7898]">
                 <tr>
@@ -105,7 +105,7 @@ function PaymentHistory() {
                           pmt.status === "cancelled" ? "bg-[#ffebed] text-[#c83f4d]" :
                           "bg-[#fff4df] text-[#b87d0e]"
                         }`}>
-                          {pmt.status}
+                          {formatLabel(pmt.status)}
                         </span>
                       </td>
                       <td className="px-4 py-3">

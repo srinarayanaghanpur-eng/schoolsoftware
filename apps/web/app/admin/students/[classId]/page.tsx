@@ -153,6 +153,7 @@ export default function StudentsPage() {
   const deepLinkEditRef = useRef<string | null>(null);
   
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [transportRoutes, setTransportRoutes] = useState<TransportRoute[]>([]);
   const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>([]);
@@ -435,7 +436,7 @@ export default function StudentsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (submitting) return;
 
     const isEditing = Boolean(editingId);
     if (isEditing ? !canEditStudent : !canCreateStudent) {
@@ -443,6 +444,7 @@ export default function StudentsPage() {
       return;
     }
 
+    setSubmitting(true);
     try {
       const payload: Record<string, unknown> = {
         // admissionNumber is auto-generated server-side on create and immutable
@@ -553,6 +555,8 @@ export default function StudentsPage() {
         isEditing ? "Failed to update student" : "Failed to add student",
         err instanceof AdminApiError ? err.message : undefined
       );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -900,6 +904,7 @@ export default function StudentsPage() {
           setNewFeeType={setNewFeeType}
           newFeeAmount={newFeeAmount}
           setNewFeeAmount={setNewFeeAmount}
+          submitting={submitting}
         />
         ) : (
         <>
@@ -1015,8 +1020,29 @@ export default function StudentsPage() {
                     {student.fatherName && <p className="mt-0.5 truncate text-xs font-medium text-[#7d86a8]">Father: {student.fatherName}</p>}
                     {student.phone && <a href={`tel:${student.phone}`} className="mt-0.5 inline-block text-xs font-semibold text-[#3033a1]">{student.phone}</a>}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button onClick={() => router.push(`/admin/student/${student.id}`)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1]" aria-label="View student profile">
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {canEditStudent && (
+                      <button
+                        type="button"
+                        onClick={() => void openEditForm(student)}
+                        className="grid h-9 w-9 place-items-center rounded-xl border border-[#dfe3f1] bg-white text-[#303247] hover:bg-[#f4f5fb]"
+                        aria-label="Edit student"
+                        title="Edit student"
+                      >
+                        <Edit2 size={15} />
+                      </button>
+                    )}
+                    {canViewFees && (
+                      <Link
+                        href={`/admin/payments?studentId=${encodeURIComponent(student.id)}&collect=1`}
+                        className="grid h-9 w-9 place-items-center rounded-xl bg-[#e9f8f0] text-[#0d8f5b] hover:bg-[#d8f3e4]"
+                        aria-label="Collect fee"
+                        title="Collect fee"
+                      >
+                        <IndianRupee size={15} />
+                      </Link>
+                    )}
+                    <button onClick={() => router.push(`/admin/student/${student.id}`)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1]" aria-label="View student profile" title="View profile">
                       <UserCircle size={16} />
                     </button>
                   </div>
@@ -1046,9 +1072,30 @@ export default function StudentsPage() {
                       <td className="px-4 py-3 text-sm font-medium text-[#7d86a8]">{student.fatherName}</td>
                       <td className="px-4 py-3 text-sm font-medium text-[#7d86a8]">{student.phone}</td>
                     <td className="px-4 py-3 text-center">
-                      <button onClick={() => router.push(`/admin/student/${student.id}`)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1] hover:bg-[#e3e5ff] mx-auto" title="View student profile">
-                        <UserCircle size={16} />
-                      </button>
+                      <div className="inline-flex items-center justify-center gap-1.5">
+                        {canEditStudent && (
+                          <button
+                            type="button"
+                            onClick={() => void openEditForm(student)}
+                            className="grid h-9 w-9 place-items-center rounded-xl border border-[#dfe3f1] bg-white text-[#303247] hover:bg-[#f4f5fb]"
+                            title="Edit student"
+                          >
+                            <Edit2 size={15} />
+                          </button>
+                        )}
+                        {canViewFees && (
+                          <Link
+                            href={`/admin/payments?studentId=${encodeURIComponent(student.id)}&collect=1`}
+                            className="grid h-9 w-9 place-items-center rounded-xl bg-[#e9f8f0] text-[#0d8f5b] hover:bg-[#d8f3e4]"
+                            title="Collect fee"
+                          >
+                            <IndianRupee size={15} />
+                          </Link>
+                        )}
+                        <button onClick={() => router.push(`/admin/student/${student.id}`)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#eef0ff] text-[#3033a1] hover:bg-[#e3e5ff]" title="View student profile">
+                          <UserCircle size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

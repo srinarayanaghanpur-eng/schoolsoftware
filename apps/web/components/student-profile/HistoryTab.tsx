@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAuditActorLabel } from "@/lib/dateKeyUtils";
 import {
   Activity,
   Award,
@@ -62,7 +63,8 @@ export function HistoryTab({
   student: Record<string, unknown>;
   logs: Record<string, unknown>[];
 }) {
-  const formatActor = (log: Record<string, unknown>) => String(log.actorName || log.actorId || "System");
+  const formatActor = (log: Record<string, unknown>) =>
+    formatAuditActorLabel(String(log.actorName || ""), String(log.actorId || ""), "System");
 
   const formatDate = (value: unknown) => {
     if (!value) return "—";

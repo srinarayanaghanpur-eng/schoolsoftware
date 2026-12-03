@@ -5,6 +5,7 @@ import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
+import { formatAuditActorLabel } from "@/lib/dateKeyUtils";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { Plus, Trash2, X } from "lucide-react";
@@ -265,7 +266,7 @@ export default function SubjectAssignmentsPage() {
                       {CLASS_LABELS[assignment.className] ?? assignment.className}
                       {assignment.section ? ` - ${assignment.section}` : ""}
                     </td>
-                    <td className="px-4 py-3">{assignment.teacherName || assignment.teacherId || "—"}</td>
+                    <td className="px-4 py-3">{formatAuditActorLabel(assignment.teacherName, assignment.teacherId, "Assigned staff")}</td>
                     <td className="px-4 py-3">{assignment.periodsPerWeek || "—"}</td>
                     {canEdit && (
                       <td className="px-4 py-3 text-right">

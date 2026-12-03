@@ -177,8 +177,16 @@ export default function TeachersPage() {
 
   // Helper to create context menu items for a teacher
   const getTeacherMenuItems = (teacher: Teacher): ContextMenuItem[] => [
-    { label: "View details", icon: <Eye size={15} />, onSelect: () => setEditingTeacher(teacher) },
-    { label: "Edit", icon: <Edit3 size={15} />, disabled: loading, onSelect: () => void startEdit(teacher) },
+    {
+      label: "View details",
+      icon: <Eye size={15} />,
+      onSelect: () => {
+        setEditingTeacher(teacher);
+        setForm(formFromTeacher(teacher));
+        setShowForm(true);
+      }
+    },
+    { label: "Edit", icon: <Edit3 size={15} />, disabled: !canManageTeachers || loading, onSelect: () => void startEdit(teacher) },
     { label: "Reset password", icon: <KeyRound size={15} />, disabled: loading, onSelect: () => void setResetTeacher(teacher) },
     { label: teacher.status === "active" ? "Deactivate" : "Activate", icon: teacher.status === "active" ? <UserX size={15} /> : <CheckCircle2 size={15} />, disabled: loading, onSelect: () => void toggleStatus(teacher) },
     { label: "Delete permanently", icon: <Trash2 size={15} />, danger: true, onSelect: () => void deleteTeacher(teacher) }

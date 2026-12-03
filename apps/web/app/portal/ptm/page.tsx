@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
 import { PortalSubnav } from "@/components/PortalSubnav";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CalendarCheck } from "lucide-react";
@@ -45,7 +46,7 @@ export default function PortalPtmPage() {
   }, []);
 
   return (
-    <>
+    <AppShell>
       <PortalSubnav />
       <main className="px-4 py-6 md:px-7">
         <h1 className="text-2xl font-black tracking-tight text-foreground">Parent-Teacher Meetings</h1>
@@ -80,6 +81,6 @@ export default function PortalPtmPage() {
           </ul>
         )}
       </main>
-    </>
+    </AppShell>
   );
 }

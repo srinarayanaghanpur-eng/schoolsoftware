@@ -118,9 +118,14 @@ export default function StudentAttendancePage() {
   function setRemark(studentId: string, remark: string) {
     if (!canEdit) return;
     setRows((current) => current.map((row) => (row.studentId === studentId ? { ...row, remark } : row)));
+    const existingRow = rows.find((r) => r.studentId === studentId);
     setDirty((current) => {
-      if (!current[studentId]) return current;
-      return { ...current, [studentId]: { ...current[studentId], remark } };
+      const currentEntry = current[studentId];
+      if (currentEntry) {
+        return { ...current, [studentId]: { ...currentEntry, remark } };
+      }
+      if (!existingRow?.status) return current;
+      return { ...current, [studentId]: { status: existingRow.status, remark } };
     });
   }
 
@@ -302,8 +307,8 @@ export default function StudentAttendancePage() {
                           placeholder="Optional"
                           value={dirty[row.studentId]?.remark ?? row.remark}
                           onChange={(event) => setRemark(row.studentId, event.target.value)}
-                          disabled={!canEdit || !dirty[row.studentId]}
-                          title={dirty[row.studentId] ? undefined : "Mark attendance first to add a remark"}
+                          disabled={!canEdit || (!row.status && !dirty[row.studentId])}
+                          title={row.status || dirty[row.studentId] ? undefined : "Mark attendance first to add a remark"}
                         />
                       </td>
                     </tr>

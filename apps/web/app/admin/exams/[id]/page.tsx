@@ -13,10 +13,13 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { printCurrentPage } from "@/lib/desktopBridge";
 import { buildTemplateValues } from "@/lib/templatePlaceholders";
 import { useActiveTemplate } from "@/lib/useActiveTemplate";
+import { useClassSections } from "@/lib/useClassSections";
 
-type Exam = { id: string; name: string; className: string; section?: string; maxMarks: number; academicYearId?: string };
-type Student = { id: string; studentName?: string; class?: string; section?: string };
+type Exam = { id: string; name: string; className: string; section?: string; maxMarks: number; academicYearId?: string; subjects?: string[] };
+type Student = { id: string; studentName?: string; admissionNumber?: string; rollNumber?: string; rollNo?: string | number; class?: string; section?: string };
 type Mark = { studentId: string; subject: string; marksObtained: number };
+
+const DEFAULT_SUBJECTS = ["Mathematics", "Telugu", "Hindi", "English", "Science", "Social Studies", "General Knowledge", "Computer Science"];
 type ReportCardRow = {
   studentId: string;
   studentName: string;
@@ -44,8 +47,10 @@ export default function MarksEntryPage({ params }: { params: { id: string } }) {
   );
   const [exam, setExam] = useState<Exam | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
-  const [subject, setSubject] = useState("Maths");
+  const [sectionFilter, setSectionFilter] = useState("");
+  const [subject, setSubject] = useState("Mathematics");
   const [marks, setMarks] = useState<Record<string, string>>({});
+  const { sectionsFor } = useClassSections();
   const [reportCards, setReportCards] = useState<ReportCardRow[]>([]);
   const [loadingCards, setLoadingCards] = useState(false);
   const [useCustomTemplate, setUseCustomTemplate] = useState(true);
@@ -63,12 +68,14 @@ export default function MarksEntryPage({ params }: { params: { id: string } }) {
       try {
         const e = await adminApiRequest<{ exam: Exam }>(`/api/admin/exams/${params.id}`);
         setExam(e.exam);
+        if (e.exam.section) setSectionFilter(e.exam.section);
         let studs: Student[] = [];
         try {
-          const query = new URLSearchParams({ pageSize: "25" });
+          const query = new URLSearchParams({ pageSize: "300" });
           const academicYearId = e.exam.academicYearId || selectedYear?.id || "";
           if (academicYearId) query.set("academicYearId", academicYearId);
           if (e.exam.className) query.set("class", e.exam.className);
+          if (e.exam.section) query.set("section", e.exam.section);
           const r = await adminApiRequest<{ data?: Student[]; students?: Student[] }>(`/api/admin/students?${query}`);
           studs = r.data || r.students || [];
         } catch {
@@ -215,8 +222,35 @@ export default function MarksEntryPage({ params }: { params: { id: string } }) {
             <div className="card flex flex-wrap items-end gap-3 p-4">
               <label className="text-sm font-semibold text-[#303247]">
                 Subject
-                <input className="field mt-1" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                <input
+                  className="field mt-1"
+                  list="exam-subject-options"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Select or type subject"
+                />
+                <datalist id="exam-subject-options">
+                  {Array.from(new Set([...(exam?.subjects || []), ...DEFAULT_SUBJECTS])).map((subj) => (
+                    <option key={subj} value={subj} />
+                  ))}
+                </datalist>
               </label>
+              {exam?.className && (
+                <label className="text-sm font-semibold text-[#303247]">
+                  Section
+                  <select
+                    className="field mt-1"
+                    value={sectionFilter}
+                    disabled={Boolean(exam?.section)}
+                    onChange={(e) => setSectionFilter(e.target.value)}
+                  >
+                    <option value="">All sections</option>
+                    {sectionsFor(exam.className).map((sec) => (
+                      <option key={sec} value={sec}>Section {sec}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {canEdit && (
                 <button className="btn-primary ml-auto" onClick={save} disabled={saving}>
                   <Save size={16} /> {saving ? "Saving…" : "Save marks"}
@@ -224,43 +258,56 @@ export default function MarksEntryPage({ params }: { params: { id: string } }) {
               )}
             </div>
 
-            <div className="card overflow-x-auto">
-              <table className="w-full min-w-[440px] text-left text-sm">
-                <thead className="bg-stone-50 text-xs uppercase text-stone-500">
-                  <tr>
-                    <th className="px-4 py-3">Student</th>
-                    <th className="w-40 px-4 py-3">Marks (/{exam?.maxMarks ?? "—"})</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {students.length === 0 ? (
-                    <tr>
-                      <td colSpan={2} className="px-4 py-8 text-center text-stone-400">
-                        No students in this class
-                      </td>
-                    </tr>
-                  ) : (
-                    students.map((s) => (
-                      <tr key={s.id} className="border-t border-stone-100">
-                        <td className="px-4 py-3 font-semibold text-[#303247]">{s.studentName}</td>
-                        <td className="px-4 py-2">
-                          <input
-                            className="field !py-1.5"
-                            type="number"
-                            min="0"
-                            max={exam?.maxMarks}
-                            disabled={!canEdit}
-                            value={marks[s.id] ?? ""}
-                            onChange={(e) => setMarks({ ...marks, [s.id]: e.target.value })}
-                            placeholder="—"
-                          />
-                        </td>
+            {(() => {
+              const filteredStudents = students.filter(
+                (s) => !sectionFilter || String(s.section || "") === sectionFilter
+              );
+              return (
+                <div className="card overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead className="bg-stone-50 text-xs uppercase text-stone-500">
+                      <tr>
+                        <th className="px-4 py-3">Adm / Roll No.</th>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">Sec</th>
+                        <th className="w-40 px-4 py-3">Marks (/{exam?.maxMarks ?? "—"})</th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody>
+                      {filteredStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="px-4 py-8 text-center text-stone-400">
+                            No students match the selected class/section
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudents.map((s) => (
+                          <tr key={s.id} className="border-t border-stone-100">
+                            <td className="px-4 py-3 font-mono text-xs text-stone-500">
+                              {s.admissionNumber || s.rollNumber || s.rollNo || "—"}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-[#303247]">{s.studentName}</td>
+                            <td className="px-4 py-3 text-stone-500">{s.section || "—"}</td>
+                            <td className="px-4 py-2">
+                              <input
+                                className="field !py-1.5"
+                                type="number"
+                                min="0"
+                                max={exam?.maxMarks}
+                                disabled={!canEdit}
+                                value={marks[s.id] ?? ""}
+                                onChange={(e) => setMarks({ ...marks, [s.id]: e.target.value })}
+                                placeholder="—"
+                              />
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
           </>
         ) : loadingCards ? (
           <div className="card p-10 text-center text-sm font-semibold text-muted-foreground">Generating report cards…</div>

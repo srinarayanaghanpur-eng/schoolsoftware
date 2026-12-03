@@ -3,7 +3,10 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
+import { usePopup } from "@/components/CenterPopup";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
+import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { useClassSections } from "@/lib/useClassSections";
 import { Plus, Pencil, Trash2, X, Check } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -39,6 +42,8 @@ const emptyForm = {
 export default function TimetablePage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
+  const popup = usePopup();
+  const { sectionsFor } = useClassSections();
 
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,9 +123,11 @@ export default function TimetablePage() {
   };
 
   const remove = async (id: string) => {
-    if (!confirm("Delete this timetable entry?")) return;
+    const ok = await popup.confirm("Delete timetable entry?", "This period slot will be removed.", { okLabel: "Delete", danger: true });
+    if (!ok) return;
     try {
       await adminApiRequest(`/api/admin/timetable/${id}`, { method: "DELETE" });
+      popup.success("Timetable entry deleted.");
       await load();
     } catch {
       setError("Failed to delete");
@@ -128,12 +135,18 @@ export default function TimetablePage() {
   };
 
   const clearDay = async (day: number) => {
-    if (!confirm(`Clear all entries for ${DAY_LABELS_FULL[day]}?`)) return;
+    const ok = await popup.confirm(
+      `Clear ${DAY_LABELS_FULL[day]} timetable?`,
+      `Delete all entries scheduled for ${DAY_LABELS_FULL[day]}?`,
+      { okLabel: "Clear Day", danger: true }
+    );
+    if (!ok) return;
     const dayEntries = entries.filter((e) => e.dayOfWeek === day);
     try {
       for (const e of dayEntries) {
         await adminApiRequest(`/api/admin/timetable/${e.id}`, { method: "DELETE" });
       }
+      popup.success(`Cleared ${DAY_LABELS_FULL[day]}.`);
       await load();
     } catch {
       setError("Failed to clear day");
@@ -156,21 +169,30 @@ export default function TimetablePage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <label className="text-sm font-semibold">Class</label>
-            <input
-              className="field w-24"
-              placeholder="e.g. 10"
+            <select
+              className="field w-36"
               value={className}
-              onChange={(e) => setClassName(e.target.value)}
-            />
+              onChange={(e) => {
+                setClassName(e.target.value);
+                setSection("");
+              }}
+            >
+              <option value="">Select class</option>
+              {CLASS_SELECTOR_CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
           </div>
           <div className="flex items-center gap-2">
             <label className="text-sm font-semibold">Section</label>
-            <input
-              className="field w-20"
-              placeholder="A"
+            <select
+              className="field w-28"
               value={section}
               onChange={(e) => setSection(e.target.value)}
-            />
+            >
+              <option value="">All</option>
+              {(className ? sectionsFor(className) : ["A", "B", "C", "D"]).map((sec) => (
+                <option key={sec} value={sec}>{sec}</option>
+              ))}
+            </select>
           </div>
           {!selectedYear?.id && (
             <span className="text-xs font-semibold text-amber-600">Select an academic year in Settings.</span>

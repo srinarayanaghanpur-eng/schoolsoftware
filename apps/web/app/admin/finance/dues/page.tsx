@@ -71,7 +71,7 @@ export default function DuesPage() {
     const academicYearId = selectedYear.id;
     (async () => {
       try {
-        const params = new URLSearchParams({ academicYearId, pageSize: "25" });
+        const params = new URLSearchParams({ academicYearId, pageSize: "200" });
         const r = await adminApiRequest<{ classes: ClassDues[]; grandTotalDue: number }>(`/api/admin/finance/dues?${params}`);
         setClasses(r.classes);
         setGrand(r.grandTotalDue);

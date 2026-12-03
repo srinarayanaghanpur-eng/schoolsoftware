@@ -298,7 +298,7 @@ export default function UsersRolesPage() {
     if (
       !(await popup.confirm(
         `Delete ${user.displayName}?`,
-        `This permanently deletes the login and user profile for "${user.email ?? user.internalEmail ?? user.uid}". This cannot be undone.`,
+        `This permanently deletes the login and user profile for "${user.displayName}"${user.employeeId ? ` (${user.employeeId})` : user.email ? ` (${user.email})` : ""}. This cannot be undone.`,
         { okLabel: "Delete permanently", danger: true }
       ))
     ) {
@@ -850,7 +850,7 @@ export default function UsersRolesPage() {
                               {user.email || (user.employeeId ? `Login ID: ${user.employeeId}` : "ERP Account")}
                             </span>
                           </td>
-                          <td className="px-3 py-3 font-medium text-muted-foreground">{user.employeeId ?? user.internalEmail ?? "--"}</td>
+                          <td className="px-3 py-3 font-medium text-muted-foreground">{user.employeeId ?? "--"}</td>
                           <td className="px-3 py-3">
                             <div className="flex items-center gap-2">
                               <span

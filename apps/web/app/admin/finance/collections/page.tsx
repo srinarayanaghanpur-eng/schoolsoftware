@@ -2,6 +2,7 @@
 
 import { PageHeader } from "@/components/PageHeader";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { ArrowDownRight, ArrowUpRight, Lock, Unlock } from "lucide-react";
@@ -20,6 +21,7 @@ function fmt(d: Date) { return d.toISOString().slice(0, 10); }
 export default function CollectionsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const canClose = dynamicHasPermission( "fees.approve");
+  const popup = usePopup();
   const today = new Date();
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   const [from, setFrom] = useState(fmt(firstOfMonth));
@@ -27,6 +29,7 @@ export default function CollectionsPage() {
   const [days, setDays] = useState<DailyRow[]>([]);
   const [closingStatus, setClosingStatus] = useState<ClosingStatus>({});
   const [loading, setLoading] = useState(true);
+  const [closingDate, setClosingDate] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const fetchData = async (f: string, t: string) => {
@@ -34,13 +37,14 @@ export default function CollectionsPage() {
     try {
       const r = await adminApiRequest<{ days: DailyRow[] }>(`/api/admin/finance/daily?from=${f}&to=${t}`);
       setDays(r.days);
-      // Load closing status from audit logs or daily_closing collection
       try {
         const closeSnap = await adminApiRequest<{ closings: { date: string }[] }>(`/api/admin/finance/daily/closing?from=${f}&to=${t}`);
         const status: ClosingStatus = {};
         closeSnap.closings.forEach((c) => { status[c.date] = true; });
         setClosingStatus(status);
-      } catch { }
+      } catch (closeErr) {
+        setError(closeErr instanceof AdminApiError ? closeErr.message : "Could not load day-closing lock status.");
+      }
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to load");
     } finally { setLoading(false); }
@@ -49,14 +53,27 @@ export default function CollectionsPage() {
   useEffect(() => { fetchData(from, to); }, []);
 
   async function toggleClose(date: string) {
+    const isClosed = Boolean(closingStatus[date]);
+    const ok = await popup.confirm(
+      `${isClosed ? "Reopen" : "Close"} account for ${date}?`,
+      isClosed
+        ? "Reopening allows changes to entries for this date."
+        : "Closing marks this date's daily cash/income position as verified.",
+      { okLabel: isClosed ? "Reopen Day" : "Close Day", danger: !isClosed }
+    );
+    if (!ok) return;
+    setClosingDate(date);
     try {
       await adminApiRequest("/api/admin/finance/daily/closing", {
         method: "POST",
-        body: JSON.stringify({ date, action: closingStatus[date] ? "open" : "close" })
+        body: JSON.stringify({ date, action: isClosed ? "open" : "close" })
       });
       setClosingStatus((prev) => ({ ...prev, [date]: !prev[date] }));
+      popup.success(`Account ${isClosed ? "reopened" : "closed"} for ${date}`);
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to update closing status");
+    } finally {
+      setClosingDate(null);
     }
   }
 
@@ -123,8 +140,8 @@ export default function CollectionsPage() {
                   <div><dt className="text-[10px] font-semibold uppercase text-stone-500">Net</dt><dd className={`text-sm font-bold ${d.net >= 0 ? "text-[#14a762]" : "text-[#ed515d]"}`}>{inr(d.net)}</dd></div>
                 </dl>
                 {canClose && (
-                  <button onClick={() => toggleClose(d.date)} className={`mt-3 w-full rounded-lg py-2.5 text-sm font-bold transition ${isClosed ? "bg-[#ffebed] text-[#ed515d]" : "bg-[#e6f8ef] text-[#14a762]"}`}>
-                    {isClosed ? "Reopen day" : "Close day"}
+                  <button disabled={closingDate === d.date} onClick={() => toggleClose(d.date)} className={`mt-3 w-full rounded-lg py-2.5 text-sm font-bold transition disabled:opacity-60 ${isClosed ? "bg-[#ffebed] text-[#ed515d]" : "bg-[#e6f8ef] text-[#14a762]"}`}>
+                    {closingDate === d.date ? "Updating..." : isClosed ? "Reopen day" : "Close day"}
                   </button>
                 )}
               </div>
@@ -168,8 +185,8 @@ export default function CollectionsPage() {
                         </td>
                         {canClose && (
                           <td className="px-4 py-3 text-center">
-                            <button onClick={() => toggleClose(d.date)} className={`rounded-lg px-3 py-1 text-xs font-bold transition ${isClosed ? "bg-[#ffebed] text-[#ed515d] hover:bg-[#ffd9dd]" : "bg-[#e6f8ef] text-[#14a762] hover:bg-[#d2f2e1]"}`}>
-                              {isClosed ? "Reopen" : "Close"}
+                            <button disabled={closingDate === d.date} onClick={() => toggleClose(d.date)} className={`rounded-lg px-3 py-1 text-xs font-bold transition disabled:opacity-60 ${isClosed ? "bg-[#ffebed] text-[#ed515d] hover:bg-[#ffd9dd]" : "bg-[#e6f8ef] text-[#14a762] hover:bg-[#d2f2e1]"}`}>
+                              {closingDate === d.date ? "…" : isClosed ? "Reopen" : "Close"}
                             </button>
                           </td>
                         )}

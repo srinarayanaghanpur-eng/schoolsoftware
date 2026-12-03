@@ -38,13 +38,13 @@ export async function GET(req: Request, { params }: { params: { receiptId: strin
   }
 
   if (await roleHasPermission(role, "fees.view")) {
-    return NextResponse.json({ ok: true, receipt, canPrint });
+    return NextResponse.json({ ok: true, receipt, canPrint, canMarkPrinted: canPrint });
   }
 
   if (await roleHasPermission(role, "portal.view")) {
     const linkedStudentIds = await getLinkedStudentIds(token);
     if (linkedStudentIds.includes(receipt.studentId)) {
-      return NextResponse.json({ ok: true, receipt, canPrint: false });
+      return NextResponse.json({ ok: true, receipt, canPrint: true, canMarkPrinted: false });
     }
   }
 

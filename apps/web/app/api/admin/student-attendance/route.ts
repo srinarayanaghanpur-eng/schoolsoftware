@@ -44,10 +44,41 @@ export async function GET(req: Request) {
   if (!auth) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
   const { searchParams } = new URL(req.url);
+  const studentId = String(searchParams.get("studentId") || "").trim();
+  const academicYearId = String(searchParams.get("academicYearId") || "").trim();
+
+  if (studentId) {
+    try {
+      const db = adminDb();
+      const limit = readLimit(searchParams.get("limit"), 90, 200);
+      const snap = await db.collection(COLLECTION).where("studentId", "==", studentId).limit(limit).get();
+      logFirestoreRead("StudentAttendanceAPI", COLLECTION, snap, { studentId, academicYearId });
+
+      const records = snap.docs
+        .map((doc) => {
+          const d = doc.data() as Record<string, unknown>;
+          return {
+            id: doc.id,
+            date: String(d.date || ""),
+            status: isStudentAttendanceStatus(d.status) ? d.status : "present",
+            remark: String(d.remark || ""),
+            academicYearId: String(d.academicYearId || ""),
+            markedByName: String(d.markedByName || "")
+          };
+        })
+        .filter((r) => !academicYearId || !r.academicYearId || r.academicYearId === academicYearId)
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+      const summary = summarizeStudentAttendance(records.map((r) => r.status));
+      return json({ ok: true, records, summary });
+    } catch (error) {
+      return json({ ok: false, error: errorMessage(error, "Failed to load student attendance") }, { status: 500 });
+    }
+  }
+
   const date = String(searchParams.get("date") || "");
   const className = String(searchParams.get("class") || "").trim();
   const section = String(searchParams.get("section") || "").trim();
-  const academicYearId = String(searchParams.get("academicYearId") || "").trim();
   const limit = readLimit(searchParams.get("limit"), 300, 400);
 
   if (!DATE_RE.test(date)) return json({ ok: false, error: "date must be YYYY-MM-DD" }, { status: 400 });

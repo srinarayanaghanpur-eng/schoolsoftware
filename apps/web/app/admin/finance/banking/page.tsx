@@ -1,7 +1,9 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { DatePicker } from "@/components/DatePicker";
 import { DateRangeFilter } from "@/components/DateRangeFilter";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { formatLabel } from "@sri-narayana/shared";
@@ -14,10 +16,13 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function BankingPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const popup = usePopup();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [error, setError] = useState("");
+  const [savingAcc, setSavingAcc] = useState(false);
+  const [savingTxn, setSavingTxn] = useState(false);
   const [showAcc, setShowAcc] = useState(false);
   const [accForm, setAccForm] = useState({ name: "", bankName: "", openingBalance: "" });
   const [txnForm, setTxnForm] = useState({ type: "deposit", amount: "", date: new Date().toISOString().slice(0, 10), description: "" });
@@ -29,20 +34,49 @@ export default function BankingPage() {
   useEffect(() => { void loadAccounts(); }, []);
   useEffect(() => { if (selected) void loadTxns(selected); }, [selected]);
 
-  async function addAccount(e: FormEvent) { e.preventDefault(); try { await adminApiRequest("/api/admin/finance/bank-accounts", { method: "POST", body: JSON.stringify({ ...accForm, openingBalance: Number(accForm.openingBalance || 0) }) }); setAccForm({ name: "", bankName: "", openingBalance: "" }); setShowAcc(false); await loadAccounts(); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
-  async function addTxn(e: FormEvent) { e.preventDefault(); if (!selected) return; try { await adminApiRequest(`/api/admin/finance/bank-accounts/${selected}/transactions`, { method: "POST", body: JSON.stringify({ ...txnForm, amount: Number(txnForm.amount) }) }); setTxnForm({ ...txnForm, amount: "", description: "" }); await loadAccounts(); await loadTxns(selected); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
+  async function addAccount(e: FormEvent) {
+    e.preventDefault();
+    if (savingAcc) return;
+    setSavingAcc(true);
+    setError("");
+    try {
+      await adminApiRequest("/api/admin/finance/bank-accounts", { method: "POST", body: JSON.stringify({ ...accForm, openingBalance: Number(accForm.openingBalance || 0) }) });
+      setAccForm({ name: "", bankName: "", openingBalance: "" });
+      setShowAcc(false);
+      popup.success("Bank account added");
+      await loadAccounts();
+    } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
+    finally { setSavingAcc(false); }
+  }
+  async function addTxn(e: FormEvent) {
+    e.preventDefault();
+    if (!selected || savingTxn) return;
+    setSavingTxn(true);
+    setError("");
+    try {
+      await adminApiRequest(`/api/admin/finance/bank-accounts/${selected}/transactions`, { method: "POST", body: JSON.stringify({ ...txnForm, amount: Number(txnForm.amount) }) });
+      setTxnForm({ ...txnForm, amount: "", description: "" });
+      popup.success("Transaction recorded");
+      await loadAccounts();
+      await loadTxns(selected);
+    } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
+    finally { setSavingTxn(false); }
+  }
 
   const selectedAccount = accounts.find((a) => a.id === selected);
-  const filtered = txns.filter((t) => {
+  // Compute historical running balance over the full unfiltered timeline first so date filtering never skews balances.
+  let runBalance = selectedAccount?.currentBalance ?? 0;
+  const txnsWithBalance = [...txns].map((t) => {
+    const balAfter = runBalance;
+    runBalance += t.type === "deposit" ? -t.amount : t.amount;
+    return { ...t, bal: balAfter };
+  });
+  const withBalance = txnsWithBalance.filter((t) => {
     if (from && t.date < from) return false;
     if (to && t.date > to) return false;
     return true;
   });
-  let runBalance = selectedAccount?.currentBalance ?? 0;
-  const withBalance = [...filtered].reverse().map((t) => {
-    runBalance += t.type === "deposit" ? -t.amount : t.amount;
-    return { ...t, bal: runBalance };
-  }).reverse();
+  const filtered = withBalance;
 
   function downloadCsv() {
     if (withBalance.length === 0) return;
@@ -87,10 +121,19 @@ export default function BankingPage() {
           <div className="grid gap-5 xl:grid-cols-[1fr_1.6fr]">
             <form onSubmit={addTxn} className="card h-fit space-y-3 p-5">
               <h2 className="font-bold text-[#1f2136]">New transaction</h2>
-              <select className="field" value={txnForm.type} onChange={(e) => setTxnForm({ ...txnForm, type: e.target.value })}><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option></select>
-              <input className="field" type="number" min="1" placeholder="Amount ₹" required value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })} />
-              <input className="field" placeholder="Description" value={txnForm.description} onChange={(e) => setTxnForm({ ...txnForm, description: e.target.value })} />
-              <button className="btn-primary w-full">{txnForm.type === "deposit" ? <ArrowDownToLine size={16} /> : <ArrowUpFromLine size={16} />} Record</button>
+              <label className="block text-xs font-semibold text-[#5f6888]">Type
+                <select className="field mt-1" value={txnForm.type} onChange={(e) => setTxnForm({ ...txnForm, type: e.target.value })}><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option></select>
+              </label>
+              <label className="block text-xs font-semibold text-[#5f6888]">Amount (₹) *
+                <input className="field mt-1" type="number" min="1" placeholder="Amount ₹" required value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })} />
+              </label>
+              <label className="block text-xs font-semibold text-[#5f6888]">Date
+                <div className="mt-1"><DatePicker value={txnForm.date} onChange={(e) => setTxnForm({ ...txnForm, date: e.target.value })} /></div>
+              </label>
+              <label className="block text-xs font-semibold text-[#5f6888]">Description
+                <input className="field mt-1" placeholder="Description" value={txnForm.description} onChange={(e) => setTxnForm({ ...txnForm, description: e.target.value })} />
+              </label>
+              <button className="btn-primary w-full" disabled={savingTxn}>{txnForm.type === "deposit" ? <ArrowDownToLine size={16} /> : <ArrowUpFromLine size={16} />} {savingTxn ? "Recording…" : "Record"}</button>
             </form>
             <article className="card overflow-x-auto">
               <div className="px-4 py-3">

@@ -86,9 +86,28 @@ export function CertificatePrintView({
   const exitRef = useRef(false);
   const consumedRef = useRef(false);
   const { template: activeCertTemplate, isCustomOverride } = useActiveTemplate("certificate");
+  const [schoolInfo, setSchoolInfo] = useState<{ name: string; address: string; phone: string }>({
+    name: SCHOOL_CONTACT.name,
+    address: SCHOOL_CONTACT.address,
+    phone: SCHOOL_CONTACT.phone
+  });
 
   useEffect(() => {
     setMounted(true);
+    let active = true;
+    adminApiRequest<{ settings?: { schoolName?: string; campusAddress?: string; phone?: string } }>("/api/settings")
+      .then((res) => {
+        if (!active || !res?.settings) return;
+        setSchoolInfo({
+          name: res.settings.schoolName?.trim() || SCHOOL_CONTACT.name,
+          address: res.settings.campusAddress?.trim() || SCHOOL_CONTACT.address,
+          phone: res.settings.phone?.trim() || SCHOOL_CONTACT.phone
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
 
   const certData = useMemo(() => {
@@ -319,11 +338,11 @@ export function CertificatePrintView({
         <img src="/certificate-logo.png" alt="School logo" />
       </div>
       <div className="cert-titleblock">
-        <h1>Sri Narayana High School</h1>
+        <h1>{schoolInfo.name}</h1>
         <p>
           <b>(Nursery to 10th) English Medium School</b>
         </p>
-        <p>Village &amp; Mandal : Ghanpur, Dist : Jayashankar Bhupalpally, T.S. &nbsp;Cell : 6300038389</p>
+        <p>{schoolInfo.address} &nbsp;Cell : {schoolInfo.phone}</p>
       </div>
       {manual ? (
         <div className="cert-qrslot" aria-hidden="true" />
@@ -346,10 +365,10 @@ export function CertificatePrintView({
       <div>Admn. In-charge</div>
       <div className="cert-foot-center">
         {manual ? (
-          "Sri Narayana High School, Ghanpur (M)"
+          schoolInfo.name
         ) : (
           <>
-            SRI NARAYANA HIGH SCHOOL, Ghanpur (M)
+            {schoolInfo.name}
             <br />
             DEO, Jayashankar Bhupalpally
             <br />
@@ -531,9 +550,9 @@ export function CertificatePrintView({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/certificate-logo.png" alt="School logo" />
           <div className="cert-tc-title">
-            <h1>SRI NARAYANA HIGH SCHOOL</h1>
-            <p>Ghanpur, Jayashankar Bhupalpally, Telangana</p>
-            <p>School Code: 17105 &nbsp;|&nbsp; Recognized by Telangana Government &nbsp;|&nbsp; Ph: 6300038389</p>
+            <h1>{schoolInfo.name}</h1>
+            <p>{schoolInfo.address}</p>
+            <p>School Code: 17105 &nbsp;|&nbsp; Recognized by Telangana Government &nbsp;|&nbsp; Ph: {schoolInfo.phone}</p>
           </div>
         </div>
         <h2>TRANSFER CERTIFICATE</h2>
@@ -627,7 +646,7 @@ export function CertificatePrintView({
                   issueDate: issueDate || new Date().toISOString().slice(0, 10),
                   certificateNumber
                 },
-                school: SCHOOL_CONTACT
+                school: schoolInfo
               })}
             />
           </div>

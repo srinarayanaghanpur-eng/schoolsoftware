@@ -2,6 +2,7 @@
 
 import { Users, Phone, Mail, MapPin, Microscope, Building, UserCircle, Shield, FileText } from "lucide-react";
 import { useAcademicYears } from "@/components/AcademicYearContext";
+import { formatAuditActorLabel } from "@/lib/dateKeyUtils";
 
 type SectionProps = {
   title: string;
@@ -78,14 +79,18 @@ export function OverviewTab({ student }: { student: Record<string, unknown> }) {
   const medium = String(student.medium || "—");
   const secondLanguage = String(student.secondLanguage || "—");
   const admissionType = String(student.admissionType || "—");
-  const transportRouteId = String(student.transportRouteId || "—");
+  const transportRouteId = formatAuditActorLabel(
+    String(student.transportRouteName || ""),
+    String(student.transportRouteId || ""),
+    "Assigned route"
+  );
   const transportStopName = String(student.transportStopName || "—");
   const transportFee = Number(student.transportFee || 0);
   const { years } = useAcademicYears();
   const rawAcademicYearId = String(student.academicYearId || "");
   const resolvedAcademicYear =
     years.find((y) => y.id === rawAcademicYearId)?.name ??
-    (String(student.academicYearName || "") || rawAcademicYearId || "—");
+    (String(student.academicYearName || "") || formatAuditActorLabel(undefined, rawAcademicYearId, "Active Academic Year"));
 
   return (
     <div className="space-y-5">

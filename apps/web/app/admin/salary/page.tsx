@@ -245,12 +245,63 @@ export default function SalaryPage() {
     for (const r of reports) {
       staff++;
       gross += r.baseSalary + (r.bonus || 0);
-      deductions += (r.salaryDeduction || 0);
+      deductions += (r.salaryDeduction || 0) + (r.manualDeduction || 0);
       netPayable += r.netPayable;
       if (!r.paid) pending += r.netPayable;
     }
     return { staff, gross, deductions, netPayable, pending };
   }, [reports]);
+
+  const getAdvanceDeduction = (report: SalaryReport): number =>
+    Number((report as SalaryReport & { advanceDeduction?: number }).advanceDeduction ?? report.manualDeduction ?? 0);
+
+  const handleExport = () => {
+    if (!filteredReports.length) return;
+    const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const headers = [
+      "Staff Name",
+      "Employee ID",
+      "Department",
+      "Month",
+      ...(!hideSalaryFigures ? ["Base Salary", "Daily Rate"] : []),
+      "Present Days",
+      "Paid CL",
+      "Unpaid Absent",
+      "Attendance Deduction",
+      "Advance Deduction",
+      "Bonus",
+      "Net Payable",
+      "Status",
+      "Paid At"
+    ];
+    const rows = filteredReports.map((r) => [
+      r.teacherName,
+      r.employeeId,
+      r.subject || "",
+      r.month,
+      ...(!hideSalaryFigures ? [r.baseSalary, r.perDaySalary] : []),
+      r.presentDays,
+      getApprovedPaidCLDays(r),
+      getUnpaidAbsentDays(r),
+      r.salaryDeduction || 0,
+      getAdvanceDeduction(r),
+      r.bonus || 0,
+      r.netPayable,
+      r.paid ? "Paid" : "Pending",
+      r.paidAt || ""
+    ]);
+    const csv = [headers.map(esc).join(","), ...rows.map((row) => row.map(esc).join(","))].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `salary-payroll-${month}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    popup.success(`Exported ${filteredReports.length} payroll row${filteredReports.length === 1 ? "" : "s"}.`);
+  };
 
   const getReportStaffCategory = (report: SalaryReport): StaffCategory => {
     if (report.staffCategory === "teacher" || report.staffCategory === "driver" || report.staffCategory === "support") {
@@ -428,7 +479,7 @@ export default function SalaryPage() {
       <section className="space-y-5 p-4 md:p-7">
 
         {/* Summary Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className={`grid gap-4 sm:grid-cols-2 ${hideSalaryFigures ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
           <div className="rounded-2xl border border-[#dbeafe] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff6ff] text-[#2563eb]"><Users size={20} /></span>
@@ -500,7 +551,7 @@ export default function SalaryPage() {
             <button className="btn-secondary" onClick={() => loadReports()} disabled={loading}>
               <RotateCw size={15} /> Refresh
             </button>
-            <button className="btn-secondary" disabled={loading || !filteredReports.length}>
+            <button className="btn-secondary" onClick={handleExport} disabled={loading || !filteredReports.length}>
               <Download size={15} /> Export
             </button>
             <button
@@ -606,11 +657,11 @@ export default function SalaryPage() {
                     {approvalRequests.map((req) => (
                       <tr key={req.id} className="border-t border-[#f1f5f9]">
                         <td className="px-4 py-3">
-                          <span className="block font-bold text-[#1e293b]">{req.accountantName || req.accountantUserId}</span>
+                          <span className="block font-bold text-[#1e293b]">{req.accountantName || req.accountantEmail || "Accountant"}</span>
                           <span className="block text-xs font-medium text-[#64748b]">{req.accountantEmail || ""}</span>
                         </td>
                         <td className="px-4 py-3 text-xs font-semibold text-[#64748b]">
-                          {[req.schoolId, req.branchId, req.academicYearId, req.dateKey].filter(Boolean).join(" · ")}
+                          {req.dateKey ? `Payroll day ${req.dateKey}` : "Payroll approval"}
                         </td>
                         <td className="px-4 py-3 font-medium text-[#64748b]">{formatDateTime(req.requestedAt)}</td>
                         <td className="px-4 py-3">
@@ -639,20 +690,54 @@ export default function SalaryPage() {
               </div>
             )}
           </div>
-        ) : activeTab === "slips" || activeTab === "settings" ? (
+        ) : activeTab === "slips" ? (
+          reports.length === 0 && !loading ? (
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center shadow-sm">
+              <FileText size={40} className="text-[#cbd5e1]" />
+              <h3 className="text-base font-extrabold text-[#1e293b]">No salary slips for {monthLabel(month)}</h3>
+              <p className="text-sm font-medium text-[#64748b]">Generate salary first to view and print staff salary slips.</p>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-extrabold text-[#1e293b]">Salary Slips · {monthLabel(month)}</h3>
+                  <p className="text-xs font-medium text-[#64748b]">Open printable A4 salary slips for any staff member below.</p>
+                </div>
+                <span className="text-xs font-bold text-[#64748b]">{filteredReports.length} slip{filteredReports.length === 1 ? "" : "s"}</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredReports.map((report) => {
+                  const status = statusConfig(report);
+                  return (
+                    <div key={`slip-${report.teacherId}`} className="flex items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] p-3.5">
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-[#1e293b]">{report.teacherName}</p>
+                        <p className="truncate text-xs text-[#64748b]">
+                          {report.employeeId} · {report.subject || staffCategoryLabel(getReportStaffCategory(report))}
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <span className="text-sm font-extrabold text-[#1e293b]">₹{money(report.netPayable)}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${status.bg} ${status.text}`}>{status.label}</span>
+                        </div>
+                      </div>
+                      <button className="btn-secondary shrink-0 text-xs" onClick={() => openSlip(report)}>
+                        <FileText size={14} /> View Slip
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        ) : activeTab === "settings" ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center shadow-sm">
             <FileText size={40} className="text-[#cbd5e1]" />
-            <h3 className="text-base font-extrabold text-[#1e293b]">
-              {activeTab === "slips" ? "Salary Slips" : "Payroll Settings"}
-            </h3>
-            <p className="text-sm font-medium text-[#64748b]">
-              {activeTab === "slips" ? "Click on a staff member's Slip button to view their salary slip." : "Payroll settings live with the rest of the school configuration."}
-            </p>
-            {activeTab === "settings" && (
-              <Link href="/admin/settings" className="btn-secondary mt-1">
-                Open main Settings
-              </Link>
-            )}
+            <h3 className="text-base font-extrabold text-[#1e293b]">Payroll Settings</h3>
+            <p className="text-sm font-medium text-[#64748b]">Payroll settings live with the rest of the school configuration.</p>
+            <Link href="/admin/settings" className="btn-secondary mt-1">
+              Open main Settings
+            </Link>
           </div>
         ) : filteredReports.length === 0 && !loading ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center shadow-sm">
@@ -834,7 +919,13 @@ export default function SalaryPage() {
                         <td className={`px-4 py-3 font-semibold ${report.salaryDeduction > 0 ? "text-[#dc2626]" : "text-[#64748b]"}`}>
                           ₹{money(report.salaryDeduction)}
                         </td>
-                        <td className="px-4 py-3 text-[#64748b]">--</td>
+                        <td className="px-4 py-3 text-[#64748b]">
+                          {getAdvanceDeduction(report) > 0 ? (
+                            <span className="font-semibold text-[#dc2626]">-₹{money(getAdvanceDeduction(report))}</span>
+                          ) : (
+                            "--"
+                          )}
+                        </td>
                         <td className="px-4 py-3 font-extrabold text-[#1e293b]">₹{money(report.netPayable)}</td>
                         <td className="px-4 py-3">
                           <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${status.bg} ${status.text}`}>
@@ -921,7 +1012,9 @@ export default function SalaryPage() {
                       </div>
                       <div>
                         <p className="text-[11px] font-semibold uppercase text-[#64748b]">Advance Deduction</p>
-                        <p className="font-bold text-[#64748b]">₹0</p>
+                        <p className={`font-bold ${getAdvanceDeduction(report) > 0 ? "text-[#dc2626]" : "text-[#64748b]"}`}>
+                          {getAdvanceDeduction(report) > 0 ? `-₹${money(getAdvanceDeduction(report))}` : "₹0"}
+                        </p>
                       </div>
                       <div className="sm:col-span-2 lg:col-span-2">
                         <p className="text-[11px] font-semibold uppercase text-[#64748b]">Final Net Payable</p>

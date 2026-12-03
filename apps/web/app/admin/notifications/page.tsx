@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import OverlayPortal from "@/components/OverlayPortal";
 import { usePopup } from "@/components/CenterPopup";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
+import { formatAuditActorLabel } from "@/lib/dateKeyUtils";
 import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
 import {
   Archive,
@@ -504,7 +505,9 @@ export default function NotificationsPage() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-bold text-[#1f2136]">Issue reset link</h2>
-                <p className="text-sm font-medium text-[#7d86a8]">{resetTarget.name} · {resetTarget.employeeId || resetTarget.loginId || resetTarget.userId || resetTarget.teacherId}</p>
+                <p className="text-sm font-medium text-[#7d86a8]">
+                  {resetTarget.name} · {resetTarget.employeeId || resetTarget.loginId || resetTarget.roleOrClass || "Staff Account"}
+                </p>
               </div>
               <button type="button" className="grid h-9 w-9 place-items-center rounded-xl text-[#7d86a8] hover:bg-[#f4f5fb]" onClick={() => { setResetTarget(null); setIssuedLink(null); }}>
                 <XCircle size={18} />
@@ -564,8 +567,9 @@ export default function NotificationsPage() {
               <DetailRow label="Requested" value={formatDate(details.createdAt)} />
               <DetailRow label="Message" value={details.message || "--"} />
               {details.employeeId && <DetailRow label="Employee ID" value={details.employeeId} />}
-              {details.teacherId && <DetailRow label="Teacher ID" value={details.teacherId} />}
-              {details.userId && <DetailRow label="User ID" value={details.userId} />}
+              {details.teacherId && formatAuditActorLabel(undefined, details.teacherId, "") && (
+                <DetailRow label="Teacher Ref" value={formatAuditActorLabel(undefined, details.teacherId, "")} />
+              )}
               {details.userRole && <DetailRow label="User Role" value={details.userRole} />}
             </dl>
           </div>

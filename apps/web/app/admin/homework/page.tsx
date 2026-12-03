@@ -3,7 +3,10 @@
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
+import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
+import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { useClassSections } from "@/lib/useClassSections";
 import { formatLabel } from "@sri-narayana/shared";
 import { Plus, X, Search, CalendarDays, Clock, BookOpen, Trash2, Eye } from "lucide-react";
 import Link from "next/link";
@@ -29,6 +32,8 @@ const statusStyles: Record<string, string> = {
 export default function HomeworkPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
+  const popup = usePopup();
+  const { sectionsFor } = useClassSections();
   const [homework, setHomework] = useState<Homework[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,8 +79,12 @@ export default function HomeworkPage() {
   };
 
   const remove = async (id: string) => {
-    if (!confirm("Delete this homework entry?")) return;
-    try { await adminApiRequest(`/api/admin/homework/${id}`, { method: "DELETE" }); await load(); }
+    const ok = await popup.confirm("Delete homework?", "This homework assignment will be permanently removed.", {
+      okLabel: "Delete",
+      danger: true
+    });
+    if (!ok) return;
+    try { await adminApiRequest(`/api/admin/homework/${id}`, { method: "DELETE" }); popup.success("Homework deleted."); await load(); }
     catch { setError("Failed to delete"); }
   };
 
@@ -129,10 +138,18 @@ export default function HomeworkPage() {
               <input className="field mt-1" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Mathematics" />
             </label>
             <label className="text-sm font-semibold">Class
-              <input className="field mt-1" required value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} placeholder="10" />
+              <select className="field mt-1" required value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value, section: "" })}>
+                <option value="">Select class</option>
+                {CLASS_SELECTOR_CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
             </label>
             <label className="text-sm font-semibold">Section
-              <input className="field mt-1" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="A" />
+              <select className="field mt-1" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })}>
+                <option value="">All sections</option>
+                {(form.className ? sectionsFor(form.className) : ["A", "B", "C", "D"]).map((sec) => (
+                  <option key={sec} value={sec}>{sec}</option>
+                ))}
+              </select>
             </label>
             <label className="text-sm font-semibold">Assigned Date
               <input className="field mt-1" type="date" required value={form.assignedDate} onChange={(e) => setForm({ ...form, assignedDate: e.target.value })} />

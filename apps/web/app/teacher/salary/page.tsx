@@ -94,11 +94,23 @@ export default function TeacherSalaryPage() {
     );
   }
 
+  const monthSelectorCard = (
+    <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+      <label className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+        Salary Month
+      </label>
+      <div className="w-full max-w-xs">
+        <DatePicker type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+      </div>
+    </div>
+  );
+
   if (error) {
     return (
       <>
         <PageHeader title="Salary Details" description="View your monthly salary breakdown." />
         <section className="space-y-4 p-4 md:p-6">
+          {monthSelectorCard}
           <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
           <button className="btn-secondary" onClick={() => router.back()}>
             <ArrowLeft size={16} /> Go Back
@@ -113,6 +125,7 @@ export default function TeacherSalaryPage() {
       <>
         <PageHeader title="Salary Details" description="View your monthly salary breakdown." />
         <section className="space-y-4 p-4 md:p-6">
+          {monthSelectorCard}
           <div className="rounded-md bg-stone-100 px-4 py-6 text-center text-stone-600">
             No salary report available for {month}. Please wait for the admin to generate salary.
           </div>

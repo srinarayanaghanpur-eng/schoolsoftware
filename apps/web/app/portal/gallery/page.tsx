@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
 import { PortalSubnav } from "@/components/PortalSubnav";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { Images } from "lucide-react";
@@ -37,7 +38,7 @@ export default function PortalGalleryPage() {
   }, []);
 
   return (
-    <>
+    <AppShell>
       <PortalSubnav />
       <main className="px-4 py-6 md:px-7">
         <h1 className="text-2xl font-black tracking-tight text-foreground">Photo Gallery</h1>
@@ -84,6 +85,6 @@ export default function PortalGalleryPage() {
           </div>
         )}
       </main>
-    </>
+    </AppShell>
   );
 }

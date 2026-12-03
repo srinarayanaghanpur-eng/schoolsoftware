@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { Plus, Trash2, Fuel, IndianRupee, X } from "lucide-react";
@@ -28,6 +29,7 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 
 export default function FuelLogsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const popup = usePopup();
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -67,9 +69,10 @@ export default function FuelLogsPage() {
   }
 
   async function deleteLog(id: string) {
-    if (!confirm("Delete this fuel log?")) return;
+    if (!(await popup.confirm("Delete this fuel log?", "This cannot be undone.", { okLabel: "Delete", danger: true }))) return;
     try {
       await adminApiRequest(`/api/admin/transport/fuel-logs/${id}`, { method: "DELETE" });
+      popup.success("Fuel log deleted");
       await load();
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed");
@@ -77,8 +80,9 @@ export default function FuelLogsPage() {
   }
 
   const selectedVehicleIds = vehicleFilter === "all" ? Object.keys(vehicleMap) : [vehicleFilter];
-  const totalLiters = fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).reduce((s, f) => s + f.liters, 0);
-  const totalCost = fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).reduce((s, f) => s + f.totalCost, 0);
+  const filtered = fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId));
+  const totalLiters = filtered.reduce((s, f) => s + f.liters, 0);
+  const totalCost = filtered.reduce((s, f) => s + f.totalCost, 0);
 
   if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
@@ -118,14 +122,14 @@ export default function FuelLogsPage() {
               <Fuel size={16} />
               <span className="text-xs font-semibold">Entries</span>
             </div>
-            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).length}</p>
+            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{filtered.length}</p>
           </div>
         </div>
 
         <AiTransportInsight
           title="Fuel Analysis"
           prompt="Analyze these fuel logs for the school transport fleet. Identify: 1) Fuel consumption trends and anomalies 2) Average cost per liter and cost efficiency 3) Vehicles with unusually high fuel consumption 4) Recommendations to reduce fuel costs. Give actionable insights."
-          data={fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).slice(0, 50)}
+          data={filtered.slice(0, 50)}
         />
 
         {/* Filters + Add button */}
@@ -180,8 +184,10 @@ export default function FuelLogsPage() {
             <tbody className="divide-y divide-stone-100">
               {fuelLogs.length === 0 ? (
                 <tr><td colSpan={9} className="px-4 py-8 text-center text-stone-400">No fuel logs yet.</td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">No matching records for the selected vehicle filter.</td></tr>
               ) : (
-                fuelLogs.filter(f => selectedVehicleIds.includes(f.vehicleId)).map((log) => (
+                filtered.map((log) => (
                   <tr key={log.id} className="hover:bg-stone-50">
                     <td className="px-4 py-3">{log.date}</td>
                     <td className="px-4 py-3 font-semibold text-[#1f2136]">{vehicleMap[log.vehicleId] || log.vehicleId}</td>

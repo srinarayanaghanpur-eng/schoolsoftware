@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
+import { formatAuditActorLabel } from "@/lib/dateKeyUtils";
 import { AlertCircle, Download, Loader2, RefreshCw, ScrollText, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
@@ -363,7 +364,7 @@ export default function ActivityLogPage() {
                         >
                           <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-foreground">{formatWhen(entry.createdAt)}</td>
                           <td className="px-4 py-3">
-                            <div className="font-bold text-foreground">{entry.actorName || entry.actorId || "System"}</div>
+                            <div className="font-bold text-foreground">{formatAuditActorLabel(entry.actorName, entry.actorId, "System")}</div>
                             <div className="text-[11px] font-semibold capitalize text-muted-foreground">{roleLabel(entry.actorRole)}</div>
                           </td>
                           <td className="px-4 py-3">
@@ -373,7 +374,7 @@ export default function ActivityLogPage() {
                           </td>
                           <td className="px-4 py-3 text-xs font-bold capitalize text-muted-foreground">{moduleLabel(entry)}</td>
                           <td className="max-w-[380px] px-4 py-3 text-xs text-foreground">
-                            <p className="truncate font-semibold">{entry.description || entry.entityId || "--"}</p>
+                            <p className="truncate font-semibold">{entry.description || formatAuditActorLabel(undefined, entry.entityId, "--")}</p>
                             {entry.diffs && entry.diffs.length > 0 && (
                               <div className="mt-1.5 space-y-1 rounded-xl border border-border bg-muted/40 px-2.5 py-2 text-[11px]">
                                 {entry.diffs.slice(0, 3).map((d, idx) => (
@@ -402,14 +403,14 @@ export default function ActivityLogPage() {
                                   <dd className="mt-1 font-semibold text-foreground">{entry.action}</dd>
                                 </div>
                                 <div>
-                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">User ID</dt>
-                                  <dd className="mt-1 break-all font-semibold text-foreground">{entry.actorId || "--"}</dd>
+                                  <dt className="font-bold uppercase tracking-wide text-muted-foreground">Actor</dt>
+                                  <dd className="mt-1 break-all font-semibold text-foreground">{formatAuditActorLabel(entry.actorName, entry.actorId, "--")}</dd>
                                 </div>
                                 <div>
                                   <dt className="font-bold uppercase tracking-wide text-muted-foreground">Entity</dt>
                                   <dd className="mt-1 break-all font-semibold text-foreground">
                                     {entry.entityType || "--"}
-                                    {entry.entityId ? ` / ${entry.entityId}` : ""}
+                                    {formatAuditActorLabel(undefined, entry.entityId, "") ? ` / ${formatAuditActorLabel(undefined, entry.entityId, "")}` : ""}
                                   </dd>
                                 </div>
                                 <div>

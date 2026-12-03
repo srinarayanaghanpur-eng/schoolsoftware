@@ -140,14 +140,47 @@ export default function HallTicketPage({ params }: { params: { id: string } }) {
         <title>Hall Tickets - ${exam?.name || "Exam"}</title>
         <style>
           @page { size: A4 portrait; margin: 10mm; }
-          * { box-sizing: border-box; }
-          body { font-family: "Inter", Arial, sans-serif; color: #0f172a; margin: 0; padding: 12px; background: #fff; }
-          .ht-sheet { page-break-after: always; margin-bottom: 16px; }
+          * { box-sizing: border-box; font-family: "Inter", Arial, sans-serif; }
+          body { color: #0f172a; margin: 0; padding: 8mm; background: #fff; }
+          .ht-sheet { page-break-after: always; margin: 0 auto 14px; max-width: 680px; }
           .ht-sheet:last-child { page-break-after: auto; }
-          table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+          .ht-sheet > div { border: 2px solid #cbd5e1; border-radius: 14px; padding: 20px; background: #fff; }
+          .text-center { text-align: center; }
+          .mb-4 { margin-bottom: 14px; }
+          .mb-2 { margin-bottom: 6px; }
+          .mt-6 { margin-top: 20px; }
+          .pt-4 { padding-top: 12px; }
+          .p-3, .p-6 { padding: 10px 12px; }
+          .flex { display: flex; }
+          .items-start { align-items: flex-start; }
+          .items-center { align-items: center; }
+          .justify-center { justify-content: center; }
+          .justify-between { justify-content: space-between; }
+          .gap-4 { gap: 14px; }
+          .flex-1 { flex: 1; }
+          .shrink-0 { flex-shrink: 0; }
+          .h-20 { height: 76px; }
+          .w-20 { width: 76px; }
+          .rounded-xl { border-radius: 10px; }
+          .rounded-lg { border-radius: 8px; }
+          .bg-muted { background: #f1f5f9; }
+          .text-primary { color: #3033a1; }
+          .text-muted-foreground { color: #475569; }
+          .text-xl { font-size: 18px; margin: 2px 0; }
+          .text-lg { font-size: 16px; margin: 2px 0; }
+          .text-sm { font-size: 12.5px; margin: 2px 0; }
+          .text-xs { font-size: 11px; }
+          .text-\\[10px\\] { font-size: 10px; }
+          .font-extrabold, .font-bold { font-weight: 700; }
+          .font-semibold { font-weight: 600; }
+          .uppercase { text-transform: uppercase; }
+          .border-t { border-top: 1px solid #cbd5e1; }
+          .border-dashed { border-top-style: dashed; }
+          ol { margin: 4px 0; padding-left: 18px; }
+          table { width: 100%; border-collapse: collapse; margin: 6px 0; }
           th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 12px; }
-          th { background: #f1f5f9; font-weight: 700; }
-          img { max-width: 100%; }
+          th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+          img { max-width: 100%; max-height: 100%; object-fit: cover; border-radius: 8px; }
         </style>
       </head>
       <body>
@@ -178,7 +211,7 @@ export default function HallTicketPage({ params }: { params: { id: string } }) {
       <PageHeader title="Hall Tickets" description={exam ? `${exam.name} · Class ${exam.className}` : ""} />
 
       <section className="space-y-4 p-4 md:p-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 max-w-xs">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input

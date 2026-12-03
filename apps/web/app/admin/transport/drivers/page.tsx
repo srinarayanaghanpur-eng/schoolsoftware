@@ -624,7 +624,7 @@ export default function DriversPage() {
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block font-bold text-[#303247]">{user.displayName ?? user.uid}</span>
-                      <span className="block text-xs font-medium text-[#7d86a8]">{user.internalEmail ?? user.employeeId ?? user.uid}</span>
+                      <span className="block text-xs font-medium text-[#7d86a8]">{user.employeeId ? `Login ID: ${user.employeeId}` : user.role || "ERP User"}</span>
                     </span>
                     <span className="rounded-full bg-[#eef0ff] px-2.5 py-1 text-[11px] font-extrabold uppercase text-[#3033a1]">{user.role ?? "user"}</span>
                   </label>

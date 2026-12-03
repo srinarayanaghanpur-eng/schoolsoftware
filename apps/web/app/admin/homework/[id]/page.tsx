@@ -230,12 +230,12 @@ function SubmissionCard({
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${subStatusStyles[submission.status] || ""}`}>
             {formatLabel(submission.status)}
           </span>
-          {canGrade && submission.status !== "graded" && (
+          {canGrade && (
             <button
               className="btn-secondary !px-3 !py-1 text-xs"
               onClick={() => setGrading(!grading)}
             >
-              Grade
+              {grading ? "Close" : submission.status === "graded" ? "Edit Grade" : "Grade"}
             </button>
           )}
         </div>

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
+import { StudentSearchPicker, type StudentPickerOption } from "@/components/StudentSearchPicker";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { auth } from "@sri-narayana/shared/firebase/client";
@@ -24,7 +25,7 @@ export default function CreateConcessionPage() {
   const { role } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const user = auth.currentUser;
-  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [selectedStudent, setSelectedStudent] = useState<StudentPickerOption | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -37,25 +38,6 @@ export default function CreateConcessionPage() {
     validFrom: "",
     validUpto: ""
   });
-
-  useEffect(() => {
-    fetchStudents();
-  }, [selectedYear?.id]);
-
-  const fetchStudents = async () => {
-    if (!selectedYear?.id) {
-      setStudents([]);
-      return;
-    }
-    try {
-      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "25" });
-      const data = await adminApiRequest<{ success?: boolean; data: StudentOption[] }>(`/api/admin/students?${params}`);
-      setStudents(data.data ?? []);
-    } catch (error) {
-      console.error("Failed to fetch students:", error);
-      setError(error instanceof AdminApiError ? error.message : "Unable to load students.");
-    }
-  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -73,8 +55,7 @@ export default function CreateConcessionPage() {
         setLoading(false);
         return;
       }
-      const student = students.find((s) => s.id === formData.studentId);
-      if (!student) {
+      if (!selectedStudent) {
         setError("Please select a student");
         setLoading(false);
         return;
@@ -82,11 +63,11 @@ export default function CreateConcessionPage() {
 
       const payload = {
         ...formData,
-        studentId: formData.studentId,
-        admissionNumber: student.admissionNumber,
-        studentName: student.studentName,
-        class: student.class,
-        section: student.section,
+        studentId: selectedStudent.id,
+        admissionNumber: selectedStudent.admissionNumber ?? "",
+        studentName: selectedStudent.studentName,
+        class: selectedStudent.class ?? "",
+        section: selectedStudent.section ?? "",
         academicYearId: selectedYear.id,
         concessionAmount: formData.concessionType === "fixed" ? parseFloat(formData.concessionAmount) : 0,
         concessionPercent: formData.concessionType === "percentage" ? parseFloat(formData.concessionPercent) : 0,
@@ -147,23 +128,18 @@ export default function CreateConcessionPage() {
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <label className="block text-sm font-semibold text-[#303247]">
-                Select Student *
-              </label>
-              <select
-                name="studentId"
+              <StudentSearchPicker
+                academicYearId={selectedYear?.id ?? ""}
                 value={formData.studentId}
-                onChange={handleChange}
+                selectedStudent={selectedStudent}
+                label="Select Student"
                 required
-                className="field mt-2"
-              >
-                <option value="">Choose a student...</option>
-                {students.map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {student.studentName} ({student.admissionNumber}) - {getClassDisplayName(student.class)}-{student.section}
-                  </option>
-                ))}
-              </select>
+                showClassFilter
+                onSelect={(stu) => {
+                  setSelectedStudent(stu);
+                  setFormData((prev) => ({ ...prev, studentId: stu?.id ?? "" }));
+                }}
+              />
             </div>
 
             <div>

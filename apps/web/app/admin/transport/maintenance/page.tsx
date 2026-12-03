@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { usePopup } from "@/components/CenterPopup";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { Plus, Trash2, Wrench, IndianRupee, X } from "lucide-react";
@@ -32,6 +33,7 @@ const TYPE_STYLE: Record<string, string> = {
 
 export default function MaintenancePage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const popup = usePopup();
   const [logs, setLogs] = useState<MaintenanceLog[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleMap, setVehicleMap] = useState<Record<string, string>>({});
@@ -71,13 +73,18 @@ export default function MaintenancePage() {
   }
 
   async function deleteLog(id: string) {
-    if (!confirm("Delete this maintenance log?")) return;
-    try { await adminApiRequest(`/api/admin/transport/maintenance/${id}`, { method: "DELETE" }); await load(); }
+    if (!(await popup.confirm("Delete this maintenance log?", "This cannot be undone.", { okLabel: "Delete", danger: true }))) return;
+    try {
+      await adminApiRequest(`/api/admin/transport/maintenance/${id}`, { method: "DELETE" });
+      popup.success("Maintenance log deleted");
+      await load();
+    }
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
   }
 
   const selectedIds = vehicleFilter === "all" ? Object.keys(vehicleMap) : [vehicleFilter];
-  const totalCost = logs.filter(l => selectedIds.includes(l.vehicleId)).reduce((s, l) => s + l.cost, 0);
+  const filtered = logs.filter(l => selectedIds.includes(l.vehicleId));
+  const totalCost = filtered.reduce((s, l) => s + l.cost, 0);
 
   if (!dynamicHasPermission( "transport.view")) {
     return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
@@ -102,14 +109,14 @@ export default function MaintenancePage() {
               <Wrench size={16} />
               <span className="text-xs font-semibold">Entries</span>
             </div>
-            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{logs.filter(l => selectedIds.includes(l.vehicleId)).length}</p>
+            <p className="mt-2 text-lg font-extrabold text-[#1f2136]">{filtered.length}</p>
           </div>
         </div>
 
         <AiTransportInsight
           title="Maintenance Analysis"
           prompt="Analyze these maintenance logs for the school transport fleet. Identify: 1) Most common maintenance issues and patterns 2) Vehicles requiring frequent repairs 3) Total maintenance cost trends 4) Recommendations for preventive maintenance to reduce costs. Give actionable insights."
-          data={logs.filter(l => selectedIds.includes(l.vehicleId)).slice(0, 50)}
+          data={filtered.slice(0, 50)}
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -156,8 +163,10 @@ export default function MaintenancePage() {
             <tbody className="divide-y divide-stone-100">
               {logs.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-8 text-center text-stone-400">No maintenance logs yet.</td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">No matching records for the selected vehicle filter.</td></tr>
               ) : (
-                logs.filter(l => selectedIds.includes(l.vehicleId)).map((log) => (
+                filtered.map((log) => (
                   <tr key={log.id} className="hover:bg-stone-50">
                     <td className="px-4 py-3">{log.date}</td>
                     <td className="px-4 py-3 font-semibold text-[#1f2136]">{vehicleMap[log.vehicleId] || log.vehicleId}</td>

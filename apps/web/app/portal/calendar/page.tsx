@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { usePortalChild } from "@/components/PortalChildContext";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import { toLocalDateKey } from "@/lib/dateKeyUtils";
 import { CalendarDays, GraduationCap, Sun, BookOpenCheck, Building2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -64,7 +65,7 @@ function CalendarView() {
   const monthName = new Date(viewYear, viewMonth).toLocaleString("default", { month: "long", year: "numeric" });
 
   function getEventsForDate(date: Date) {
-    const dateStr = date.toISOString().slice(0, 10);
+    const dateStr = toLocalDateKey(date);
     return events.filter((e) => {
       if (e.date === dateStr) return true;
       if (e.startDate && e.endDate) {
@@ -75,7 +76,7 @@ function CalendarView() {
   }
 
   function isToday(date: Date) {
-    return date.toISOString().slice(0, 10) === today.toISOString().slice(0, 10);
+    return toLocalDateKey(date) === toLocalDateKey(today);
   }
 
   return (
@@ -180,7 +181,7 @@ function CalendarView() {
                 <h3 className="mb-3 text-sm font-extrabold text-foreground">Upcoming Events</h3>
                 <div className="space-y-2">
                   {events
-                    .filter((e) => (e.date || e.startDate || "") >= today.toISOString().slice(0, 10))
+                    .filter((e) => (e.date || e.startDate || "") >= toLocalDateKey(today))
                     .slice(0, 10)
                     .map((e, i) => (
                       <div key={i} className="flex items-center gap-3 rounded-lg border p-3">

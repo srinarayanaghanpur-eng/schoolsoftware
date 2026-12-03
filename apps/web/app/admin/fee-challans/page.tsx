@@ -1,7 +1,10 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import OverlayPortal from "@/components/OverlayPortal";
 import { usePopup } from "@/components/CenterPopup";
+import { printCurrentPage } from "@/lib/desktopBridge";
+import { formatLabel } from "@sri-narayana/shared";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -47,6 +50,7 @@ export default function FeeChallansPage() {
   const { selectedYear } = useAcademicYears();
   const popup = usePopup();
   const [challans, setChallans] = useState<Challan[]>([]);
+  const [printChallan, setPrintChallan] = useState<Challan | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -340,7 +344,7 @@ export default function FeeChallansPage() {
                     <td className="px-4 py-3">{challan.dueDate || "—"}</td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusStyles[challan.status] ?? ""}`}>
-                        {challan.status}
+                        {formatLabel(challan.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -348,7 +352,7 @@ export default function FeeChallansPage() {
                         <button
                           type="button"
                           className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-3 py-2 text-xs font-bold"
-                          onClick={() => window.print()}
+                          onClick={() => setPrintChallan(challan)}
                         >
                           <Printer size={14} /> Print
                         </button>
@@ -379,6 +383,62 @@ export default function FeeChallansPage() {
           </div>
         )}
       </section>
+
+      {printChallan && (
+        <OverlayPortal>
+          <div className="fixed inset-0 z-[120] grid place-items-center bg-black/50 p-4 backdrop-blur-xs" onClick={() => setPrintChallan(null)}>
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 text-slate-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <div id="challan-print-area" className="space-y-4">
+                <div className="border-b border-slate-200 pb-3 text-center">
+                  <p className="text-lg font-extrabold tracking-tight">FEE CHALLAN</p>
+                  <p className="text-xs font-semibold text-slate-500">Challan #{printChallan.challanNumber}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <p><span className="font-bold">Student:</span> {printChallan.studentName}</p>
+                  <p><span className="font-bold">Admission #:</span> {printChallan.admissionNumber || "—"}</p>
+                  <p><span className="font-bold">Class:</span> {printChallan.className || "—"}{printChallan.section ? `-${printChallan.section}` : ""}</p>
+                  <p><span className="font-bold">Due Date:</span> {printChallan.dueDate || "—"}</p>
+                </div>
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-y border-slate-300 bg-slate-50 text-left">
+                      <th className="py-2 pr-2 font-bold">Fee Head</th>
+                      <th className="py-2 text-right font-bold">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(printChallan.items || []).map((it, idx) => (
+                      <tr key={idx} className="border-b border-slate-200">
+                        <td className="py-2 pr-2">{it.label}</td>
+                        <td className="py-2 text-right font-semibold">₹{Number(it.amount || 0).toLocaleString("en-IN")}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td className="pt-2 font-extrabold">Total Payable</td>
+                      <td className="pt-2 text-right font-extrabold">₹{Number(printChallan.total || 0).toLocaleString("en-IN")}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="no-print mt-5 flex justify-end gap-2 border-t border-slate-200 pt-4">
+                <button type="button" className="btn-secondary" onClick={() => setPrintChallan(null)}>Close</button>
+                <button type="button" className="btn-primary" onClick={() => void printCurrentPage()}>
+                  <Printer size={15} /> Print Challan
+                </button>
+              </div>
+
+              <style jsx global>{`
+                @media print {
+                  body * { visibility: hidden !important; }
+                  #challan-print-area, #challan-print-area * { visibility: visible !important; }
+                  #challan-print-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; padding: 16px !important; }
+                }
+              `}</style>
+            </div>
+          </div>
+        </OverlayPortal>
+      )}
     </>
   );
 }

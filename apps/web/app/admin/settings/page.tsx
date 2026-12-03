@@ -302,12 +302,20 @@ export default function SettingsPage() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    const tabParam = new URLSearchParams(window.location.search).get("tab") as SettingsTab | null;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab") as SettingsTab | null;
     if (tabParam && ["directory", "campus", "security", "telegram", "ai", "data"].includes(tabParam)) {
       setActiveTab(tabParam);
     }
-    const aiParam = new URLSearchParams(window.location.search).get("aiSection") as AiSubTab | null;
+    if (window.location.hash === "#backup-restore") {
+      setActiveTab("data");
+      window.setTimeout(() => {
+        document.getElementById("backup-restore")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
+    }
+    const aiParam = (params.get("aiSection") || params.get("sub")) as AiSubTab | null;
     if (aiParam && ["settings", "quota", "logs"].includes(aiParam)) {
+      setActiveTab("ai");
       setAiSubTab(aiParam);
     }
   }, []);
@@ -438,7 +446,14 @@ export default function SettingsPage() {
                           <button
                             key={item.href}
                             type="button"
-                            onClick={() => setActiveTab(item.tabTarget!)}
+                            onClick={() => {
+                              setActiveTab(item.tabTarget!);
+                              if (item.tabTarget === "ai") {
+                                if (item.href.includes("quota")) setAiSubTab("quota");
+                                else if (item.href.includes("logs")) setAiSubTab("logs");
+                                else setAiSubTab("settings");
+                              }
+                            }}
                             className="card group flex items-start gap-3 p-4 text-left transition hover:border-primary/40 hover:shadow-sm"
                           >
                             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted text-primary">

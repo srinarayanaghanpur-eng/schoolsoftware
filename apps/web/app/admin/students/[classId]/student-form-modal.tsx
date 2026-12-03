@@ -80,6 +80,7 @@ interface Props {
   setNewFeeType: React.Dispatch<React.SetStateAction<string>>;
   newFeeAmount: string;
   setNewFeeAmount: React.Dispatch<React.SetStateAction<string>>;
+  submitting?: boolean;
 }
 
 export function StudentFormModal({
@@ -104,7 +105,8 @@ export function StudentFormModal({
   newFeeType,
   setNewFeeType,
   newFeeAmount,
-  setNewFeeAmount
+  setNewFeeAmount,
+  submitting = false
 }: Props) {
   return (
 
@@ -548,6 +550,7 @@ export function StudentFormModal({
                                     <td className={`px-3 py-3 text-right ${totalConcession > 0 ? "text-[#13a961]" : "text-[#7d86a8]"}`}>
                                       ₹{totalConcession.toLocaleString("en-IN")}
                                     </td>
+                                    <td />
                                   </tr>
                                 );
                               })()}
@@ -635,8 +638,10 @@ export function StudentFormModal({
                   </div>
 
                   <div className="mt-8 flex flex-wrap gap-3 border-t border-[#edf0f7] pt-6">
-                    <button type="submit" className="btn-primary">{editingId ? "Save Changes" : "Add Student"}</button>
-                    <button type="button" onClick={closeForm} className="btn-secondary">Cancel</button>
+                    <button type="submit" disabled={submitting} className="btn-primary">
+                      {submitting ? (editingId ? "Saving..." : "Adding...") : editingId ? "Save Changes" : "Add Student"}
+                    </button>
+                    <button type="button" onClick={closeForm} disabled={submitting} className="btn-secondary">Cancel</button>
                   </div>
                 </form>
               </div>

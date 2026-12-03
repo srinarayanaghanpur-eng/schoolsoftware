@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { CLASS_LABELS, CLASS_SELECTOR_CLASSES, SECTION_OPTIONS } from "@/lib/studentClasses";
+import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { useClassSections } from "@/lib/useClassSections";
 import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
 import { buildTemplateValues } from "@/lib/templatePlaceholders";
 import { useActiveTemplate } from "@/lib/useActiveTemplate";
@@ -129,6 +130,29 @@ export default function IdCardsPage() {
   const [printRequest, setPrintRequest] = useState<{ people: CardPerson[]; token: number; mode?: "print" | "pdf" } | null>(null);
   const [useCustomTemplate, setUseCustomTemplate] = useState(true);
   const { template: activeIdCardTemplate, isCustomOverride } = useActiveTemplate("id_card");
+  const { sectionsFor } = useClassSections();
+  const [schoolInfo, setSchoolInfo] = useState<{ name: string; address: string; phone: string }>({
+    name: SCHOOL_CONTACT.name,
+    address: SCHOOL_CONTACT.address,
+    phone: SCHOOL_CONTACT.phone
+  });
+
+  useEffect(() => {
+    let active = true;
+    adminApiRequest<{ settings?: { schoolName?: string; campusAddress?: string; phone?: string } }>("/api/settings")
+      .then((res) => {
+        if (!active || !res?.settings) return;
+        setSchoolInfo({
+          name: res.settings.schoolName?.trim() || SCHOOL_CONTACT.name,
+          address: res.settings.campusAddress?.trim() || SCHOOL_CONTACT.address,
+          phone: res.settings.phone?.trim() || SCHOOL_CONTACT.phone
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function loadStudents() {
     setLoading(true);
@@ -293,13 +317,13 @@ export default function IdCardsPage() {
           </div>
           {tab === "students" && (
             <>
-              <select className="field max-w-[180px]" value={className} onChange={(e) => { setClassName(e.target.value); setSelected(new Set()); }}>
+              <select className="field max-w-[180px]" value={className} onChange={(e) => { setClassName(e.target.value); setSection(""); setSelected(new Set()); }}>
                 <option value="">All classes</option>
                 {CLASS_SELECTOR_CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
               <select className="field max-w-[140px]" value={section} onChange={(e) => { setSection(e.target.value); setSelected(new Set()); }}>
                 <option value="">All sections</option>
-                {SECTION_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                {(className ? sectionsFor(className) : ["A", "B", "C", "D"]).map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </>
           )}
@@ -367,8 +391,8 @@ export default function IdCardsPage() {
                       <CustomIdCard person={person} template={activeIdCardTemplate} />
                     ) : (
                       <>
-                        <VendorIdCard person={person} side="front" />
-                        <VendorIdCard person={person} side="back" />
+                        <VendorIdCard person={person} side="front" schoolInfo={schoolInfo} />
+                        <VendorIdCard person={person} side="back" schoolInfo={schoolInfo} />
                       </>
                     )}
                   </button>
@@ -385,8 +409,8 @@ export default function IdCardsPage() {
               isCustomOverride && activeIdCardTemplate && activeIdCardTemplate.format !== "docx" && useCustomTemplate
                 ? [<CustomIdCard key={`${person.id}-custom`} person={person} template={activeIdCardTemplate} />]
                 : [
-                    <VendorIdCard key={`${person.id}-front`} person={person} side="front" />,
-                    <VendorIdCard key={`${person.id}-back`} person={person} side="back" />
+                    <VendorIdCard key={`${person.id}-front`} person={person} side="front" schoolInfo={schoolInfo} />,
+                    <VendorIdCard key={`${person.id}-back`} person={person} side="back" schoolInfo={schoolInfo} />
                   ]
             )}
           </div>
@@ -443,18 +467,18 @@ function CustomIdCard({
   );
 }
 
-function VendorIdCard({ person, side }: { person: CardPerson; side: "front" | "back" }) {
+function VendorIdCard({ person, side, schoolInfo }: { person: CardPerson; side: "front" | "back"; schoolInfo: { name: string; address: string; phone: string } }) {
   if (person.kind === "student") {
-    return side === "front" ? <StudentFront person={person} /> : <StudentBack person={person} />;
+    return side === "front" ? <StudentFront person={person} schoolInfo={schoolInfo} /> : <StudentBack person={person} schoolInfo={schoolInfo} />;
   }
-  return side === "front" ? <StaffFront person={person} /> : <StaffBack person={person} />;
+  return side === "front" ? <StaffFront person={person} schoolInfo={schoolInfo} /> : <StaffBack person={person} schoolInfo={schoolInfo} />;
 }
 
 function Photo({ src }: { src?: string }) {
   return <div className="np-ph" style={{ backgroundImage: `url("${src || AVATAR}")` }} />;
 }
 
-function StudentFront({ person }: { person: CardPerson }) {
+function StudentFront({ person, schoolInfo }: { person: CardPerson; schoolInfo: { name: string; address: string; phone: string } }) {
   return (
     <div className="np-id-card np-s1">
       <svg className="np-bg" viewBox="0 0 54 86">
@@ -467,8 +491,8 @@ function StudentFront({ person }: { person: CardPerson }) {
       </svg>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="np-lg" src="/id-card-logo.png" alt="" />
-      <div className="np-sn">SRI NARAYANA<br />HIGH SCHOOL</div>
-      <div className="np-ad" style={{ top: "9.5mm" }}>Ghanpur, Jayashankar Bhupalpally</div>
+      <div className="np-sn">{schoolInfo.name}</div>
+      <div className="np-ad" style={{ top: "9.5mm" }}>{schoolInfo.address}</div>
       <Photo src={person.photo} />
       <div className="np-nm">{person.name}</div>
       <div className="np-rows">
@@ -483,7 +507,7 @@ function StudentFront({ person }: { person: CardPerson }) {
   );
 }
 
-function StudentBack({ person }: { person: CardPerson }) {
+function StudentBack({ person, schoolInfo }: { person: CardPerson; schoolInfo: { name: string; address: string; phone: string } }) {
   return (
     <div className="np-id-card np-bk">
       <svg className="np-bg" viewBox="0 0 54 86">
@@ -495,8 +519,8 @@ function StudentBack({ person }: { person: CardPerson }) {
       </svg>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="np-lg" src="/id-card-logo.png" alt="" />
-      <div className="np-sn" style={{ top: "17mm" }}>SRI NARAYANA HIGH SCHOOL</div>
-      <div className="np-ad" style={{ top: "23mm" }}>Ghanpur, Jayashankar Bhupalpally, Telangana<br />Ph: 6300038389</div>
+      <div className="np-sn" style={{ top: "17mm" }}>{schoolInfo.name}</div>
+      <div className="np-ad" style={{ top: "23mm" }}>{schoolInfo.address}<br />Ph: {schoolInfo.phone}</div>
       <div className="np-info">
         <div><b>School Code:</b> 17105</div>
         <div><b>Blood Group:</b> <span>{person.bloodGroup}</span></div>
@@ -509,7 +533,7 @@ function StudentBack({ person }: { person: CardPerson }) {
   );
 }
 
-function StaffFront({ person }: { person: CardPerson }) {
+function StaffFront({ person, schoolInfo }: { person: CardPerson; schoolInfo: { name: string; address: string; phone: string } }) {
   return (
     <div className="np-id-card np-t1">
       <svg className="np-bg" viewBox="0 0 54 86">
@@ -521,8 +545,8 @@ function StaffFront({ person }: { person: CardPerson }) {
       </svg>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="np-lg" src="/id-card-logo.png" alt="" />
-      <div className="np-sn">SRI NARAYANA<br />HIGH SCHOOL</div>
-      <div className="np-ad" style={{ top: "9.5mm" }}>Ghanpur, Jayashankar Bhupalpally</div>
+      <div className="np-sn">{schoolInfo.name}</div>
+      <div className="np-ad" style={{ top: "9.5mm" }}>{schoolInfo.address}</div>
       <Photo src={person.photo} />
       <div className="np-nm">{person.name}</div>
       <div className="np-rows">
@@ -533,13 +557,13 @@ function StaffFront({ person }: { person: CardPerson }) {
       </div>
       <div className="np-ct">
         <b>CONTACT:</b>
-        <p>Ghanpur, Jayashankar Bhupalpally, Telangana<br />Ph: 6300038389</p>
+        <p>{schoolInfo.address}<br />Ph: {schoolInfo.phone}</p>
       </div>
     </div>
   );
 }
 
-function StaffBack({ person }: { person: CardPerson }) {
+function StaffBack({ person, schoolInfo }: { person: CardPerson; schoolInfo: { name: string; address: string; phone: string } }) {
   return (
     <div className="np-id-card np-bk">
       <svg className="np-bg" viewBox="0 0 54 86">
@@ -551,8 +575,8 @@ function StaffBack({ person }: { person: CardPerson }) {
       </svg>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="np-lg" src="/id-card-logo.png" alt="" />
-      <div className="np-sn" style={{ top: "17mm", color: "#1f3490" }}>SRI NARAYANA HIGH SCHOOL</div>
-      <div className="np-ad" style={{ top: "23mm", color: "#222" }}>Ghanpur, Jayashankar Bhupalpally, Telangana<br />Ph: 6300038389</div>
+      <div className="np-sn" style={{ top: "17mm", color: "#1f3490" }}>{schoolInfo.name}</div>
+      <div className="np-ad" style={{ top: "23mm", color: "#222" }}>{schoolInfo.address}<br />Ph: {schoolInfo.phone}</div>
       <div className="np-info">
         <div><b>School Code:</b> 17105</div>
         <div><b>Emergency Contact:</b> <span>{person.emergencyContact}</span></div>

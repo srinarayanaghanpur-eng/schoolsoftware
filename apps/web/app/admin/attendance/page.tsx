@@ -20,6 +20,7 @@ import {
 } from "@sri-narayana/shared";
 import Link from "next/link";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import { formatAuditActorLabel, fromLocalDatetimeInput, toLocalDateKey, toLocalDatetimeInput } from "@/lib/dateKeyUtils";
 import { CalendarOff, ClipboardList, ChevronDown, Eye, Fingerprint, Pencil, Save, Search, Smartphone, Trash2, X } from "lucide-react";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -50,12 +51,11 @@ type EditForm = {
 const statuses: AttendanceStatus[] = ["present", "late", "cl", "holiday", "absent", "not_marked"];
 
 function toDatetimeLocal(value?: string) {
-  if (!value) return "";
-  return new Date(value).toISOString().slice(0, 16);
+  return toLocalDatetimeInput(value);
 }
 
 function fromDatetimeLocal(value: string) {
-  return value ? new Date(value).toISOString() : "";
+  return fromLocalDatetimeInput(value);
 }
 
 function createEditForm(record: AttendanceRecord): EditForm {
@@ -125,7 +125,7 @@ export default function AttendancePage() {
     // Default to a recent window — full history stays available via filters.
     const d = new Date();
     d.setDate(d.getDate() - 7);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateKey(d);
   });
   const [toDate, setToDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -169,7 +169,7 @@ export default function AttendancePage() {
     };
   }, []);
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => toLocalDateKey(new Date()), []);
 
   const managementHolidayByDate = useMemo(
     () =>
@@ -480,11 +480,20 @@ export default function AttendancePage() {
         </div>
 
         {editing && (
-          <form onSubmit={submitEdit} className="card p-4">
+          <form
+            onSubmit={(e) => {
+              if (!canEditAttendance) {
+                e.preventDefault();
+                return;
+              }
+              void submitEdit(e);
+            }}
+            className="card p-4"
+          >
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
-                <h2 className="font-bold text-[#1f2136]">Edit attendance</h2>
-                <p className="text-sm font-medium text-[#7d86a8]">{teachers.find((teacher) => teacher.id === editing.teacherId)?.fullName ?? editing.teacherId} · {editing.date}</p>
+                <h2 className="font-bold text-[#1f2136]">{canEditAttendance ? "Edit attendance" : "Attendance details"}</h2>
+                <p className="text-sm font-medium text-[#7d86a8]">{teachers.find((teacher) => teacher.id === editing.teacherId)?.fullName ?? "Staff member"} · {formatDateForDisplay(editing.date) || editing.date}</p>
               </div>
               <button type="button" className="grid h-9 w-9 place-items-center rounded-xl text-[#7d86a8] hover:bg-[#f4f5fb] hover:text-[#3033a1]" onClick={() => setEditing(null)}>
                 <X size={18} />
@@ -502,18 +511,22 @@ export default function AttendancePage() {
               </div>
             ) : null}
             <div className="grid gap-3 md:grid-cols-3">
-              <select className="field" value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value as AttendanceStatus })}>
+              <select className="field" disabled={!canEditAttendance} value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value as AttendanceStatus })}>
                 {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
               </select>
-              <input className="field" type="datetime-local" value={editing.checkInTime} onChange={(event) => setEditing({ ...editing, checkInTime: event.target.value })} />
-              <input className="field" type="datetime-local" value={editing.checkOutTime} onChange={(event) => setEditing({ ...editing, checkOutTime: event.target.value })} />
-              <input className="field" type="number" min="0" value={editing.lateMinutes} onChange={(event) => setEditing({ ...editing, lateMinutes: event.target.value })} placeholder="Late minutes" />
-              <input className="field" value={editing.remarks} onChange={(event) => setEditing({ ...editing, remarks: event.target.value })} placeholder="Remarks" />
-              <input className="field" value={editing.reason} onChange={(event) => setEditing({ ...editing, reason: event.target.value })} placeholder="Audit reason" required />
+              <input className="field" disabled={!canEditAttendance} type="datetime-local" value={editing.checkInTime} onChange={(event) => setEditing({ ...editing, checkInTime: event.target.value })} />
+              <input className="field" disabled={!canEditAttendance} type="datetime-local" value={editing.checkOutTime} onChange={(event) => setEditing({ ...editing, checkOutTime: event.target.value })} />
+              <input className="field" disabled={!canEditAttendance} type="number" min="0" value={editing.lateMinutes} onChange={(event) => setEditing({ ...editing, lateMinutes: event.target.value })} placeholder="Late minutes" />
+              <input className="field" disabled={!canEditAttendance} value={editing.remarks} onChange={(event) => setEditing({ ...editing, remarks: event.target.value })} placeholder="Remarks" />
+              {canEditAttendance && (
+                <input className="field" value={editing.reason} onChange={(event) => setEditing({ ...editing, reason: event.target.value })} placeholder="Audit reason" required />
+              )}
             </div>
-            <button className="btn-primary mt-4" disabled={loading}>
-              <Save size={16} /> Save audited edit
-            </button>
+            {canEditAttendance && (
+              <button className="btn-primary mt-4" disabled={loading}>
+                <Save size={16} /> Save audited edit
+              </button>
+            )}
           </form>
         )}
 
@@ -654,33 +667,36 @@ export default function AttendancePage() {
               )}
             </tbody>
           </table>
-
-          {/* Load more */}
-          {hasMoreRef.current && searchedRecords.length > 0 && (
-            <div className="flex justify-center border-t border-stone-100 px-4 py-4">
-              <button className="btn-secondary" onClick={loadMore} disabled={loadingMore}>
-                <ChevronDown size={16} /> {loadingMore ? "Loading..." : "Load more"}
-              </button>
-            </div>
-          )}
         </div>
+
+        {/* Load more (visible on both mobile cards and desktop table) */}
+        {hasMoreRef.current && searchedRecords.length > 0 && (
+          <div className="flex justify-center">
+            <button className="btn-secondary" onClick={loadMore} disabled={loadingMore}>
+              <ChevronDown size={16} /> {loadingMore ? "Loading..." : "Load more"}
+            </button>
+          </div>
+        )}
 
         <div className="card overflow-x-auto">
           <div className="border-b border-stone-100 px-4 py-3 font-semibold">Recent attendance edit audit</div>
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="bg-stone-50 text-xs uppercase text-stone-500">
-              <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Teacher ID</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3">Admin</th></tr>
+              <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Staff Member</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3">Edited By</th></tr>
             </thead>
             <tbody>
-              {audits.map((audit) => (
+              {audits.map((audit) => {
+                const auditTeacher = teachers.find((t) => t.id === audit.teacherId) ?? allTeachers.find((t) => t.id === audit.teacherId);
+                return (
                 <tr key={audit.id ?? `${audit.attendanceId}_${audit.editedAt}`} className="border-t border-stone-100">
                   <td className="px-4 py-3">{formatDateForDisplay(audit.date) || audit.date}</td>
-                  <td className="px-4 py-3">{audit.teacherId}</td>
+                  <td className="px-4 py-3 font-medium">{formatAuditActorLabel(auditTeacher?.fullName, audit.teacherId, "Staff Member")}</td>
                   <td className="px-4 py-3">{audit.previousStatus ? `${audit.previousStatus} -> ${audit.newStatus}` : audit.newStatus}</td>
                   <td className="px-4 py-3">{audit.reason}</td>
-                  <td className="px-4 py-3">{audit.editedBy}</td>
+                  <td className="px-4 py-3">{formatAuditActorLabel(undefined, audit.editedBy, "Admin")}</td>
                 </tr>
-              ))}
+                );
+              })}
               {!audits.length && <tr><td className="px-4 py-6 text-center text-sm font-medium text-[#7d86a8]" colSpan={5}>No audit entries yet.</td></tr>}
             </tbody>
           </table>

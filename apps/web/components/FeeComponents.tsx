@@ -220,6 +220,14 @@ export function ConcessionListItem({
                 Approve
               </button>
             )}
+            {concession.status === "pending" && onReject && (
+              <button
+                onClick={onReject}
+                className="rounded-lg bg-[#ffebed] px-2 py-1 text-xs font-bold text-[#ed515d] hover:bg-[#ffd5da]"
+              >
+                Reject
+              </button>
+            )}
           </div>
         </div>
       </div>

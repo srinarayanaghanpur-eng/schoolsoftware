@@ -62,6 +62,7 @@ export function ReceiptPreviewClient({
 }) {
   const [receipt, setReceipt] = useState<DigitalFeeReceiptRecord | null>(null);
   const [canPrint, setCanPrint] = useState(false);
+  const [canMarkPrinted, setCanMarkPrinted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -77,10 +78,11 @@ export function ReceiptPreviewClient({
     if (!receiptId) return;
     setLoading(true);
     setError(null);
-    adminApiRequest<{ ok: true; receipt: DigitalFeeReceiptRecord; canPrint?: boolean }>(`/api/receipts/${encodeURIComponent(receiptId)}`, undefined, { fresh: true })
+    adminApiRequest<{ ok: true; receipt: DigitalFeeReceiptRecord; canPrint?: boolean; canMarkPrinted?: boolean }>(`/api/receipts/${encodeURIComponent(receiptId)}`, undefined, { fresh: true })
       .then((result) => {
         setReceipt(result.receipt);
         setCanPrint(Boolean(result.canPrint));
+        setCanMarkPrinted(result.canMarkPrinted === undefined ? Boolean(result.canPrint) : Boolean(result.canMarkPrinted));
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Unable to load receipt."))
       .finally(() => setLoading(false));
@@ -113,14 +115,14 @@ export function ReceiptPreviewClient({
   const smsUrl = mobile && message ? `sms:${mobile}?body=${encodeURIComponent(message)}` : "";
 
   const markPrinted = useCallback(async () => {
-    if (!receipt || !canPrint) return receipt;
+    if (!receipt || !canMarkPrinted) return receipt;
     const result = await adminApiRequest<{ ok: true; receipt: DigitalFeeReceiptRecord }>(
       `/api/receipts/${encodeURIComponent(receipt.id)}`,
       { method: "PATCH", body: JSON.stringify({ action: "markPrinted" }) }
     );
     setReceipt(result.receipt);
     return result.receipt;
-  }, [canPrint, receipt]);
+  }, [canMarkPrinted, receipt]);
 
   const handlePrint = useCallback(async () => {
     if (!canPrint) return;
@@ -286,6 +288,26 @@ export function ReceiptPreviewClient({
       ) : (
         <ReceiptA4Page receipt={receipt} />
       )}
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          #receipt-print-area,
+          #receipt-print-area * {
+            visibility: visible !important;
+          }
+          #receipt-print-area {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }

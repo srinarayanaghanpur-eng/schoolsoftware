@@ -1,10 +1,12 @@
 "use client";
 
+import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
+import { toLocalDateKey } from "@/lib/dateKeyUtils";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { auth } from "@sri-narayana/shared/firebase/client";
-import { BookOpenCheck, Loader2, NotebookPen, Plus, Trash2, X } from "lucide-react";
+import { BookOpenCheck, CheckCircle2, Loader2, NotebookPen, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 type LessonPlan = {
@@ -27,16 +29,18 @@ const statusStyles: Record<string, string> = {
 };
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalDateKey(new Date());
 }
 
 export default function TeacherLessonPlansPage() {
+  const popup = usePopup();
   const { sectionsFor } = useClassSections();
   const [plans, setPlans] = useState<LessonPlan[]>([]);
   const [uid, setUid] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     className: "",
@@ -67,17 +71,53 @@ export default function TeacherLessonPlansPage() {
 
   const mine = plans.filter((plan) => !uid || !plan.createdBy || plan.createdBy === uid);
 
+  const startEdit = (plan: LessonPlan) => {
+    setEditingId(plan.id);
+    setForm({
+      className: plan.className || "",
+      section: plan.section || "",
+      subject: plan.subject || "",
+      topic: plan.topic || "",
+      date: plan.date || today(),
+      objectives: plan.objectives || "",
+      status: plan.status || "planned"
+    });
+    setShowForm(true);
+  };
+
+  const resetForm = () => {
+    setEditingId(null);
+    setForm({
+      className: "",
+      section: "",
+      subject: "",
+      topic: "",
+      date: today(),
+      objectives: "",
+      status: "planned"
+    });
+    setShowForm(false);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
     try {
-      await adminApiRequest("/api/admin/masters/lesson-plans", {
-        method: "POST",
-        body: JSON.stringify({ ...form, teacherName: auth.currentUser?.displayName ?? "" })
-      });
-      setShowForm(false);
-      setForm({ ...form, topic: "", objectives: "" });
+      if (editingId) {
+        await adminApiRequest(`/api/admin/masters/lesson-plans/${editingId}`, {
+          method: "PATCH",
+          body: JSON.stringify(form)
+        });
+        popup.success("Lesson plan updated.");
+      } else {
+        await adminApiRequest("/api/admin/masters/lesson-plans", {
+          method: "POST",
+          body: JSON.stringify({ ...form, teacherName: auth.currentUser?.displayName ?? "" })
+        });
+        popup.success("Lesson plan created.");
+      }
+      resetForm();
       await load();
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : "Unable to save lesson plan");
@@ -86,10 +126,28 @@ export default function TeacherLessonPlansPage() {
     }
   };
 
+  const markCompleted = async (plan: LessonPlan) => {
+    try {
+      await adminApiRequest(`/api/admin/masters/lesson-plans/${plan.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "completed" })
+      });
+      popup.success(`Marked "${plan.topic}" completed.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof AdminApiError ? err.message : "Unable to update lesson plan");
+    }
+  };
+
   const remove = async (plan: LessonPlan) => {
-    if (!window.confirm(`Delete lesson plan "${plan.topic}"?`)) return;
+    const ok = await popup.confirm("Delete lesson plan?", `Delete lesson plan "${plan.topic}"?`, {
+      okLabel: "Delete",
+      danger: true
+    });
+    if (!ok) return;
     try {
       await adminApiRequest(`/api/admin/masters/lesson-plans/${plan.id}`, { method: "DELETE" });
+      popup.success("Lesson plan deleted.");
       await load();
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : "Unable to delete lesson plan");
@@ -109,7 +167,7 @@ export default function TeacherLessonPlansPage() {
         <button
           type="button"
           className="inline-flex items-center gap-2 rounded-xl bg-[#3033a1] px-4 py-2.5 text-sm font-bold text-white"
-          onClick={() => setShowForm((value) => !value)}
+          onClick={() => (showForm ? resetForm() : setShowForm(true))}
         >
           {showForm ? <X size={16} /> : <Plus size={16} />}
           {showForm ? "Close" : "New plan"}
@@ -193,11 +251,29 @@ export default function TeacherLessonPlansPage() {
                 </span>
               </div>
               {plan.objectives && <p className="mt-2 line-clamp-3 text-sm text-[#6f7899]">{plan.objectives}</p>}
-              <div className="mt-3 flex items-center justify-between">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-[#9aa2bd]"><BookOpenCheck size={13} /> {plan.teacherName || "Me"}</span>
-                <button type="button" className="text-xs font-bold text-[#dd5369]" onClick={() => void remove(plan)}>
-                  <Trash2 size={14} />
-                </button>
+                <div className="flex items-center gap-2">
+                  {plan.status !== "completed" && (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#e6f8ef] px-2.5 py-1 text-xs font-bold text-[#14a762] hover:bg-[#d5f2e4]"
+                      onClick={() => void markCompleted(plan)}
+                    >
+                      <CheckCircle2 size={13} /> Complete
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#eef0ff] px-2.5 py-1 text-xs font-bold text-[#3033a1] hover:bg-[#dfe2ff]"
+                    onClick={() => startEdit(plan)}
+                  >
+                    <Pencil size={13} /> Edit
+                  </button>
+                  <button type="button" className="rounded-lg p-1 text-xs font-bold text-[#dd5369] hover:bg-[#ffebed]" onClick={() => void remove(plan)} title="Delete lesson plan">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             </li>
           ))}

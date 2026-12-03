@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
     const sectionId = searchParams.get("sectionId") || searchParams.get("section") || "";
     const paymentMethod = searchParams.get("paymentMode") || searchParams.get("paymentMethod") || "";
     const receiptNo = searchParams.get("receiptNo") || searchParams.get("receiptNumber") || "";
+    const q = (searchParams.get("q") || "").trim().toLowerCase();
     const createdBy = searchParams.get("createdBy") || "";
     const dateFrom = searchParams.get("dateFrom") || "";
     const dateTo = searchParams.get("dateTo") || "";
@@ -58,11 +59,12 @@ export async function GET(request: NextRequest) {
     const filteredQuery = query;
 
     query = query.orderBy('createdAt', 'desc');
-    if (cursor) {
+    if (cursor && !q) {
       const cursorDoc = await db.collection("payments").doc(cursor).get();
       if (cursorDoc.exists) query = query.startAfter(cursorDoc);
     }
-    query = query.limit(pageSize + 1);
+    const fetchLimit = q ? Math.max(pageSize * 8, 250) : pageSize + 1;
+    query = query.limit(fetchLimit);
 
     let snapshot;
     let degraded = false;
@@ -79,11 +81,11 @@ export async function GET(request: NextRequest) {
         throw error;
       }
       console.error(`[PaymentsAPI] Missing Firestore index — degraded unordered query used. Create the index via this link:\n${message}`);
-      snapshot = await filteredQuery.limit(pageSize * 3).get();
+      snapshot = await filteredQuery.limit(Math.max(pageSize * 3, q ? 250 : pageSize * 3)).get();
       degraded = true;
     }
 
-    logFirestoreRead("PaymentsAPI", "payments", snapshot, { schoolId, branchId, academicYearId, classId, sectionId, studentId, status, paymentMethod, receiptNo, pageSize, degraded });
+    logFirestoreRead("PaymentsAPI", "payments", snapshot, { schoolId, branchId, academicYearId, classId, sectionId, studentId, status, paymentMethod, receiptNo, q, pageSize, degraded });
 
     let docs = snapshot.docs;
     if (degraded) {
@@ -91,7 +93,18 @@ export async function GET(request: NextRequest) {
         const created = doc.data()?.createdAt;
         return created?.toMillis?.() ?? new Date(created ?? 0).getTime() ?? 0;
       };
-      docs = [...docs].sort((a: any, b: any) => ts(b) - ts(a)).slice(0, pageSize + 1);
+      docs = [...docs].sort((a: any, b: any) => ts(b) - ts(a));
+    }
+
+    if (q) {
+      docs = docs.filter((doc: { data: () => any }) => {
+        const d = (doc.data() ?? {}) as Record<string, unknown>;
+        return (
+          String(d.studentName ?? "").toLowerCase().includes(q) ||
+          String(d.admissionNumber ?? "").toLowerCase().includes(q) ||
+          String(d.receiptNumber ?? "").toLowerCase().includes(q)
+        );
+      });
     }
 
     const pageDocs = docs.slice(0, pageSize);
@@ -104,7 +117,7 @@ export async function GET(request: NextRequest) {
       id: doc.id,
       ...doc.data()
     }));
-    const nextCursor = !degraded && docs.length > pageSize && pageDocs.length > 0
+    const nextCursor = !degraded && !q && docs.length > pageSize && pageDocs.length > 0
       ? pageDocs[pageDocs.length - 1].id
       : null;
 

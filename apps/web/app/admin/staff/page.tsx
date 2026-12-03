@@ -29,6 +29,7 @@ type StaffDirectoryRow = Record<string, unknown> & {
   loginLinked?: boolean;
   noDriverRecord?: boolean;
   vehicleId?: string;
+  vehicleRegNo?: string;
   driverId?: string;
 };
 
@@ -183,7 +184,11 @@ export default function UnifiedStaffDirectoryPage() {
             return (
               <div className="space-y-0.5 text-xs">
                 <p className="font-semibold text-[#303247]">
-                  {text(row.vehicleId) ? `Vehicle: ${text(row.vehicleId)}` : "Unassigned Vehicle"}
+                  {text(row.vehicleRegNo)
+                    ? `Vehicle: ${text(row.vehicleRegNo)}`
+                    : text(row.vehicleId)
+                      ? "Vehicle Assigned"
+                      : "Unassigned Vehicle"}
                 </p>
                 {row.noDriverRecord && (
                   <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">

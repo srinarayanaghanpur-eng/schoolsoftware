@@ -2,6 +2,8 @@
 
 import { DatePicker } from "@/components/DatePicker";
 import { PageHeader } from "@/components/PageHeader";
+import { StudentSearchPicker, type StudentPickerOption } from "@/components/StudentSearchPicker";
+import { usePopup } from "@/components/CenterPopup";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -25,7 +27,8 @@ export default function InstallmentsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [plans, setPlans] = useState<InstallmentPlan[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
+  const [pickedStudent, setPickedStudent] = useState<StudentPickerOption | null>(null);
+  const toast = usePopup();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -38,18 +41,13 @@ export default function InstallmentsPage() {
   async function load() {
     if (!selectedYear?.id) {
       setPlans([]);
-      setStudents([]);
       setLoading(false);
       return;
     }
     try {
-      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "25" });
-      const [pRes, sRes] = await Promise.all([
-        adminApiRequest<{ plans: InstallmentPlan[] }>(`/api/admin/finance/installments?${params}`),
-        adminApiRequest<{ success?: boolean; data?: Student[] }>(`/api/admin/students?${params}`)
-      ]);
+      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "100" });
+      const pRes = await adminApiRequest<{ plans: InstallmentPlan[] }>(`/api/admin/finance/installments?${params}`);
       setPlans(pRes.plans);
-      setStudents(sRes.data ?? []);
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to load");
     } finally {
@@ -88,7 +86,9 @@ export default function InstallmentsPage() {
       });
 
       setForm({ studentId: "", totalAmount: "", numInstallments: "2", firstDueDate: "" });
+      setPickedStudent(null);
       setShowForm(false);
+      toast.success("Installment plan created");
       await load();
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to create plan");
@@ -116,7 +116,7 @@ export default function InstallmentsPage() {
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
   const canCreate = dynamicHasPermission( "fees.create");
-  const selectedStudent = students.find((s) => s.id === form.studentId);
+  const selectedStudent = pickedStudent;
   const perInstallment = form.totalAmount && form.numInstallments ? Math.round(Number(form.totalAmount) / Number(form.numInstallments)) : 0;
 
   return (
@@ -135,15 +135,39 @@ export default function InstallmentsPage() {
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
 
         {showForm && (
-          <form onSubmit={createPlan} className="card space-y-3 p-5">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <select className="field" required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })}>
-                <option value="">Select student</option>
-                {students.map((s) => <option key={s.id} value={s.id}>{s.studentName} {s.class ? `(${s.class}${s.section ? "-" + s.section : ""})` : ""}</option>)}
-              </select>
-              <input className="field" type="number" min="1" step="0.01" placeholder="Total amount ₹" required value={form.totalAmount} onChange={(e) => setForm({ ...form, totalAmount: e.target.value })} />
-              <input className="field" type="number" min="1" max="36" placeholder="No. of installments" required value={form.numInstallments} onChange={(e) => setForm({ ...form, numInstallments: e.target.value })} />
-              <DatePicker required value={form.firstDueDate} onChange={(e) => setForm({ ...form, firstDueDate: e.target.value })} />
+          <form onSubmit={createPlan} className="card space-y-4 p-5">
+            <div>
+              <StudentSearchPicker
+                academicYearId={selectedYear?.id ?? ""}
+                value={form.studentId}
+                selectedStudent={pickedStudent}
+                label="Select Student"
+                required
+                onSelect={(stu) => {
+                  setPickedStudent(stu);
+                  setForm((prev) => ({
+                    ...prev,
+                    studentId: stu?.id ?? "",
+                    totalAmount: prev.totalAmount || (stu?.totalFeesDue && stu.totalFeesDue > 0 ? String(stu.totalFeesDue) : "")
+                  }));
+                }}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="text-sm font-semibold text-[#303247]">
+                Total Amount (₹) *
+                <input className="field mt-1" type="number" min="1" step="0.01" placeholder="Total amount ₹" required value={form.totalAmount} onChange={(e) => setForm({ ...form, totalAmount: e.target.value })} />
+              </label>
+              <label className="text-sm font-semibold text-[#303247]">
+                No. of Installments *
+                <input className="field mt-1" type="number" min="1" max="36" placeholder="No. of installments" required value={form.numInstallments} onChange={(e) => setForm({ ...form, numInstallments: e.target.value })} />
+              </label>
+              <label className="text-sm font-semibold text-[#303247]">
+                First Due Date *
+                <div className="mt-1">
+                  <DatePicker required value={form.firstDueDate} onChange={(e) => setForm({ ...form, firstDueDate: e.target.value })} />
+                </div>
+              </label>
             </div>
             {selectedStudent && perInstallment > 0 && (
               <p className="text-sm text-[#303247]">
@@ -151,7 +175,7 @@ export default function InstallmentsPage() {
                 {Number(form.totalAmount) % Number(form.numInstallments) !== 0 && <span className="text-stone-500"> (last installment adjusted)</span>}
               </p>
             )}
-            <button className="btn-primary w-full" disabled={submitting}>{submitting ? "Creating…" : "Create installment plan"}</button>
+            <button className="btn-primary w-full" disabled={submitting || !form.studentId}>{submitting ? "Creating…" : "Create installment plan"}</button>
           </form>
         )}
 

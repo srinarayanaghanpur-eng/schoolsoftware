@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShell } from "@/components/AppShell";
+import OverlayPortal from "@/components/OverlayPortal";
 import { PageHeader } from "@/components/PageHeader";
 import { PasswordInput } from "@/components/PasswordInput";
 import { usePortalChild } from "@/components/PortalChildContext";
@@ -22,6 +23,7 @@ function ParentProfile() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updateModal, setUpdateModal] = useState<{ field: "phone" | "address"; label: string; value: string } | null>(null);
 
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [pwCurrent, setPwCurrent] = useState("");
@@ -124,11 +126,15 @@ function ParentProfile() {
                         <Phone size={15} className="text-[#7d86a8]" /> {data.profile.phone || "Not set"}
                       </p>
                       <button
+                        type="button"
                         className="text-xs font-bold text-[#3033a1] hover:underline"
-                        onClick={() => {
-                          const val = prompt("Enter new phone number:");
-                          if (val) void requestUpdate("phone", val);
-                        }}
+                        onClick={() =>
+                          setUpdateModal({
+                            field: "phone",
+                            label: "New Phone Number",
+                            value: data.profile.phone || ""
+                          })
+                        }
                         disabled={sending}
                       >
                         Request Update
@@ -142,11 +148,15 @@ function ParentProfile() {
                         <MapPin size={15} className="mt-0.5 shrink-0 text-[#7d86a8]" /> {data.profile.address || "Not set"}
                       </p>
                       <button
+                        type="button"
                         className="shrink-0 text-xs font-bold text-[#3033a1] hover:underline"
-                        onClick={() => {
-                          const val = prompt("Enter new address:");
-                          if (val) void requestUpdate("address", val);
-                        }}
+                        onClick={() =>
+                          setUpdateModal({
+                            field: "address",
+                            label: "New Residential Address",
+                            value: data.profile.address || ""
+                          })
+                        }
                         disabled={sending}
                       >
                         Request Update
@@ -223,6 +233,64 @@ function ParentProfile() {
           </>
         )}
       </section>
+
+      {updateModal && (
+        <OverlayPortal>
+          <div
+            className="fixed inset-0 z-[120] grid place-items-center bg-black/45 p-4 backdrop-blur-xs"
+            onClick={() => setUpdateModal(null)}
+          >
+            <form
+              className="card w-full max-w-md space-y-4 p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const trimmed = updateModal.value.trim();
+                if (!trimmed) return;
+                await requestUpdate(updateModal.field, trimmed);
+                setUpdateModal(null);
+              }}
+            >
+              <div>
+                <h3 className="text-lg font-extrabold text-foreground">Request Profile Update</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Your update request will be reviewed by school administration before taking effect.
+                </p>
+              </div>
+              <label className="block text-sm font-semibold text-foreground">
+                {updateModal.label}
+                {updateModal.field === "address" ? (
+                  <textarea
+                    className="field mt-1"
+                    rows={3}
+                    required
+                    value={updateModal.value}
+                    onChange={(e) => setUpdateModal({ ...updateModal, value: e.target.value })}
+                    placeholder="Enter complete address"
+                  />
+                ) : (
+                  <input
+                    className="field mt-1"
+                    type="tel"
+                    required
+                    value={updateModal.value}
+                    onChange={(e) => setUpdateModal({ ...updateModal, value: e.target.value })}
+                    placeholder="Enter 10-digit mobile number"
+                  />
+                )}
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn-secondary" onClick={() => setUpdateModal(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={sending}>
+                  <Send size={14} /> {sending ? "Submitting..." : "Submit Request"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </OverlayPortal>
+      )}
     </>
   );
 }

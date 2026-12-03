@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
+import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { useClassSections } from "@/lib/useClassSections";
 import { formatLabel } from "@sri-narayana/shared";
 import { CheckCircle2, ClipboardList, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +21,7 @@ const statusTone: Record<string, string> = { scheduled: "bg-[#eef0ff] text-[#303
 export default function ExamsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { years, selectedYear } = useAcademicYears();
+  const { sectionsFor } = useClassSections();
   const canApprove = dynamicHasPermission( "exams.approve");
   const [exams, setExams] = useState<Exam[]>([]);
   const [error, setError] = useState("");
@@ -86,8 +89,18 @@ export default function ExamsPage() {
             <form onSubmit={submit} className="card grid gap-4 p-5 sm:grid-cols-2">
               <label className="text-sm font-semibold text-[#303247]">Exam name<input className="field mt-1" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Unit Test 1" /></label>
               <label className="text-sm font-semibold text-[#303247]">Academic year<select className="field mt-1" required value={form.academicYearId} onChange={(e) => setForm({ ...form, academicYearId: e.target.value })}><option value="">Select</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name}{y.isActive ? " (active)" : ""}</option>)}</select></label>
-              <label className="text-sm font-semibold text-[#303247]">Class<input className="field mt-1" required value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} placeholder="10" /></label>
-              <label className="text-sm font-semibold text-[#303247]">Section (optional)<input className="field mt-1" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="A" /></label>
+              <label className="text-sm font-semibold text-[#303247]">Class
+                <select className="field mt-1" required value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value, section: "" })}>
+                  <option value="">Select class</option>
+                  {CLASS_SELECTOR_CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-[#303247]">Section (optional)
+                <select className="field mt-1" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })}>
+                  <option value="">All sections</option>
+                  {(form.className ? sectionsFor(form.className) : ["A", "B", "C", "D"]).map((sec) => <option key={sec} value={sec}>{sec}</option>)}
+                </select>
+              </label>
               <label className="text-sm font-semibold text-[#303247]">Type<select className="field mt-1" value={form.examType} onChange={(e) => setForm({ ...form, examType: e.target.value })}>{TYPES.map((t) => <option key={t} value={t}>{formatLabel(t)}</option>)}</select></label>
               <label className="text-sm font-semibold text-[#303247]">Start date<div className="mt-1"><DatePicker required value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div></label>
               <label className="text-sm font-semibold text-[#303247]">End date (optional)<div className="mt-1"><DatePicker value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div></label>

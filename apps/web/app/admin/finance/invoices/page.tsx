@@ -1,6 +1,8 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { StudentSearchPicker, type StudentPickerOption } from "@/components/StudentSearchPicker";
+import { usePopup } from "@/components/CenterPopup";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -16,25 +18,23 @@ export default function InvoicesPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const { selectedYear } = useAcademicYears();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
+  const [pickedStudent, setPickedStudent] = useState<StudentPickerOption | null>(null);
+  const toast = usePopup();
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [studentId, setStudentId] = useState("");
   const [items, setItems] = useState([{ name: "Tuition Fee", amount: "" }]);
 
   async function load() {
     if (!selectedYear?.id) {
       setInvoices([]);
-      setStudents([]);
       return;
     }
     try {
-      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "25" });
+      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "100" });
       const inv = await adminApiRequest<{ invoices: Invoice[] }>(`/api/admin/finance/invoices?${params}`);
       setInvoices(inv.invoices);
-      let studs: Student[] = [];
-      try { const r = await adminApiRequest<{ data?: Student[]; students?: Student[] }>(`/api/admin/students?${params}`); studs = r.data || r.students || []; } catch { /* students optional */ }
-      setStudents(studs);
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
   }
   useEffect(() => { void load(); }, [selectedYear?.id]);
@@ -44,10 +44,16 @@ export default function InvoicesPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!selectedYear?.id) { setError("Select an academic year first."); return; }
+    if (saving || !studentId || total <= 0) return;
+    setSaving(true);
+    setError("");
     try {
       await adminApiRequest("/api/admin/finance/invoices", { method: "POST", body: JSON.stringify({ studentId, academicYearId: selectedYear.id, items: items.filter((i) => i.name && i.amount).map((i) => ({ name: i.name, amount: Number(i.amount) })) }) });
-      setShow(false); setStudentId(""); setItems([{ name: "Tuition Fee", amount: "" }]); await load();
+      setShow(false); setStudentId(""); setPickedStudent(null); setItems([{ name: "Tuition Fee", amount: "" }]);
+      toast.success("Invoice generated");
+      await load();
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to create"); }
+    finally { setSaving(false); }
   }
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
@@ -62,22 +68,30 @@ export default function InvoicesPage() {
 
         {show && (
           <form onSubmit={submit} className="card space-y-4 p-5">
-            <label className="block text-sm font-semibold text-[#303247]">Student
-              <select className="field mt-1" required value={studentId} onChange={(e) => setStudentId(e.target.value)}><option value="">Select student</option>{students.map((s) => <option key={s.id} value={s.id}>{s.studentName} {s.class ? `(Class ${s.class})` : ""}</option>)}</select>
-            </label>
+            <StudentSearchPicker
+              academicYearId={selectedYear?.id ?? ""}
+              value={studentId}
+              selectedStudent={pickedStudent}
+              label="Select Student"
+              required
+              onSelect={(stu) => {
+                setPickedStudent(stu);
+                setStudentId(stu?.id ?? "");
+              }}
+            />
             <div className="space-y-2">
               {items.map((it, i) => (
                 <div key={i} className="flex gap-2">
                   <input className="field flex-1" placeholder="Item (e.g. Tuition Fee)" value={it.name} onChange={(e) => setItems(items.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
                   <input className="field w-32" type="number" min="0" placeholder="Amount" value={it.amount} onChange={(e) => setItems(items.map((x, j) => j === i ? { ...x, amount: e.target.value } : x))} />
-                  {items.length > 1 && <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="grid w-9 place-items-center rounded-md text-[#ed515d] hover:bg-[#ffebed]"><Trash2 size={16} /></button>}
+                  {items.length > 1 && <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="grid w-9 place-items-center rounded-md text-[#ed515d] hover:bg-[#ffebed]" aria-label="Remove item"><Trash2 size={16} /></button>}
                 </div>
               ))}
               <button type="button" onClick={() => setItems([...items, { name: "", amount: "" }])} className="text-sm font-semibold text-[#3033a1] hover:underline">+ Add line item</button>
             </div>
             <div className="flex items-center justify-between border-t border-stone-100 pt-3">
               <span className="text-sm font-bold text-[#1f2136]">Total: <span className="text-[#14a762]">{inr(total)}</span></span>
-              <button className="btn-primary" disabled={!studentId || total <= 0}>Generate invoice</button>
+              <button className="btn-primary" disabled={saving || !studentId || total <= 0}>{saving ? "Generating…" : "Generate invoice"}</button>
             </div>
           </form>
         )}

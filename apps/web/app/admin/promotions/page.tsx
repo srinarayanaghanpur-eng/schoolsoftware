@@ -5,6 +5,8 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import OverlayPortal from "@/components/OverlayPortal";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { useClassSections } from "@/lib/useClassSections";
 import { auth } from "@sri-narayana/shared/firebase/client";
 import { type AcademicYear } from "@sri-narayana/shared";
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
@@ -15,15 +17,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState, useEffect, type FormEvent } from "react";
 
-const CLASS_OPTIONS = ["Nur", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
-const SECTION_OPTIONS = ["A", "B", "C", "D", "E"];
-const CLASS_LABELS: Record<string, string> = {
-  Nur: "Nursery", LKG: "L.K.G", UKG: "U.K.G",
-  "1": "I", "2": "II", "3": "III", "4": "IV", "5": "V",
-  "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X"
-};
-
-const CLASS_ORDER = ["Nur", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+const CLASS_ORDER = CLASS_SELECTOR_CLASSES.map((c) => c.id);
 
 function nextClass(current: string): string {
   const idx = CLASS_ORDER.indexOf(current);
@@ -123,6 +117,7 @@ export default function PromotionsPage() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [filteredStudents, setFilteredStudents] = useState<Student[]>([]);
+  const { sectionsFor } = useClassSections();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
   const [selectAll, setSelectAll] = useState(false);
@@ -172,7 +167,7 @@ export default function PromotionsPage() {
     }
     try {
       setLoading(true);
-      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "25" });
+      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "300" });
       if (fromClass) params.set("class", fromClass);
       if (fromSection) params.set("section", fromSection);
       const data = await adminApiRequest<{ success?: boolean; data: Student[] }>(`/api/admin/students?${params}`);
@@ -469,16 +464,16 @@ export default function PromotionsPage() {
             <div className="grid gap-4 md:grid-cols-4">
               <label className="space-y-1 text-sm font-semibold text-[#303247]">
                 <span>From Class</span>
-                <select className="field" value={fromClass} onChange={(e) => { setFromClass(e.target.value); setSelectedStudentIds(new Set()); setSelectAll(false); }}>
+                <select className="field" value={fromClass} onChange={(e) => { setFromClass(e.target.value); setFromSection(""); setSelectedStudentIds(new Set()); setSelectAll(false); }}>
                   <option value="">Select class</option>
-                  {CLASS_OPTIONS.map((c) => <option key={c} value={c}>{CLASS_LABELS[c] ?? c}</option>)}
+                  {CLASS_SELECTOR_CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
               </label>
               <label className="space-y-1 text-sm font-semibold text-[#303247]">
                 <span>From Section</span>
                 <select className="field" value={fromSection} onChange={(e) => setFromSection(e.target.value)}>
                   <option value="">All sections</option>
-                  {SECTION_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {(fromClass ? sectionsFor(fromClass) : ["A", "B", "C", "D"]).map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
               {(tab === "promote" || tab === "demote") && (
@@ -500,7 +495,7 @@ export default function PromotionsPage() {
                     <span>To Section</span>
                     <select className="field" value={toSection} onChange={(e) => setToSection(e.target.value)}>
                       <option value="">Keep current</option>
-                      {SECTION_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                      {sectionsFor(resolvedToClass || fromClass || "1").map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </label>
                 </>
@@ -511,7 +506,7 @@ export default function PromotionsPage() {
                     <span>New Section</span>
                     <select className="field" value={toSection} onChange={(e) => setToSection(e.target.value)} required>
                       <option value="">Select section</option>
-                      {SECTION_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                      {sectionsFor(fromClass || "1").map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </label>
                   <div />
@@ -676,7 +671,7 @@ export default function PromotionsPage() {
                 <SlidersHorizontal size={16} className="text-[#8490b9]" />
                 <select className="field max-w-[160px]" value={historyFilter} onChange={(e) => setHistoryFilter(e.target.value)}>
                   <option value="">All classes</option>
-                  {CLASS_OPTIONS.map((c) => <option key={c} value={c}>{CLASS_LABELS[c] ?? c}</option>)}
+                  {CLASS_SELECTOR_CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
                 <button type="button" className="btn-secondary" onClick={fetchHistory}>
                   <RotateCcw size={15} /> Refresh

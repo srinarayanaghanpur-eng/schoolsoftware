@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AuthGate } from "@/components/AuthGate";
+import { PopupProvider } from "@/components/CenterPopup";
 import { DarkModeToggle } from "@/components/DarkModeToggle";
 import { KeyboardShortcuts, type ShortcutItem } from "@/components/KeyboardShortcuts";
 import { ModuleKeyboardController } from "@/components/ModuleKeyboardController";
@@ -18,6 +19,7 @@ const TEACHER_SHORTCUT_ITEMS: ShortcutItem[] = [
 export default function TeacherLayout({ children }: { children: ReactNode }) {
   return (
     <AuthGate role="teacher">
+      <PopupProvider>
       <div className="erp-app min-h-screen bg-background text-foreground">
         <div className="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-2 backdrop-blur">
           <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3">
@@ -42,6 +44,7 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
         </footer>
       </div>
       <ModuleKeyboardController surface="teacher" />
+      </PopupProvider>
     </AuthGate>
   );
 }
