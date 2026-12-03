@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
+import {
+  buildApprovalCardLines,
+  codeToTelegramSource,
+  parseDirectCallbackData,
+  type ParsedCallbackAction
+} from "./telegramFormatting";
 import { getTelegramSettings, recordTelegramAlertStatus } from "./telegramSettings";
 import type { TelegramAlertCategory, TelegramApprovalSource } from "./telegramTypes";
 
@@ -41,33 +47,38 @@ function sourceToCode(source: TelegramApprovalSource): "ap" | "co" | "py" | "pw"
   }
 }
 
-export function codeToTelegramSource(code: string): TelegramApprovalSource | null {
-  switch (code) {
-    case "ap":
-      return "approval";
-    case "co":
-      return "concession";
-    case "py":
-      return "payroll_access";
-    case "pw":
-      return "password_reset";
-    case "lv":
-      return "leave_request";
-    case "ch":
-      return "change_request";
-    default:
-      return null;
-  }
-}
+export { codeToTelegramSource };
 
-async function encodeCallbackPair(source: TelegramApprovalSource, sourceId: string): Promise<{ approveData: string; rejectData: string }> {
+export type DecodedCallbackData = ParsedCallbackAction;
+
+type CallbackPairData = {
+  approveData: string;
+  rejectData: string;
+  confirmApproveData: string;
+  confirmRejectData: string;
+  cancelData: string;
+};
+
+async function encodeCallbackPair(source: TelegramApprovalSource, sourceId: string): Promise<CallbackPairData> {
   const code = sourceToCode(source);
   const directApprove = `a|${code}|${sourceId}`;
   const directReject = `r|${code}|${sourceId}`;
+  const directConfirmApprove = `ca|${code}|${sourceId}`;
+  const directConfirmReject = `cr|${code}|${sourceId}`;
+  const directCancel = `x|${code}|${sourceId}`;
 
-  // Telegram Bot API caps callback_data at 64 bytes. Use hashed lookup ref for long doc IDs (e.g. payroll_access).
-  if (Buffer.byteLength(directApprove, "utf8") <= 64 && Buffer.byteLength(directReject, "utf8") <= 64) {
-    return { approveData: directApprove, rejectData: directReject };
+  // Telegram Bot API caps callback_data at 64 bytes. Use hashed lookup ref when longest callback exceeds 64 bytes.
+  if (
+    Buffer.byteLength(directConfirmApprove, "utf8") <= 64 &&
+    Buffer.byteLength(directConfirmReject, "utf8") <= 64
+  ) {
+    return {
+      approveData: directApprove,
+      rejectData: directReject,
+      confirmApproveData: directConfirmApprove,
+      confirmRejectData: directConfirmReject,
+      cancelData: directCancel
+    };
   }
 
   const refKey = createHash("sha256").update(`${source}:${sourceId}`).digest("hex").slice(0, 20);
@@ -86,32 +97,76 @@ async function encodeCallbackPair(source: TelegramApprovalSource, sourceId: stri
 
   return {
     approveData: `k|a|${refKey}`,
-    rejectData: `k|r|${refKey}`
+    rejectData: `k|r|${refKey}`,
+    confirmApproveData: `kc|a|${refKey}`,
+    confirmRejectData: `kc|r|${refKey}`,
+    cancelData: `kx|${refKey}`
   };
 }
 
-export async function decodeCallbackData(
-  callbackData: string
-): Promise<{ action: "approved" | "rejected"; source: TelegramApprovalSource; sourceId: string } | null> {
-  const parts = String(callbackData ?? "").split("|");
-  if (parts.length < 3) return null;
+async function resolveHashedRef(refKey: string): Promise<{ source: TelegramApprovalSource; sourceId: string } | null> {
+  const cleanKey = refKey.trim();
+  if (!cleanKey) return null;
+  const snap = await adminDb().collection(CALLBACK_REFS_COLLECTION).doc(cleanKey).get();
+  if (!snap.exists) return null;
+  const data = snap.data() as { source?: TelegramApprovalSource; sourceId?: string } | undefined;
+  if (!data?.source || !data.sourceId) return null;
+  return { source: data.source, sourceId: data.sourceId };
+}
 
-  if (parts[0] === "k") {
-    const action = parts[1] === "a" ? "approved" : parts[1] === "r" ? "rejected" : null;
-    const refKey = parts[2]?.trim();
-    if (!action || !refKey) return null;
-    const snap = await adminDb().collection(CALLBACK_REFS_COLLECTION).doc(refKey).get();
-    if (!snap.exists) return null;
-    const data = snap.data() as { source?: TelegramApprovalSource; sourceId?: string } | undefined;
-    if (!data?.source || !data.sourceId) return null;
-    return { action, source: data.source, sourceId: data.sourceId };
+export async function decodeCallbackData(callbackData: string): Promise<DecodedCallbackData | null> {
+  const parts = String(callbackData ?? "").split("|");
+  if (parts.length < 2) return null;
+
+  if (parts[0] === "kx" && parts.length >= 2) {
+    const resolved = await resolveHashedRef(parts[1] ?? "");
+    return resolved ? { stage: "cancel", ...resolved } : null;
   }
 
-  const action = parts[0] === "a" ? "approved" : parts[0] === "r" ? "rejected" : null;
-  const source = codeToTelegramSource(parts[1] ?? "");
-  const sourceId = parts.slice(2).join("|").trim();
-  if (!action || !source || !sourceId) return null;
-  return { action, source, sourceId };
+  if (parts.length < 3) return null;
+
+  if (parts[0] === "k" || parts[0] === "kc") {
+    const action = parts[1] === "a" ? "approved" : parts[1] === "r" ? "rejected" : null;
+    if (!action) return null;
+    const resolved = await resolveHashedRef(parts[2] ?? "");
+    if (!resolved) return null;
+    return { stage: parts[0] === "kc" ? "confirm" : "prompt", action, ...resolved };
+  }
+
+  return parseDirectCallbackData(callbackData);
+}
+
+export async function buildApprovalKeyboardMarkup(params: {
+  source: TelegramApprovalSource;
+  sourceId: string;
+  confirmAction?: "approved" | "rejected" | null;
+  miniAppUrl?: string;
+  includeMiniAppButton?: boolean;
+}): Promise<InlineKeyboardMarkup> {
+  const callbacks = await encodeCallbackPair(params.source, params.sourceId);
+  const keyboard: InlineKeyboardButton[][] = params.confirmAction
+    ? [
+        [
+          {
+            text: params.confirmAction === "approved" ? "⚠️ Confirm Approve?" : "⚠️ Confirm Reject?",
+            callback_data: params.confirmAction === "approved" ? callbacks.confirmApproveData : callbacks.confirmRejectData
+          },
+          { text: "↩️ Cancel", callback_data: callbacks.cancelData }
+        ]
+      ]
+    : [
+        [
+          { text: "✅ Approve", callback_data: callbacks.approveData },
+          { text: "❌ Reject", callback_data: callbacks.rejectData }
+        ]
+      ];
+
+  if (params.includeMiniAppButton && params.miniAppUrl) {
+    const miniAppBtn = buildMiniAppButton(params.miniAppUrl, `${params.source}:${params.sourceId}`);
+    if (miniAppBtn) keyboard.push([miniAppBtn]);
+  }
+
+  return { inline_keyboard: keyboard };
 }
 
 async function callTelegramApi<T = unknown>(
@@ -165,6 +220,19 @@ export async function editTelegramMessageText(
     text,
     parse_mode: "HTML",
     ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+  });
+}
+
+export async function editTelegramMessageReplyMarkup(
+  botToken: string,
+  chatId: string | number,
+  messageId: number,
+  replyMarkup: InlineKeyboardMarkup
+) {
+  return callTelegramApi(botToken, "editMessageReplyMarkup", {
+    chat_id: String(chatId),
+    message_id: messageId,
+    reply_markup: replyMarkup
   });
 }
 
@@ -248,43 +316,31 @@ export async function buildApprovalCardPayload(params: {
   category: TelegramAlertCategory | "other";
   title: string;
   requestedBy: string;
+  requestedByRole?: string;
   description?: string;
   details?: string[];
   miniAppUrl?: string;
   includeMiniAppButton?: boolean;
 }): Promise<{ text: string; replyMarkup: InlineKeyboardMarkup }> {
-  const { approveData, rejectData } = await encodeCallbackPair(params.source, params.sourceId);
-  const keyboard: InlineKeyboardButton[][] = [
-    [
-      { text: "✅ Approve", callback_data: approveData },
-      { text: "❌ Reject", callback_data: rejectData }
-    ]
-  ];
+  const replyMarkup = await buildApprovalKeyboardMarkup({
+    source: params.source,
+    sourceId: params.sourceId,
+    miniAppUrl: params.miniAppUrl,
+    includeMiniAppButton: params.includeMiniAppButton
+  });
 
-  if (params.includeMiniAppButton && params.miniAppUrl) {
-    const miniAppBtn = buildMiniAppButton(params.miniAppUrl, `${params.source}:${params.sourceId}`);
-    if (miniAppBtn) keyboard.push([miniAppBtn]);
-  }
-
-  const lines = [
-    `<b>🔔 Admin Approval Required</b>`,
-    `<b>Type:</b> ${escapeHtml(categoryBadge(params.category))}`,
-    `<b>Request:</b> ${escapeHtml(params.title)}`,
-    `<b>Requested By:</b> ${escapeHtml(params.requestedBy)}`
-  ];
-  if (params.description) {
-    lines.push(`<b>Notes:</b> ${escapeHtml(params.description)}`);
-  }
-  if (params.details && params.details.length > 0) {
-    for (const line of params.details) {
-      if (line.trim()) lines.push(escapeHtml(line));
-    }
-  }
-  lines.push(`<i>Ref: ${escapeHtml(`${params.source}:${params.sourceId}`)}</i>`);
+  const text = buildApprovalCardLines({
+    typeLabel: categoryBadge(params.category),
+    title: params.title,
+    requestedBy: params.requestedBy,
+    requestedByRole: params.requestedByRole,
+    description: params.description,
+    details: params.details
+  });
 
   return {
-    text: lines.join("\n"),
-    replyMarkup: { inline_keyboard: keyboard }
+    text,
+    replyMarkup
   };
 }
 
@@ -406,6 +462,7 @@ export async function sendTelegramApprovalAlert(params: {
   category: TelegramAlertCategory | "other";
   title: string;
   requestedBy: string;
+  requestedByRole?: string;
   description?: string;
   details?: string[];
 }): Promise<void> {

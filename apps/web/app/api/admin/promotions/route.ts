@@ -219,6 +219,8 @@ export async function POST(req: Request) {
       description: `${promotionType} - ${fromClass}${fromSection ? " " + fromSection : ""} → ${aggregateToClass}${aggregateToSection ? " " + aggregateToSection : ""}`,
       payload: { studentIds: foundIds, promotionIds, promotionType, fromClass, fromSection, toClass, toSection, feeBalanceCarryForward, academicYearId },
       requestedBy: token.uid,
+      requestedByName: token.name || token.email || "Admin",
+      requestedByRole: token.role || "admin",
       academicYearId
     });
 

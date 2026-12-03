@@ -156,11 +156,22 @@ export default function FaceAttendancePage() {
             <p className="text-sm font-medium text-[#7d86a8]">{pendingDevices} waiting for approval</p>
           </div>
           <div className="card p-4">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#7d86a8]">Status</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-[#7d86a8]">Master Feature Switch</p>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                  settings.enabled ? "bg-[#e6f8ef] text-[#0f8d52]" : "bg-[#eef0f7] text-[#4e5676]"
+                }`}
+              >
+                {settings.enabled ? "ON" : "OFF"}
+              </span>
+            </div>
             <p className={`mt-1 text-xl font-extrabold ${settings.enabled ? "text-[#0f8d52]" : "text-[#c83f4d]"}`}>
               {settings.enabled ? "Face attendance is ON" : "Face attendance is OFF"}
             </p>
-            <p className="text-sm font-medium text-[#7d86a8]">Model: {settings.modelVersion}</p>
+            <p className="text-xs font-medium text-[#7d86a8]">
+              {settings.enabled ? `Model: ${settings.modelVersion}` : "School uses eSSL Biometric logs while OFF"}
+            </p>
           </div>
         </div>
 
@@ -260,12 +271,20 @@ export default function FaceAttendancePage() {
               {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
               {saving ? "Saving..." : "Save face settings"}
             </button>
+            <Link
+              className={`btn-secondary ${!settings.enabled ? "pointer-events-none opacity-50" : ""}`}
+              href="/admin/face-attendance/kiosk"
+              aria-disabled={!settings.enabled}
+            >
+              <ScanFace size={16} />
+              Launch Web Face Kiosk
+            </Link>
             <Link className="btn-secondary" href="/admin/face-attendance/enroll">
               <ScanFace size={16} />
               Enroll teacher faces
             </Link>
             <span className="text-xs font-medium text-[#7d86a8]">
-              Enrollment is done on this office laptop with its webcam.
+              Enrollment &amp; Web Kiosk run in Chrome/Edge on office laptop or approved tablet.
             </span>
           </div>
         </div>

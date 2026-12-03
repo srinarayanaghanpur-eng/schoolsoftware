@@ -4,6 +4,7 @@ import { json, requireAdminOrPrincipal, resolveRole } from "@/lib/apiUtils";
 import { expireStalePayrollAccessRequests } from "@/lib/payrollAccess";
 import { roleHasPermission } from "@/lib/rbacAdmin";
 import { normalizeAlertCategory } from "@/lib/telegram/telegramBot";
+import { formatApprovalRequestTitle, formatRequesterWithRole, looksLikeRawId } from "@/lib/telegram/telegramFormatting";
 import type { TelegramAlertCategory, TelegramApprovalSource } from "@/lib/telegram/telegramTypes";
 
 export type UnifiedApprovalEntry = {
@@ -93,16 +94,24 @@ export async function GET(req: Request) {
       const reqType = String(d.requestType ?? "other");
       if (reqType === "promotion" && role !== "super_admin") return;
 
+      const cleanTitle = formatApprovalRequestTitle(d.title, reqType, payload);
+      const reqRole =
+        typeof payload.requestedByRole === "string"
+          ? payload.requestedByRole
+          : typeof payload.role === "string"
+            ? payload.role
+            : undefined;
+
       items.push({
         key: `approval:${doc.id}`,
         source: "approval",
         sourceId: doc.id,
         category: normalizeAlertCategory(reqType),
         status: normalizeStatus(d.status),
-        title: String(d.title || "Approval Request"),
+        title: cleanTitle,
         subtitle: `${reqType.replaceAll("_", " ")} · ${String(d.entityType || "")}`,
         description: String(d.description || d.notes || ""),
-        requestedBy: String(d.requestedByName || d.requestedBy || "Staff"),
+        requestedBy: formatRequesterWithRole(d.requestedByName || d.requestedBy || "Staff", reqRole),
         requestedAt: isoDate(d.requestedAt),
         reviewedBy: typeof d.reviewedByName === "string" ? d.reviewedByName : typeof d.reviewedBy === "string" ? d.reviewedBy : undefined,
         reviewedAt: isoDate(d.reviewedAt),
@@ -114,16 +123,20 @@ export async function GET(req: Request) {
 
     concessionsSnap?.docs.forEach((doc) => {
       const d = doc.data() as Record<string, unknown>;
+      const studentDisplay =
+        String(d.studentName || d.admissionNumber || "").trim() ||
+        (!looksLikeRawId(d.studentId) ? String(d.studentId || "").trim() : "") ||
+        "Student";
       items.push({
         key: `concession:${doc.id}`,
         source: "concession",
         sourceId: doc.id,
         category: "concession",
         status: normalizeStatus(d.status),
-        title: `Fee Concession — ${String(d.studentName || d.admissionNumber || d.studentId || "Student")}`,
+        title: `Fee Concession — ${studentDisplay}`,
         subtitle: `${String(d.concessionType || "Concession")}${d.class ? ` · Class ${String(d.class)}` : ""}`,
         description: String(d.reason || d.approvalNotes || ""),
-        requestedBy: String(d.requestedByName || d.userId || "Admin"),
+        requestedBy: formatRequesterWithRole(d.requestedByName || "Admin", typeof d.requestedByRole === "string" ? d.requestedByRole : undefined),
         requestedAt: isoDate(d.createdAt),
         reviewedBy: typeof d.approvedBy === "string" ? d.approvedBy : undefined,
         reviewedAt: isoDate(d.approvalDate),
@@ -134,16 +147,18 @@ export async function GET(req: Request) {
 
     payrollSnap?.docs.forEach((doc) => {
       const d = doc.data() as Record<string, unknown>;
+      const branchLabel = d.branchId === "default-branch" ? "Main Campus" : d.branchId;
+      const accName = String(d.accountantName || d.accountantEmail || "Accountant");
       items.push({
         key: `payroll_access:${doc.id}`,
         source: "payroll_access",
         sourceId: doc.id,
         category: "payroll_unlock",
         status: normalizeStatus(d.status),
-        title: `Payroll Unlock — ${String(d.accountantName || d.accountantEmail || d.accountantUserId || "Accountant")}`,
-        subtitle: [d.schoolId, d.branchId, d.dateKey].filter(Boolean).join(" · "),
+        title: `Payroll Unlock — ${accName}`,
+        subtitle: [branchLabel, d.dateKey].filter(Boolean).join(" · "),
         description: String(d.reason || d.adminNote || "Daily payroll unlock request"),
-        requestedBy: String(d.accountantName || d.accountantEmail || "Accountant"),
+        requestedBy: formatRequesterWithRole(accName, "accountant"),
         requestedAt: isoDate(d.requestedAt),
         reviewedBy: typeof d.decidedBy === "string" ? d.decidedBy : undefined,
         reviewedAt: isoDate(d.decidedAt),
@@ -154,8 +169,9 @@ export async function GET(req: Request) {
 
     passwordSnap?.docs.forEach((doc) => {
       const d = doc.data() as Record<string, unknown>;
-      const loginId = String(d.loginId || d.employeeId || doc.id);
+      const loginId = String(d.loginId || d.employeeId || "User");
       const name = String(d.teacherName || d.userName || loginId);
+      const targetRole = String(d.targetType || "") === "teacher" ? "teacher" : typeof d.userRole === "string" ? d.userRole : "staff";
       items.push({
         key: `password_reset:${doc.id}`,
         source: "password_reset",
@@ -165,7 +181,7 @@ export async function GET(req: Request) {
         title: `Password Override — ${name} (${loginId})`,
         subtitle: `${String(d.targetType || "user")} account reset`,
         description: String(d.adminNote || `Reset requested for ${loginId}`),
-        requestedBy: name,
+        requestedBy: formatRequesterWithRole(name, targetRole),
         requestedAt: isoDate(d.requestedAt),
         reviewedBy: typeof d.resolvedBy === "string" ? d.resolvedBy : undefined,
         reviewedAt: isoDate(d.resolvedAt),
@@ -175,7 +191,7 @@ export async function GET(req: Request) {
 
     leaveSnap?.docs.forEach((doc) => {
       const d = doc.data() as Record<string, unknown>;
-      const teacherName = String(d.teacherName || d.employeeId || d.teacherId || "Staff");
+      const teacherName = String(d.teacherName || d.employeeId || "Teacher");
       items.push({
         key: `leave_request:${doc.id}`,
         source: "leave_request",
@@ -185,7 +201,7 @@ export async function GET(req: Request) {
         title: `Leave Request — ${teacherName}`,
         subtitle: `${String(d.startDate || "")} to ${String(d.endDate || "")}`,
         description: String(d.reason || d.adminNote || ""),
-        requestedBy: teacherName,
+        requestedBy: formatRequesterWithRole(teacherName, "teacher"),
         requestedAt: isoDate(d.requestedAt),
         reviewedBy: typeof d.reviewedBy === "string" ? d.reviewedBy : undefined,
         reviewedAt: isoDate(d.reviewedAt),
@@ -197,16 +213,21 @@ export async function GET(req: Request) {
       const d = doc.data() as Record<string, unknown>;
       const entity = String(d.entity || "record").replaceAll("_", " ");
       const action = String(d.action || "edit").toUpperCase();
+      const targetDisplay = String(d.targetLabel || "").trim() || entity;
+      const requesterLabel = formatRequesterWithRole(
+        d.requestedByName || d.requestedBy || "Staff",
+        typeof d.requestedByRole === "string" ? d.requestedByRole : undefined
+      );
       items.push({
         key: `change_request:${doc.id}`,
         source: "change_request",
         sourceId: doc.id,
         category: "change_request",
         status: normalizeStatus(d.status),
-        title: `${action} ${entity} — ${String(d.entityId || "").slice(0, 12)}`,
-        subtitle: `Requested by ${String(d.requestedByName || d.requestedBy || "Staff")}`,
+        title: `${action} ${entity} — ${targetDisplay}`,
+        subtitle: `Requested by ${requesterLabel}`,
         description: String(d.note || `${action} approval for ${entity}`),
-        requestedBy: String(d.requestedByName || d.requestedBy || "Staff"),
+        requestedBy: requesterLabel,
         requestedAt: isoDate(d.createdAt),
         reviewedBy: typeof d.decidedByName === "string" ? d.decidedByName : typeof d.decidedBy === "string" ? d.decidedBy : undefined,
         reviewedAt: isoDate(d.decidedAt),

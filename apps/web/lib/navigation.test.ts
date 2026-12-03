@@ -84,3 +84,11 @@ test("FINANCE_MODULE_DIRECTORY surfaces all finance modules cleanly with distinc
   assert.equal(resolvePageTitle("/admin/finance/trial-balance", {}, adminNavigationGroups), "Trial Balance");
   assert.equal(resolvePageTitle("/admin/finance/deleted-bills", {}, adminNavigationGroups), "Deleted & Cancelled Bills");
 });
+
+test("resolveActiveNav routes staff directory, teachers, biometric logs, and face kiosk under staff", () => {
+  assert.deepEqual(resolveActiveNav("/admin/staff", adminNavigationGroups), { groupId: "staff", itemHref: "/admin/staff" });
+  assert.deepEqual(resolveActiveNav("/admin/teachers", adminNavigationGroups), { groupId: "staff", itemHref: "/admin/teachers" });
+  assert.deepEqual(resolveActiveNav("/admin/biometric", adminNavigationGroups), { groupId: "staff", itemHref: "/admin/biometric" });
+  assert.deepEqual(resolveActiveNav("/admin/face-attendance/kiosk", adminNavigationGroups), { groupId: "staff", itemHref: "/admin/face-attendance" });
+  assert.deepEqual(resolveActiveNav("/admin/recycle-bin", adminNavigationGroups), { groupId: "admin", itemHref: "/admin/recycle-bin" });
+});

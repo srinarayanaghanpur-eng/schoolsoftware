@@ -90,6 +90,27 @@ export function ApprovalList({ requestType }: { requestType?: string }) {
   useRefreshOnFocus(() => void fetchRequests(), 30_000);
 
   const handleReview = async (item: UnifiedItem, decision: "approved" | "rejected") => {
+    const actionLabel = decision === "approved" ? "Approve" : "Reject";
+    const consequenceHint =
+      decision === "approved" && item.category === "receipt_cancel"
+        ? "This marks the receipt cancelled immediately, deducts it from collections, and restores the student's pending fee balance."
+        : decision === "approved" && item.category === "password_override"
+          ? "This overwrites the account password immediately with a new temporary password."
+          : decision === "rejected"
+            ? "This closes the request as rejected across ERP and Telegram."
+            : "This applies the requested change immediately and locks this request across ERP and Telegram.";
+
+    const confirmed = await popup.confirm(
+      `${actionLabel} "${item.title}"?`,
+      `Requested by ${item.requestedBy}${typeof item.amount === "number" ? ` · ₹${item.amount.toLocaleString("en-IN")}` : ""}. ${consequenceHint}`,
+      {
+        okLabel: decision === "approved" ? "Confirm Approve" : "Confirm Reject",
+        cancelLabel: "Cancel",
+        danger: decision === "rejected"
+      }
+    );
+    if (!confirmed) return;
+
     setReviewingKey(item.key);
     setError(null);
     try {

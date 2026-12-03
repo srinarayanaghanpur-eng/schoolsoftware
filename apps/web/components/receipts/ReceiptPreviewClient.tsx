@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clipboard, Download, Link2, MessageCircle, Printer, Send } from "lucide-react";
+import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
 import type { DigitalFeeReceiptRecord } from "@/lib/receiptService";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { buildTemplateValues } from "@/lib/templatePlaceholders";
 import { useActiveTemplate } from "@/lib/useActiveTemplate";
+import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 import { ReceiptA4Page } from "./ReceiptA4Page";
 
 function formatINR(value: number) {
@@ -66,7 +69,8 @@ export function ReceiptPreviewClient({
   const [receiptUrl, setReceiptUrl] = useState("");
   const [hasAutoPrinted, setHasAutoPrinted] = useState(false);
   const [hasAutoDownloaded, setHasAutoDownloaded] = useState(false);
-  const { template: activeReceiptTemplate } = useActiveTemplate("fee_receipt");
+  const [useCustomTemplate, setUseCustomTemplate] = useState(true);
+  const { template: activeReceiptTemplate, isCustomOverride } = useActiveTemplate("fee_receipt");
   const receiptDocId = receipt?.id ?? "";
 
   useEffect(() => {
@@ -197,7 +201,7 @@ export function ReceiptPreviewClient({
   }
 
   return (
-    <div className={printOnly ? "min-h-screen bg-white" : "min-h-screen bg-[#f5f7fd] print:bg-white"}>
+    <div className={printOnly ? "min-h-screen bg-white print:min-h-0 print:h-auto" : "min-h-screen bg-[#f5f7fd] print:min-h-0 print:h-auto print:bg-white"}>
       {!printOnly && (
         <div className="no-print mx-auto flex max-w-[960px] flex-wrap items-center justify-between gap-3 px-4 py-5">
           <Link href={backHref} className="inline-flex items-center gap-2 text-sm font-bold text-[#3033a1] hover:underline">
@@ -208,6 +212,16 @@ export function ReceiptPreviewClient({
               <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#4e5676] ring-1 ring-[#dfe3f2]">
                 Template: {activeReceiptTemplate.name}
               </span>
+            )}
+            {isCustomOverride && activeReceiptTemplate && activeReceiptTemplate.format !== "docx" && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#3033a1] ring-1 ring-[#dfe3f2]">
+                <input
+                  type="checkbox"
+                  checked={useCustomTemplate}
+                  onChange={(e) => setUseCustomTemplate(e.target.checked)}
+                />
+                Use custom layout
+              </label>
             )}
             {canPrint && (
               <>
@@ -242,7 +256,36 @@ export function ReceiptPreviewClient({
           </div>
         </div>
       )}
-      <ReceiptA4Page receipt={receipt} />
+      {isCustomOverride && activeReceiptTemplate && activeReceiptTemplate.format !== "docx" && useCustomTemplate ? (
+        <div id="receipt-print-area" className="mx-auto max-w-[210mm] bg-white p-4 shadow-sm print:m-0 print:p-0 print:shadow-none">
+          <DocumentTemplateRenderer
+            template={activeReceiptTemplate}
+            values={buildTemplateValues({
+              receipt: {
+                ...receipt,
+                receiptNumber: receipt.receiptNumber || receipt.receiptNo,
+                amountPaid: receipt.totalPaid,
+                balanceDue: receipt.balanceDue,
+                paymentMethod: receipt.paymentMode,
+                paymentType: receipt.feeItems?.map((f) => f.type).filter(Boolean).join(", "),
+                paymentDate: receipt.paymentDate
+              },
+              student: {
+                studentName: receipt.studentName,
+                admissionNumber: receipt.admissionNo,
+                className: receipt.className,
+                section: receipt.section,
+                fatherName: receipt.parentName,
+                parentMobile: receipt.mobile,
+                academicYearName: receipt.academicYear
+              },
+              school: SCHOOL_CONTACT
+            })}
+          />
+        </div>
+      ) : (
+        <ReceiptA4Page receipt={receipt} />
+      )}
     </div>
   );
 }

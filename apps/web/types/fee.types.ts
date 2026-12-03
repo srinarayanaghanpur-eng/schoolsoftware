@@ -90,7 +90,9 @@ export interface Payment {
   receiptNumber?: string;
   remarks?: string;
   recordedBy: string;
-  status: 'pending' | 'completed';
+  status: 'pending' | 'completed' | 'cancellation_requested' | 'cancelled';
+  cancellationReason?: string;
+  cancellationRequestedByName?: string;
   createdAt: string;
   updatedAt: string;
 }

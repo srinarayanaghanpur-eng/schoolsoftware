@@ -5,7 +5,7 @@ import { enforceBodyLimit, errorMessage, json, requirePermission } from "@/lib/a
 import { writeAuditLog } from "@/lib/auditLog";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 import { getSchoolId } from "@/lib/schoolScope";
-import { clearTemplatesCache, sanitizeTemplateHtml, TEMPLATE_CATEGORIES } from "@/lib/templateUtils";
+import { clearTemplatesCache, isSafeTemplateImageDataUrl, sanitizeTemplateHtml, sanitizeVisualConfig, TEMPLATE_CATEGORIES, type TemplateCategory } from "@/lib/templateUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,8 @@ const COLLECTION = "document_templates";
 
 const patchTemplateSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  content: z.string().min(1).max(620 * 1024).optional(),
+  content: z.string().max(620 * 1024).optional(),
+  visualConfig: z.record(z.unknown()).optional(),
   isDefault: z.boolean().optional(),
   notes: z.string().trim().max(400).optional()
 });
@@ -71,6 +72,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!snap.exists) return json({ ok: false, error: "Template not found" }, { status: 404 });
 
     const current = snap.data() as Record<string, unknown>;
+    if (current.schoolId && String(current.schoolId) !== schoolId) {
+      return json({ ok: false, error: "Access denied" }, { status: 403 });
+    }
     const batch = db.batch();
 
     if (parsed.isDefault) {
@@ -98,7 +102,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (parsed.name !== undefined) updates.name = parsed.name;
     if (parsed.notes !== undefined) updates.notes = parsed.notes;
     if (parsed.isDefault !== undefined) updates.isDefault = parsed.isDefault;
+    if (parsed.visualConfig !== undefined) {
+      const cat = (TEMPLATE_CATEGORIES.includes(current.category as TemplateCategory)
+        ? current.category
+        : "certificate") as TemplateCategory;
+      updates.visualConfig = sanitizeVisualConfig(parsed.visualConfig, cat);
+    }
     if (parsed.content !== undefined) {
+      if (current.format === "image" && !isSafeTemplateImageDataUrl(parsed.content)) {
+        return json({ ok: false, error: "Image templates must be PNG, JPG, or WEBP images." }, { status: 400 });
+      }
       const safe = current.format === "html" ? sanitizeTemplateHtml(parsed.content) : parsed.content;
       updates.content = safe;
       updates.sizeBytes = Buffer.byteLength(safe, "utf8");
@@ -141,6 +154,10 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     if (!snap.exists) return json({ ok: false, error: "Template not found" }, { status: 404 });
 
     const data = snap.data() as Record<string, unknown>;
+    const schoolId = getSchoolId(auth);
+    if (data.schoolId && String(data.schoolId) !== schoolId) {
+      return json({ ok: false, error: "Access denied" }, { status: 403 });
+    }
     await ref.delete();
     clearTemplatesCache();
 

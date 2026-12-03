@@ -26,13 +26,16 @@ import {
   Clock,
   CreditCard,
   FileText,
+  Fingerprint,
   IndianRupee,
   Landmark,
   Layers,
   Loader2,
   Receipt,
   RefreshCw,
+  RotateCcw,
   ScrollText,
+  ShieldCheck,
   TrendingDown,
   TrendingUp,
   Users,
@@ -197,6 +200,14 @@ const DUES_REPORTS: ReportDefinition[] = [
     kind: "link",
     href: "/admin/finance/deleted-bills",
     icon: FileText
+  },
+  {
+    id: "recycle-bin",
+    label: "Recycle Bin & Undo",
+    description: "Restore cancelled receipts, rejected bills & inspect deletion trails.",
+    kind: "link",
+    href: "/admin/recycle-bin",
+    icon: RotateCcw
   }
 ];
 
@@ -858,6 +869,51 @@ export default function ReportsPage() {
   const [result, setResult] = useState<ReportResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [overview360, setOverview360] = useState<{
+    degraded: boolean;
+    snapshot: {
+      totalStudents: number;
+      teachingStaff: number;
+      driversCount: number;
+      supportStaff: number;
+      totalFee: number;
+      totalPaid: number;
+      totalDue: number;
+      collectionRatePct: number;
+      pendingApprovals: number;
+      cancelledPayments: number;
+      rejectedExpenses: number;
+      totalExams: number;
+      publishedExams: number;
+      biometricPunchesTotal: number;
+    };
+  } | null>(null);
+  const [loading360, setLoading360] = useState(false);
+
+  useEffect(() => {
+    if (!canViewReports) return;
+    let active = true;
+    setLoading360(true);
+    const params = new URLSearchParams();
+    if (selectedYear?.id) params.set("academicYearId", selectedYear.id);
+    adminApiRequest<{ ok: boolean; degraded?: boolean; snapshot?: NonNullable<typeof overview360>["snapshot"] }>(
+      `/api/admin/reports/overview-360?${params.toString()}`
+    )
+      .then((res) => {
+        if (active && res.snapshot) {
+          setOverview360({ degraded: Boolean(res.degraded), snapshot: res.snapshot });
+        }
+      })
+      .catch(() => {
+        // Non-blocking executive summary; individual report generators remain active.
+      })
+      .finally(() => {
+        if (active) setLoading360(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canViewReports, selectedYear?.id]);
 
   const reports = useMemo(() => categoryReports[category] ?? [], [category, categoryReports]);
   const selectableReports = useMemo(() => reports.filter((report) => report.kind !== "link"), [reports]);
@@ -993,14 +1049,14 @@ export default function ReportsPage() {
   return (
     <>
       <PageHeader
-        title="Reports"
-        description="Fee, dues, accounting, attendance, payroll and transport reports with academic-year and date filters."
+        title="Reports Hub 360°"
+        description="Unified cross-module intelligence across Fees, Dues, Accounting, Academics, Staff & Biometrics, Payroll, Transport, and Undo Audit."
       />
       <section className="space-y-5 p-4 md:p-7">
         <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
             <p className="text-sm font-extrabold text-[#1f2136]">Academic year</p>
-            <p className="mt-1 text-xs font-medium text-[#7d86a8]">Reports use this year unless a report period overrides it.</p>
+            <p className="mt-1 text-xs font-medium text-[#7d86a8]">Reports &amp; 360° KPIs use this year unless a report period overrides it.</p>
           </div>
           <select
             className="field max-w-xs"
@@ -1011,6 +1067,70 @@ export default function ReportsPage() {
             {years.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </div>
+
+        {canViewReports && (overview360 || loading360) && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Link href="/admin/staff" className="card p-4 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#7d86a8]">
+                <span>Campus Census (360°)</span>
+                <Users size={15} className="text-[#3033a1]" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-[#1f2136]">
+                {overview360 ? overview360.snapshot.totalStudents.toLocaleString("en-IN") : "—"} <span className="text-xs font-bold text-[#7d86a8]">Students</span>
+              </p>
+              <p className="mt-1 text-xs font-medium text-[#6f7898]">
+                {overview360
+                  ? `Teachers ${overview360.snapshot.teachingStaff} · Drivers ${overview360.snapshot.driversCount} · Office ${overview360.snapshot.supportStaff}`
+                  : "Loading campus strength..."}
+              </p>
+            </Link>
+
+            <Link href="/admin/finance/dues" className="card p-4 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#7d86a8]">
+                <span>Fee Recovery Health</span>
+                <IndianRupee size={15} className="text-emerald-600" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-[#1f2136]">
+                {overview360 ? `${overview360.snapshot.collectionRatePct}%` : "—"} <span className="text-xs font-bold text-[#7d86a8]">Collected</span>
+              </p>
+              <p className="mt-1 text-xs font-medium text-[#6f7898]">
+                {overview360
+                  ? `₹${overview360.snapshot.totalPaid.toLocaleString("en-IN")} paid · ₹${overview360.snapshot.totalDue.toLocaleString("en-IN")} due`
+                  : "Loading fee aggregates..."}
+              </p>
+            </Link>
+
+            <Link href="/admin/biometric" className="card p-4 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#7d86a8]">
+                <span>Academics &amp; Biometric</span>
+                <Fingerprint size={15} className="text-indigo-600" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-[#1f2136]">
+                {overview360 ? `${overview360.snapshot.publishedExams}/${overview360.snapshot.totalExams}` : "—"} <span className="text-xs font-bold text-[#7d86a8]">Exams</span>
+              </p>
+              <p className="mt-1 text-xs font-medium text-[#6f7898]">
+                {overview360
+                  ? `${overview360.snapshot.biometricPunchesTotal.toLocaleString("en-IN")} eSSL punches logged`
+                  : "Loading academic & punch counts..."}
+              </p>
+            </Link>
+
+            <Link href="/admin/recycle-bin" className="card p-4 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#7d86a8]">
+                <span>Approvals &amp; Undo Audit</span>
+                <ShieldCheck size={15} className="text-amber-600" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-[#1f2136]">
+                {overview360 ? overview360.snapshot.pendingApprovals : "—"} <span className="text-xs font-bold text-[#7d86a8]">Pending</span>
+              </p>
+              <p className="mt-1 text-xs font-medium text-[#6f7898]">
+                {overview360
+                  ? `${overview360.snapshot.cancelledPayments} cancelled receipts · ${overview360.snapshot.rejectedExpenses} rejected bills`
+                  : "Loading governance counters..."}
+              </p>
+            </Link>
+          </div>
+        )}
 
         {!selectedYear?.id && (
           <div className="card p-5 text-sm font-semibold text-[#7d86a8]">

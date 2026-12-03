@@ -5,6 +5,7 @@ import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 import { writeAuditLog } from "@/lib/auditLog";
 import { buildTeacherAuthProfile, makeTeacherDocumentId } from "@/lib/teacherAdmin";
 import { normalizeAlertCategory, sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole, looksLikeRawId } from "@/lib/telegram/telegramFormatting";
 import type { ApprovalRequest, ApprovalStatus } from "@sri-narayana/shared";
 
 type CreateApprovalParams = {
@@ -15,16 +16,49 @@ type CreateApprovalParams = {
   description?: string;
   requestedBy: string;
   requestedByName?: string;
+  requestedByRole?: string;
   payload?: Record<string, unknown>;
   branch?: string;
   academicYearId?: string;
   skipTelegramAlert?: boolean;
 };
 
+async function resolveRequesterDisplay(params: CreateApprovalParams): Promise<{ nameWithRole: string; role: string }> {
+  const db = adminDb();
+  let rawName = (params.requestedByName ?? "").trim();
+  let role = (params.requestedByRole ?? "").trim();
+
+  const payloadRole = typeof params.payload?.requestedByRole === "string"
+    ? params.payload.requestedByRole
+    : typeof params.payload?.role === "string"
+      ? params.payload.role
+      : "";
+  if (!role && payloadRole) role = payloadRole.trim();
+
+  if (params.requestedBy && params.requestedBy !== "public" && (!rawName || looksLikeRawId(rawName) || !role)) {
+    const userSnap = await db.collection("users").doc(params.requestedBy).get().catch(() => null);
+    if (userSnap?.exists) {
+      const userData = (userSnap.data() ?? {}) as Record<string, unknown>;
+      if (!rawName || looksLikeRawId(rawName)) {
+        rawName = String(userData.displayName || userData.name || userData.employeeId || "").trim();
+      }
+      if (!role && typeof userData.role === "string") {
+        role = userData.role.trim();
+      }
+    }
+  }
+
+  return {
+    nameWithRole: formatRequesterWithRole(rawName || (params.requestedBy === "public" ? "Applicant" : "Staff"), role || "admin"),
+    role: role || "admin"
+  };
+}
+
 export async function createApprovalRequest(params: CreateApprovalParams): Promise<string> {
   const db = adminDb();
   const docRef = db.collection("approval_requests").doc();
   const now = new Date().toISOString();
+  const resolved = await resolveRequesterDisplay(params);
 
   const request: ApprovalRequest = {
     requestType: params.requestType,
@@ -33,10 +67,13 @@ export async function createApprovalRequest(params: CreateApprovalParams): Promi
     title: params.title,
     description: params.description,
     requestedBy: params.requestedBy,
-    requestedByName: params.requestedByName,
+    requestedByName: resolved.nameWithRole,
     requestedAt: now,
     status: "pending",
-    payload: params.payload,
+    payload: {
+      ...(params.payload ?? {}),
+      ...(resolved.role ? { requestedByRole: resolved.role } : {})
+    },
     branch: params.branch,
     academicYearId: params.academicYearId
   };
@@ -52,7 +89,7 @@ export async function createApprovalRequest(params: CreateApprovalParams): Promi
     entityType: params.entityType,
     entityId: params.entityId,
     actorId: params.requestedBy,
-    actorRole: "admin",
+    actorRole: resolved.role,
     newValues: cleanRequest as unknown as Record<string, unknown>,
     approvalId: docRef.id,
     branch: params.branch,
@@ -70,7 +107,7 @@ export async function createApprovalRequest(params: CreateApprovalParams): Promi
       sourceId: docRef.id,
       category: normalizeAlertCategory(params.requestType),
       title: params.title,
-      requestedBy: params.requestedByName || params.requestedBy,
+      requestedBy: resolved.nameWithRole,
       description: params.description,
       details
     });

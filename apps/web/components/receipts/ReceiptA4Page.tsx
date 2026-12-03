@@ -182,6 +182,14 @@ export function ReceiptA4Page({ receipt }: { receipt: DigitalFeeReceiptRecord })
             size: A4 portrait;
             margin: 8mm;
           }
+          html, body {
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            background: #fff !important;
+          }
           body * {
             visibility: hidden;
           }
@@ -190,15 +198,22 @@ export function ReceiptA4Page({ receipt }: { receipt: DigitalFeeReceiptRecord })
             visibility: visible;
           }
           #receipt-print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            min-height: auto;
-            margin: 0;
-            padding: 0;
+            position: static !important;
+            left: auto !important;
+            top: auto !important;
+            width: 100% !important;
+            min-height: 0 !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
           }
-          .no-print {
+          .no-print,
+          nav,
+          aside,
+          header,
+          footer {
             display: none !important;
           }
           .receipt-a4-page {

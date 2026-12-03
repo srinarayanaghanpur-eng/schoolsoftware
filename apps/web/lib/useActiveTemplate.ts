@@ -67,7 +67,11 @@ export function useActiveTemplate(category: TemplateCategory) {
     };
   }, [category]);
 
-  const isCustomOverride = Boolean(template && !template.isBuiltIn);
+  const isCustomOverride = Boolean(
+    template &&
+      !template.isBuiltIn &&
+      (template.format === "html" || template.format === "image" || template.format === "visual")
+  );
   const renderHtml = (values: Record<string, string>) => {
     if (!template || template.format !== "html" || !template.content) return "";
     return applyTemplatePlaceholders(template.content, values);

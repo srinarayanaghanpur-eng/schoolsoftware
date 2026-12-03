@@ -1,12 +1,15 @@
 "use client";
 
+import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
 import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES, SECTION_OPTIONS } from "@/lib/studentClasses";
 import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { buildTemplateValues } from "@/lib/templatePlaceholders";
 import { useActiveTemplate } from "@/lib/useActiveTemplate";
+import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 import { Download, IdCard, Printer, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -124,7 +127,8 @@ export default function IdCardsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [printRequest, setPrintRequest] = useState<{ people: CardPerson[]; token: number; mode?: "print" | "pdf" } | null>(null);
-  const { template: activeIdCardTemplate } = useActiveTemplate("id_card");
+  const [useCustomTemplate, setUseCustomTemplate] = useState(true);
+  const { template: activeIdCardTemplate, isCustomOverride } = useActiveTemplate("id_card");
 
   async function loadStudents() {
     setLoading(true);
@@ -318,6 +322,12 @@ export default function IdCardsPage() {
               Template: {activeIdCardTemplate.name}
             </span>
           )}
+          {isCustomOverride && activeIdCardTemplate && activeIdCardTemplate.format !== "docx" && (
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-[#3033a1]">
+              <input type="checkbox" checked={useCustomTemplate} onChange={(e) => setUseCustomTemplate(e.target.checked)} />
+              Use custom card layout
+            </label>
+          )}
           <span className="text-xs text-stone-500">Click any card below to open print preview. CR80 cards print 9 per A4 page.</span>
         </div>
 
@@ -353,8 +363,14 @@ export default function IdCardsPage() {
               <div className="flex flex-wrap gap-4 overflow-x-auto">
                 {previewPeople.map((person) => (
                   <button key={person.id} type="button" className="np-preview-pair" onClick={() => printPeople([person])} title="Print this card">
-                    <VendorIdCard person={person} side="front" />
-                    <VendorIdCard person={person} side="back" />
+                    {isCustomOverride && activeIdCardTemplate && activeIdCardTemplate.format !== "docx" && useCustomTemplate ? (
+                      <CustomIdCard person={person} template={activeIdCardTemplate} />
+                    ) : (
+                      <>
+                        <VendorIdCard person={person} side="front" />
+                        <VendorIdCard person={person} side="back" />
+                      </>
+                    )}
                   </button>
                 ))}
               </div>
@@ -365,14 +381,65 @@ export default function IdCardsPage() {
 
         <div id="id-card-print-root" className="np-print-root">
           <div id="id-card-print-grid">
-            {printRequest?.people.flatMap((person) => [
-              <VendorIdCard key={`${person.id}-front`} person={person} side="front" />,
-              <VendorIdCard key={`${person.id}-back`} person={person} side="back" />
-            ])}
+            {printRequest?.people.flatMap((person) =>
+              isCustomOverride && activeIdCardTemplate && activeIdCardTemplate.format !== "docx" && useCustomTemplate
+                ? [<CustomIdCard key={`${person.id}-custom`} person={person} template={activeIdCardTemplate} />]
+                : [
+                    <VendorIdCard key={`${person.id}-front`} person={person} side="front" />,
+                    <VendorIdCard key={`${person.id}-back`} person={person} side="back" />
+                  ]
+            )}
           </div>
         </div>
       </section>
     </>
+  );
+}
+
+function CustomIdCard({
+  person,
+  template
+}: {
+  person: CardPerson;
+  template: Parameters<typeof DocumentTemplateRenderer>[0]["template"];
+}) {
+  return (
+    <div className="np-id-card" style={{ boxShadow: "none" }}>
+      <DocumentTemplateRenderer
+        template={template}
+        photoUrl={person.photo}
+        values={buildTemplateValues({
+          student:
+            person.kind === "student"
+              ? {
+                  studentName: person.name,
+                  fatherName: person.father,
+                  className: person.className,
+                  admissionNumber: person.admissionNumber,
+                  dateOfBirth: person.dob,
+                  parentMobile: person.mobile,
+                  address: person.address,
+                  bloodGroup: person.bloodGroup,
+                  busRoute: person.route
+                }
+              : {
+                  studentName: person.name,
+                  admissionNumber: person.employeeId,
+                  className: person.designation,
+                  parentMobile: person.mobile,
+                  bloodGroup: person.bloodGroup
+                },
+          staff:
+            person.kind === "staff"
+              ? {
+                  employeeId: person.employeeId,
+                  designation: person.designation
+                }
+              : undefined,
+          school: SCHOOL_CONTACT
+        })}
+      />
+    </div>
   );
 }
 

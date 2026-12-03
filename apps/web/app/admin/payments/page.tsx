@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { CheckCircle2, Plus, Printer, XCircle } from "lucide-react";
+import { useMemo, useState, useEffect } from "react";
+import { CheckCircle2, Plus, Printer, Search, Wallet, XCircle } from "lucide-react";
 import { Payment } from "@/types/fee.types";
 import { DatePicker } from "@/components/DatePicker";
 import { FeeStatusBadge, PaymentMethodBadge } from "@/components/FeeComponents";
@@ -9,10 +9,12 @@ import { PageHeader } from "@/components/PageHeader";
 import OverlayPortal from "@/components/OverlayPortal";
 import { usePopup } from "@/components/CenterPopup";
 import { PaginationControls } from "@/components/PaginationControls";
+import { StudentFeeLedgerDrawer } from "@/components/StudentFeeLedgerDrawer";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { openInternalRoute } from "@/lib/desktopBridge";
+import { computePaymentsPageStats } from "@/lib/feeLedgerHelpers";
 import { UpiQr, DEFAULT_UPI_ID, DEFAULT_UPI_PAYEE_NAME } from "@/components/UpiQr";
 import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
 import { useClassSections } from "@/lib/useClassSections";
@@ -100,6 +102,8 @@ export default function PaymentsPage() {
   const [filterClass, setFilterClass] = useState("");
   const [filterSection, setFilterSection] = useState("");
   const [filterMethod, setFilterMethod] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [filterSearch, setFilterSearch] = useState("");
   const [filterStudentId, setFilterStudentId] = useState("");
   const [filterDateFrom, setFilterDateFrom] = useState("");
   const [filterDateTo, setFilterDateTo] = useState("");
@@ -111,6 +115,8 @@ export default function PaymentsPage() {
     : Array.from(new Set(Object.values(sectionsByClass).flat())).sort();
   const toast = usePopup();
   const [showForm, setShowForm] = useState(false);
+  const [ledgerStudentId, setLedgerStudentId] = useState<string | null>(null);
+  const [collectStudentId, setCollectStudentId] = useState<string>("");
   const [cancelTarget, setCancelTarget] = useState<Payment | null>(null);
 
   useEffect(() => {
@@ -136,10 +142,10 @@ export default function PaymentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedYear?.id]);
   useRefreshOnFocus(() => {
-    if (selectedYear?.id) fetchPayments();
+    if (selectedYear?.id) fetchPayments({ fresh: true });
   });
 
-  const fetchPayments = async (options: { cursor?: string | null; page?: number } = {}) => {
+  const fetchPayments = async (options: { cursor?: string | null; page?: number; fresh?: boolean } = {}) => {
     if (!selectedYear?.id) {
       setPayments([]);
       setLoading(false);
@@ -157,10 +163,15 @@ export default function PaymentsPage() {
       if (filterSection) params.set("sectionId", filterSection);
       if (filterStudentId) params.set("studentId", filterStudentId);
       if (filterMethod) params.set("paymentMode", filterMethod);
+      if (filterStatus) params.set("status", filterStatus);
       if (filterDateFrom) params.set("dateFrom", filterDateFrom);
       if (filterDateTo) params.set("dateTo", filterDateTo);
       if (targetCursor) params.set("cursor", targetCursor);
-      const data = await adminApiRequest<{ success?: boolean; data: Payment[]; nextCursor?: string | null; hasMore?: boolean }>(`/api/admin/payments?${params}`);
+      const data = await adminApiRequest<{ success?: boolean; data: Payment[]; nextCursor?: string | null; hasMore?: boolean }>(
+        `/api/admin/payments?${params}`,
+        undefined,
+        options.fresh ? { fresh: true } : undefined
+      );
       setPayments(data.data ?? []);
       setNextCursor(data.nextCursor ?? null);
       setHasMore(Boolean(data.hasMore));
@@ -207,7 +218,7 @@ export default function PaymentsPage() {
       toast.success(result.message || "Cancellation request submitted for approval.");
       setCancelTarget(null);
       setCancelReason("");
-      fetchPayments({ page: currentPage, cursor: pageCursors[currentPage] ?? null });
+      fetchPayments({ page: currentPage, cursor: pageCursors[currentPage] ?? null, fresh: true });
     } catch (err) {
       toast.error("Failed to cancel receipt.", err instanceof Error ? err.message : undefined);
     } finally {
@@ -215,18 +226,33 @@ export default function PaymentsPage() {
     }
   };
 
-  const totalCollected = payments
-    .filter((p) => p.status === "completed")
-    .reduce((sum, p) => sum + p.amountPaid, 0);
+  const pageStats = useMemo(() => computePaymentsPageStats(payments), [payments]);
+
+  const visiblePayments = useMemo(() => {
+    const q = filterSearch.trim().toLowerCase();
+    if (!q) return payments;
+    return payments.filter(
+      (p) =>
+        (p.studentName || "").toLowerCase().includes(q) ||
+        (p.admissionNumber || "").toLowerCase().includes(q) ||
+        (p.receiptNumber || "").toLowerCase().includes(q)
+    );
+  }, [filterSearch, payments]);
 
   return (
     <>
       <PageHeader
-        title="Fee Payments"
-        description="Record and manage fee payments from students."
+        title="Fee Payments & Receipts"
+        description="Record payments, inspect receipts, and open any student's full fee ledger."
         action={
           canRecordPayment ? (
-            <button onClick={() => setShowForm(!showForm)} className="btn-primary">
+            <button
+              onClick={() => {
+                setCollectStudentId("");
+                setShowForm(!showForm);
+              }}
+              className="btn-primary"
+            >
               <Plus size={18} />
               Record Payment
             </button>
@@ -235,19 +261,25 @@ export default function PaymentsPage() {
       />
 
       <section className="space-y-5 p-4 md:p-7">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="card p-5">
             <p className="text-sm font-semibold text-[#7d86a8]">Page Receipts</p>
-            <p className="mt-3 text-[32px] font-extrabold leading-none text-[#1b1d32]">{payments.length}</p>
+            <p className="mt-3 text-[28px] font-extrabold leading-none text-[#1b1d32]">{visiblePayments.length}</p>
           </div>
           <div className="card p-5">
-            <p className="text-sm font-semibold text-[#7d86a8]">Page Collected</p>
-            <p className="mt-3 text-[32px] font-extrabold leading-none text-[#1b1d32]">₹{totalCollected.toLocaleString("en-IN")}</p>
+            <p className="text-sm font-semibold text-[#7d86a8]">Completed Collected</p>
+            <p className="mt-3 text-[28px] font-extrabold leading-none text-[#13a961]">₹{pageStats.completedTotal.toLocaleString("en-IN")}</p>
           </div>
           <div className="card p-5">
-            <p className="text-sm font-semibold text-[#7d86a8]">Average Page Receipt</p>
-            <p className="mt-3 text-[32px] font-extrabold leading-none text-[#1b1d32]">
-              ₹{payments.length > 0 ? Math.round(totalCollected / payments.length).toLocaleString("en-IN") : "0"}
+            <p className="text-sm font-semibold text-[#7d86a8]">Average Receipt</p>
+            <p className="mt-3 text-[28px] font-extrabold leading-none text-[#1b1d32]">
+              ₹{Math.round(pageStats.averageCompleted).toLocaleString("en-IN")}
+            </p>
+          </div>
+          <div className="card p-5">
+            <p className="text-sm font-semibold text-[#7d86a8]">Pending Cancel Requests</p>
+            <p className={`mt-3 text-[28px] font-extrabold leading-none ${pageStats.pendingCancelCount > 0 ? "text-[#d79418]" : "text-[#1b1d32]"}`}>
+              {pageStats.pendingCancelCount}
             </p>
           </div>
         </div>
@@ -257,16 +289,31 @@ export default function PaymentsPage() {
             <h3 className="mb-4 text-lg font-bold text-[#1f2136]">Record New Payment</h3>
             <PaymentForm
               academicYearId={selectedYear?.id ?? ""}
-              initialStudentId={filterStudentId || undefined}
+              initialStudentId={collectStudentId || filterStudentId || undefined}
               onSuccess={() => {
-                fetchPayments({ page: 0, cursor: null });
+                fetchPayments({ page: 0, cursor: null, fresh: true });
               }}
-              onCancel={() => setShowForm(false)}
+              onCancel={() => {
+                setShowForm(false);
+                setCollectStudentId("");
+              }}
             />
           </div>
         )}
 
         <div className="card flex flex-wrap items-end gap-3 p-4">
+          <label className="min-w-[200px] flex-1 text-xs font-semibold text-[#7d86a8]">
+            Quick Search
+            <div className="relative mt-1">
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7d86a8]" />
+              <input
+                className="field !pl-9"
+                placeholder="Receipt #, student name, admission no…"
+                value={filterSearch}
+                onChange={(e) => setFilterSearch(e.target.value)}
+              />
+            </div>
+          </label>
           <label className="text-xs font-semibold text-[#7d86a8]">
             Class
             <select className="field mt-1" value={filterClass} onChange={(e) => setFilterClass(e.target.value)}>
@@ -295,6 +342,15 @@ export default function PaymentsPage() {
             </select>
           </label>
           <label className="text-xs font-semibold text-[#7d86a8]">
+            Status
+            <select className="field mt-1" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+              <option value="">Active (Default)</option>
+              <option value="completed">Completed</option>
+              <option value="cancellation_requested">Cancel Pending</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-[#7d86a8]">
             From
             <div className="mt-1"><DatePicker value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} /></div>
           </label>
@@ -302,10 +358,7 @@ export default function PaymentsPage() {
             To
             <div className="mt-1"><DatePicker value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} /></div>
           </label>
-          <span className="inline-flex h-10 items-center rounded-xl border border-[#dfe3f1] bg-[#f7f8fd] px-3 text-sm font-bold text-[#303247]">
-            25 / page
-          </span>
-          <button type="button" className="btn-secondary" onClick={() => fetchPayments({ page: 0, cursor: null })} disabled={loading}>
+          <button type="button" className="btn-primary" onClick={() => fetchPayments({ page: 0, cursor: null, fresh: true })} disabled={loading}>
             Apply
           </button>
           <button
@@ -316,6 +369,8 @@ export default function PaymentsPage() {
               setFilterSection("");
               setFilterStudentId("");
               setFilterMethod("");
+              setFilterStatus("");
+              setFilterSearch("");
               setFilterDateFrom("");
               setFilterDateTo("");
             }}
@@ -324,60 +379,162 @@ export default function PaymentsPage() {
           </button>
         </div>
 
+        {/* High-Density Payments DataTable (Desktop) + Compact Cards (Mobile) */}
         <div className="space-y-3">
           {loading ? (
-            <div className="card py-8 text-center text-sm font-medium text-[#7d86a8]">Loading...</div>
-          ) : payments.length === 0 ? (
-            <div className="card py-8 text-center text-sm font-medium text-[#7d86a8]">
-              No payments recorded yet. Record your first payment to get started.
+            <div className="card py-10 text-center text-sm font-medium text-[#7d86a8]">Loading payments…</div>
+          ) : visiblePayments.length === 0 ? (
+            <div className="card py-10 text-center text-sm font-medium text-[#7d86a8]">
+              No matching payment receipts found. Adjust filters or record a payment.
             </div>
           ) : (
-            payments.map((payment) => (
-              <div key={payment.id} className="card p-4 transition duration-200 hover:-translate-y-0.5 hover:border-[#c7caf0]">
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-                  <div>
-                    <p className="text-xs font-semibold text-[#7d86a8]">Student</p>
-                    <p className="mt-1 text-sm font-bold text-[#1f2136]">{payment.studentName || payment.studentId}</p>
-                    <p className="text-xs font-medium text-[#7d86a8]">{payment.admissionNumber || "Online payment"}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#7d86a8]">Amount</p>
-                    <p className="mt-1 text-sm font-extrabold text-[#13a961]">₹{payment.amountPaid.toLocaleString("en-IN")}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#7d86a8]">Method</p>
-                    <div className="mt-1"><PaymentMethodBadge method={payment.paymentMethod} /></div>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#7d86a8]">Date</p>
-                    <p className="mt-1 text-sm font-semibold text-[#303247]">{formatPaymentDate(payment.paymentDate ?? payment.createdAt)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#7d86a8]">Status</p>
-                    <div className="mt-1"><FeeStatusBadge status={payment.status} size="sm" /></div>
-                  </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2 border-t border-[#edf0f7] pt-3">
-                  <a
-                    href={`/receipts/print/${payment.receiptId || payment.id}`}
-                    target="_blank"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#eeefff] px-3 py-1.5 text-xs font-bold text-[#3033a1] hover:bg-[#e3e5ff]"
-                  >
-                    <Printer size={14} />
-                    Print Receipt
-                  </a>
-                  {canCancelPayment && payment.status === "completed" && (
-                    <button
-                      onClick={() => { setCancelTarget(payment); setCancelReason(""); }}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#ffebed] px-3 py-1.5 text-xs font-bold text-[#ed515d] hover:bg-[#ffd5da]"
-                    >
-                      <XCircle size={14} />
-                      Cancel
-                    </button>
-                  )}
-                </div>
+            <>
+              <div className="card hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[820px] text-left text-xs">
+                  <thead className="border-b border-[#edf0f7] bg-[#f8f9fd] text-[11px] font-extrabold uppercase tracking-wider text-[#7d86a8]">
+                    <tr>
+                      <th className="px-4 py-3">Receipt #</th>
+                      <th className="px-4 py-3">Student</th>
+                      <th className="px-4 py-3">Fee Head</th>
+                      <th className="px-4 py-3">Method</th>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3 text-right">Amount</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf0f7]">
+                    {visiblePayments.map((payment) => (
+                      <tr key={payment.id} className="transition hover:bg-[#f9faff]">
+                        <td className="px-4 py-3 font-mono font-extrabold text-[#3033a1]">
+                          {payment.receiptNumber ? `#${payment.receiptNumber}` : "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => setLedgerStudentId(payment.studentId)}
+                            className="text-left group"
+                            title="Open student fee ledger"
+                          >
+                            <span className="block font-bold text-[#1f2136] group-hover:text-[#3033a1] group-hover:underline">
+                              {payment.studentName || "Student"}
+                            </span>
+                            <span className="block text-[11px] font-medium text-[#7d86a8]">
+                              {payment.admissionNumber || "Online payment"}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 font-semibold capitalize text-[#475067]">
+                          {String(payment.paymentType || payment.feeType || "tuition").replaceAll("_", " ")}
+                        </td>
+                        <td className="px-4 py-3">
+                          <PaymentMethodBadge method={payment.paymentMethod} />
+                        </td>
+                        <td className="px-4 py-3 font-medium text-[#303247]">
+                          {formatPaymentDate(payment.paymentDate ?? payment.createdAt)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-extrabold tabular-nums text-[#13a961]">
+                          ₹{payment.amountPaid.toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-3">
+                          <FeeStatusBadge status={payment.status} size="sm" />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setLedgerStudentId(payment.studentId)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#dfe3f2] bg-white px-2.5 py-1 text-[11px] font-bold text-[#303247] hover:bg-[#f4f5fc]"
+                              title="Open full student ledger"
+                            >
+                              <Wallet size={12} /> Ledger
+                            </button>
+                            {payment.status !== "cancelled" && payment.status !== "cancellation_requested" && (
+                              <>
+                                <a
+                                  href={`/receipts/print/${payment.receiptId || payment.id}`}
+                                  target="_blank"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#eeefff] px-2.5 py-1 text-[11px] font-bold text-[#3033a1] hover:bg-[#e3e5ff]"
+                                >
+                                  <Printer size={12} /> Print
+                                </a>
+                                {canCancelPayment && payment.status === "completed" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => { setCancelTarget(payment); setCancelReason(""); }}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[#ffebed] px-2.5 py-1 text-[11px] font-bold text-[#ed515d] hover:bg-[#ffd5da]"
+                                  >
+                                    <XCircle size={12} /> Cancel
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))
+
+              <div className="space-y-3 md:hidden">
+                {visiblePayments.map((payment) => (
+                  <div key={payment.id} className="card p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setLedgerStudentId(payment.studentId)}
+                          className="text-left text-sm font-bold text-[#1f2136] hover:text-[#3033a1] hover:underline"
+                        >
+                          {payment.studentName || "Student"}
+                        </button>
+                        <p className="text-xs text-[#7d86a8]">
+                          {[payment.receiptNumber ? `#${payment.receiptNumber}` : null, payment.admissionNumber]
+                            .filter(Boolean)
+                            .join(" · ") || "Online payment"}
+                        </p>
+                      </div>
+                      <FeeStatusBadge status={payment.status} size="sm" />
+                    </div>
+                    <div className="mt-3 flex items-center justify-between text-xs">
+                      <span className="text-base font-extrabold text-[#13a961]">₹{payment.amountPaid.toLocaleString("en-IN")}</span>
+                      <PaymentMethodBadge method={payment.paymentMethod} />
+                      <span className="font-medium text-[#7d86a8]">{formatPaymentDate(payment.paymentDate ?? payment.createdAt)}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-[#edf0f7] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setLedgerStudentId(payment.studentId)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#dfe3f2] bg-white px-2.5 py-1 text-xs font-bold text-[#303247]"
+                      >
+                        <Wallet size={13} /> Ledger
+                      </button>
+                      {payment.status !== "cancelled" && payment.status !== "cancellation_requested" && (
+                        <>
+                          <a
+                            href={`/receipts/print/${payment.receiptId || payment.id}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#eeefff] px-2.5 py-1 text-xs font-bold text-[#3033a1]"
+                          >
+                            <Printer size={13} /> Print
+                          </a>
+                          {canCancelPayment && payment.status === "completed" && (
+                            <button
+                              type="button"
+                              onClick={() => { setCancelTarget(payment); setCancelReason(""); }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#ffebed] px-2.5 py-1 text-xs font-bold text-[#ed515d]"
+                            >
+                              <XCircle size={13} /> Cancel
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
           {(payments.length > 0 || currentPage > 0 || hasMore) && (
             <div className="card overflow-hidden">
@@ -397,6 +554,25 @@ export default function PaymentsPage() {
           )}
         </div>
       </section>
+
+      <StudentFeeLedgerDrawer
+        studentId={ledgerStudentId}
+        academicYearId={selectedYear?.id}
+        canCollect={canRecordPayment}
+        canCancel={canCancelPayment}
+        onClose={() => setLedgerStudentId(null)}
+        onCollectFee={(sid) => {
+          setLedgerStudentId(null);
+          setCollectStudentId(sid);
+          setShowForm(true);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onCancelPayment={(payment) => {
+          setLedgerStudentId(null);
+          setCancelTarget(payment);
+          setCancelReason("");
+        }}
+      />
 
       {cancelTarget && (
         <OverlayPortal>
@@ -560,20 +736,6 @@ function PaymentForm({
 
   const selectedStudent = students.find((student) => student.id === studentId);
 
-  useEffect(() => {
-    if (!studentId) { setStudentFeeHeads(null); return; }
-    setStudentFeeHeads(null);
-    adminApiRequest<{ success: boolean; data?: Record<string, unknown> }>(
-      `/api/admin/students/${encodeURIComponent(studentId)}`
-    ).then((result) => {
-      const heads = result.data?.feeHeads as FeeHeadOption[] | undefined;
-      if (heads && heads.length > 0) {
-        setStudentFeeHeads(heads);
-        setPaymentType(heads[0]!.name.toLowerCase().replace(/\s+/g, "_"));
-      }
-    }).catch(() => {});
-  }, [studentId]);
-
   const [liveBalance, setLiveBalance] = useState<number | null>(null);
   const [liveFeeStatus, setLiveFeeStatus] = useState<string | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
@@ -581,28 +743,35 @@ function PaymentForm({
 
   useEffect(() => {
     if (!studentId) {
+      setStudentFeeHeads(null);
       setLiveBalance(null);
       setLiveFeeStatus(null);
       return;
     }
+    setStudentFeeHeads(null);
     setBalanceLoading(true);
-    adminApiRequest<{ success: boolean; data?: Record<string, unknown> }>(
-      `/api/admin/students/${encodeURIComponent(studentId)}`,
+    const qs = academicYearId ? `?academicYearId=${encodeURIComponent(academicYearId)}` : "";
+    adminApiRequest<{ ok?: boolean; summary?: { feeHeads?: FeeHeadOption[]; totalFeesDue?: number; feeStatus?: string } }>(
+      `/api/admin/finance/student-ledger/${encodeURIComponent(studentId)}${qs}`,
       undefined,
       { fresh: true }
     )
       .then((result) => {
-        const data = result.data;
-        if (!data) return;
-        const due = Math.max(0, Number(data.totalFeesDue ?? 0));
-        const status = String(data.feeStatus || "pending");
+        const s = result.summary;
+        if (!s) return;
+        const heads = s.feeHeads;
+        if (heads && heads.length > 0) {
+          setStudentFeeHeads(heads);
+          setPaymentType(heads[0]!.name.toLowerCase().replace(/\s+/g, "_"));
+        }
+        const due = Math.max(0, Number(s.totalFeesDue ?? 0));
         setLiveBalance(due);
-        setLiveFeeStatus(status);
+        setLiveFeeStatus(String(s.feeStatus || "pending"));
         setAmount((prev) => (!prev && due > 0 ? String(due) : prev));
       })
       .catch(() => undefined)
       .finally(() => setBalanceLoading(false));
-  }, [studentId, balanceRefreshKey]);
+  }, [academicYearId, studentId, balanceRefreshKey]);
 
   const isPaidInFull = liveFeeStatus === "paid" || (liveBalance !== null && liveBalance <= 0 && Number(selectedStudent?.totalFeesPaid ?? 0) > 0);
 

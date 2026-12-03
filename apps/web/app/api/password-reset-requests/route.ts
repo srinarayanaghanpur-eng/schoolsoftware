@@ -5,6 +5,7 @@ import { enforceBodyLimit } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { verifyAppCheckRequest } from "@/lib/security/appCheckAndMfa";
 import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 
 const GENERIC_SUCCESS = "If an account exists for this Login ID, a password request has been sent to admin.";
 
@@ -97,14 +98,17 @@ export async function POST(req: Request) {
       });
     });
 
+    const resetRole = teacherDoc ? "teacher" : (isValidRole(user?.role) ? user.role : "staff");
+    const resetName = String(teacher?.fullName || user?.displayName || normalizedLoginId);
+
     await sendTelegramApprovalAlert({
       source: "password_reset",
       sourceId: requestRef.id,
       category: "password_override",
-      title: `Password Override — ${normalizedLoginId}`,
-      requestedBy: String(teacher?.fullName || user?.displayName || normalizedLoginId),
+      title: `Password Override — ${resetName} (${normalizedLoginId})`,
+      requestedBy: formatRequesterWithRole(resetName, resetRole),
       description: `Forgot-password reset request submitted for ${normalizedLoginId}`,
-      details: [`Account Type: ${teacherDoc ? "teacher" : userDoc ? "user" : "staff"}`]
+      details: [`Account Type: ${teacherDoc ? "Teacher" : userDoc ? "User" : "Staff"}`]
     });
 
     return NextResponse.json({

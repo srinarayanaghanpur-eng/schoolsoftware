@@ -20,7 +20,14 @@ export function FeeStatusBadge({
   status,
   size = "md"
 }: {
-  status: "pending" | "approved" | "rejected" | "completed" | "pending_payment";
+  status:
+    | "pending"
+    | "approved"
+    | "rejected"
+    | "completed"
+    | "pending_payment"
+    | "cancellation_requested"
+    | "cancelled";
   size?: "sm" | "md" | "lg";
 }) {
   const configs = {
@@ -48,6 +55,18 @@ export function FeeStatusBadge({
       bg: "bg-[#fff4df]",
       text: "text-[#d79418]",
       icon: IndianRupee
+    },
+    cancellation_requested: {
+      bg: "bg-[#fff4df]",
+      text: "text-[#d79418]",
+      icon: Clock,
+      label: "Cancel Pending"
+    },
+    cancelled: {
+      bg: "bg-[#ffebed]",
+      text: "text-[#ed515d]",
+      icon: XCircle,
+      label: "Cancelled"
     }
   };
 
@@ -70,7 +89,8 @@ export function FeeStatusBadge({
       )}
     >
       <Icon size={size === "sm" ? 14 : size === "md" ? 16 : 18} />
-      {status.charAt(0).toUpperCase() + status.slice(1).replace("_", " ")}
+      {(config as { label?: string }).label ??
+        (status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " "))}
     </span>
   );
 }

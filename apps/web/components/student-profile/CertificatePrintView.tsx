@@ -4,8 +4,10 @@ import { Download, Printer, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode";
+import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
 import { adminApiRequest, AdminApiError } from "@/lib/adminApiClient";
 import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
+import { buildTemplateValues } from "@/lib/templatePlaceholders";
 import { useActiveTemplate } from "@/lib/useActiveTemplate";
 import { SCHOOL_CONTACT } from "@sri-narayana/shared";
 
@@ -83,7 +85,7 @@ export function CertificatePrintView({
   const [useCustomTemplate, setUseCustomTemplate] = useState(true);
   const exitRef = useRef(false);
   const consumedRef = useRef(false);
-  const { template: activeCertTemplate, isCustomOverride, renderHtml } = useActiveTemplate("certificate");
+  const { template: activeCertTemplate, isCustomOverride } = useActiveTemplate("certificate");
 
   useEffect(() => {
     setMounted(true);
@@ -579,7 +581,7 @@ export function CertificatePrintView({
             Template: {activeCertTemplate.name}
           </span>
         )}
-        {isCustomOverride && activeCertTemplate?.format === "html" && (
+        {isCustomOverride && activeCertTemplate && activeCertTemplate.format !== "docx" && (
           <label className="cert-dup-toggle">
             <input type="checkbox" checked={useCustomTemplate} onChange={(e) => setUseCustomTemplate(e.target.checked)} /> Use custom layout
           </label>
@@ -597,21 +599,36 @@ export function CertificatePrintView({
       </div>
 
       <div className="cert-wrap">
-        {isCustomOverride && activeCertTemplate?.format === "html" && useCustomTemplate ? (
-          <div className="cert-page" style={{ height: "auto", minHeight: "148mm", padding: "10mm" }}>
-            <div
-              dangerouslySetInnerHTML={{
-                __html: renderHtml({
-                  "{{schoolName}}": SCHOOL_CONTACT.name,
-                  "{{studentName}}": name || "",
-                  "{{admissionNumber}}": admissionNumber || "",
-                  "{{className}}": className || "",
-                  "{{section}}": section || "",
-                  "{{fatherName}}": fatherName || "",
-                  "{{issueDate}}": asString(certificate.issueDate) || new Date().toISOString().slice(0, 10),
-                  "{{certificateNumber}}": certificateNumber || ""
-                })
-              }}
+        {isCustomOverride && activeCertTemplate && activeCertTemplate.format !== "docx" && useCustomTemplate ? (
+          <div className="cert-custom-sheet">
+            <DocumentTemplateRenderer
+              template={activeCertTemplate}
+              qrDataUrl={qrDataUrl}
+              photoUrl={asString(student.photoUrl || student.photoURL)}
+              values={buildTemplateValues({
+                student,
+                certificate: {
+                  ...certificate,
+                  studentName: name,
+                  admissionNumber,
+                  rollNo,
+                  className,
+                  section,
+                  fatherName,
+                  motherName,
+                  dateOfBirth,
+                  dobWords,
+                  admissionDate,
+                  gender,
+                  conduct,
+                  studyFrom: studiedFrom,
+                  studyTo: studiedTo,
+                  academicYear: year,
+                  issueDate: issueDate || new Date().toISOString().slice(0, 10),
+                  certificateNumber
+                },
+                school: SCHOOL_CONTACT
+              })}
             />
           </div>
         ) : isTransfer ? (
@@ -669,7 +686,7 @@ export function CertificatePrintView({
         .cert-btn-ghost { background: #eef0f7; color: #222; }
         .cert-dup-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
         .cert-wrap { overflow-x: auto; padding: 20px 12px; }
-        .cert-page { width: 210mm; height: 148mm; margin: 0 auto; background: #fff; color: #111; padding: 4mm; overflow: hidden; font-family: Georgia, "Times New Roman", serif; }
+        .cert-page { width: 210mm; height: 148mm; box-sizing: border-box; margin: 0 auto; background: #fff; color: #111; padding: 4mm; overflow: hidden; font-family: Georgia, "Times New Roman", serif; }
         .cert-frame { height: 100%; background: url(/certificate-frame.png) center 58%/62mm no-repeat, repeating-radial-gradient(circle at 50% 135%, rgba(26,35,126,.05) 0 .6px, transparent .6px 5px); border: 1.5px solid #111; padding: 4.5mm 9mm 0; position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .cert-frame:before { content: ""; position: absolute; inset: 2.5px; border: 5px solid; border-image: repeating-linear-gradient(45deg, #111 0 1.4px, #fff 1.4px 3px) 5; pointer-events: none; }
         .cert-frame:after { content: ""; position: absolute; inset: 9.5px; border: 1px solid #111; pointer-events: none; }
@@ -722,14 +739,47 @@ export function CertificatePrintView({
         .cert-tc-dup { position: absolute; top: 40mm; right: 22mm; border: 2px solid #111; padding: 2px 12px; font: bold 14px system-ui, sans-serif; letter-spacing: 3px; transform: rotate(-8deg); z-index: 3; }
         @page { size: ${isTransfer ? "215.9mm 355.6mm" : "210mm 148mm"}; margin: 0; }
         @media print {
-          body { background: #fff; }
-          body * { visibility: hidden; }
-          .cert-overlay { position: static; background: none; }
-          .cert-overlay, .cert-overlay * { visibility: visible; }
-          .cert-bar { display: none; }
-          .cert-wrap { padding: 0; overflow: visible; }
-          .cert-page { position: fixed; left: 0; top: 0; margin: 0; }
-          .cert-tc-page { position: fixed; left: 0; top: 0; margin: 0; }
+          html, body {
+            width: auto !important;
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            overflow: visible !important;
+          }
+          body > *:not(.cert-overlay) {
+            display: none !important;
+          }
+          .cert-overlay {
+            position: static !important;
+            inset: auto !important;
+            width: auto !important;
+            height: auto !important;
+            overflow: visible !important;
+            background: #fff !important;
+          }
+          .cert-bar { display: none !important; }
+          .cert-wrap { padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+          .cert-custom-sheet { margin: 0 auto !important; }
+          .cert-page {
+            position: static !important;
+            left: auto !important;
+            top: auto !important;
+            margin: 0 auto !important;
+            height: 147.5mm !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+          .cert-tc-page {
+            position: static !important;
+            left: auto !important;
+            top: auto !important;
+            margin: 0 auto !important;
+            height: 354.5mm !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
         }
       `}</style>
     </div>,

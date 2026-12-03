@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAuthenticated, resolveRole, serializeDoc } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 
 async function getTeacherForToken(uid: string, teacherId?: unknown) {
   const db = adminDb();
@@ -92,12 +93,13 @@ export async function POST(req: Request) {
       });
     });
 
+    const teacherLabel = String(teacherData.fullName || teacherData.employeeId || "Teacher").trim();
     await sendTelegramApprovalAlert({
       source: "leave_request",
       sourceId: requestRef.id,
       category: "leave_request",
-      title: `Leave Request — ${String(teacherData.fullName ?? teacher.id)}`,
-      requestedBy: String(teacherData.fullName ?? decodedToken.uid),
+      title: `Leave Request — ${teacherLabel}`,
+      requestedBy: formatRequesterWithRole(teacherLabel, "teacher"),
       description: parsed.reason,
       details: [`Dates: ${parsed.startDate} to ${parsed.endDate}`]
     });

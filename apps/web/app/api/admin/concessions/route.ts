@@ -1,9 +1,10 @@
 import { NextRequest } from 'next/server';
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requirePermission, json } from "@/lib/apiUtils";
+import { requirePermission, resolveRole, json } from "@/lib/apiUtils";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
 import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 
 function timeValue(value: unknown) {
   if (value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") return value.toMillis();
@@ -98,11 +99,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const authRole = (await resolveRole(auth)) ?? auth.role ?? "admin";
+    const requesterLabel = formatRequesterWithRole(auth.name || auth.email || "Staff", authRole);
+
+    let studentName = typeof body.studentName === "string" ? body.studentName.trim() : "";
+    let resolvedAdmNo = typeof admissionNumber === "string" ? admissionNumber.trim() : "";
+    let resolvedClass = String(body.class ?? "").trim();
+    if (!studentName || !resolvedAdmNo) {
+      const stuSnap = await db.collection("students").doc(String(studentId)).get().catch(() => null);
+      const stu = (stuSnap?.data() ?? {}) as Record<string, unknown>;
+      if (!studentName) studentName = String(stu.studentName ?? stu.name ?? "").trim();
+      if (!resolvedAdmNo) resolvedAdmNo = String(stu.admissionNumber ?? "").trim();
+      if (!resolvedClass) resolvedClass = String(stu.class ?? "").trim();
+    }
+
     // Create concession
     const concessionData = {
       studentId,
-      admissionNumber,
-      class: body.class ?? "",
+      studentName,
+      admissionNumber: resolvedAdmNo,
+      class: resolvedClass,
       section: body.section ?? "",
       academicYearId: String(body.academicYearId ?? "").trim(),
       schoolId: getSchoolId(auth),
@@ -110,6 +126,9 @@ export async function POST(request: NextRequest) {
       concessionAmount: concessionAmount || 0,
       concessionPercent: concessionPercent || 0,
       reason,
+      requestedBy: auth.uid,
+      requestedByName: requesterLabel,
+      requestedByRole: authRole,
       validFrom: new Date(validFrom),
       validUpto: new Date(validUpto),
       status: 'pending',
@@ -118,7 +137,7 @@ export async function POST(request: NextRequest) {
       history: [
         {
           action: 'created',
-          changedBy: userId,
+          changedBy: userId || auth.uid,
           changedAt: new Date(),
           oldData: {},
           newData: { status: 'pending' }
@@ -140,16 +159,20 @@ export async function POST(request: NextRequest) {
         oldData: {},
         newData: concessionData
       },
-      userId,
+      userId: auth.uid,
       timestamp: new Date()
     });
+
+    const studentLabel = studentName
+      ? `${studentName}${resolvedAdmNo ? ` (${resolvedAdmNo})` : ""}`
+      : resolvedAdmNo || "Student";
 
     await sendTelegramApprovalAlert({
       source: "concession",
       sourceId: docRef.id,
       category: "concession",
-      title: `Fee Concession — ${String(body.studentName || admissionNumber || studentId)}`,
-      requestedBy: String(auth.name || auth.email || auth.uid),
+      title: `Fee Concession — ${studentLabel}`,
+      requestedBy: requesterLabel,
       description: String(reason || ""),
       details: [
         `Type: ${String(concessionType)}`,

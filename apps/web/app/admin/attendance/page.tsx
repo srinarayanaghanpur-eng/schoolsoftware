@@ -18,7 +18,9 @@ import {
   type Holiday,
   type Teacher
 } from "@sri-narayana/shared";
-import { CalendarOff, ClipboardList, ChevronDown, Eye, Pencil, Save, Search, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { adminApiRequest } from "@/lib/adminApiClient";
+import { CalendarOff, ClipboardList, ChevronDown, Eye, Fingerprint, Pencil, Save, Search, Smartphone, Trash2, X } from "lucide-react";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -149,6 +151,23 @@ export default function AttendancePage() {
   const hasMoreRef = useRef(false);
   const fetchIdRef = useRef(0);
   const [allTeachers, setAllTeachers] = useState<Teacher[]>([]);
+  const [faceKioskEnabled, setFaceKioskEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    adminApiRequest<{ settings?: { enabled?: boolean } }>("/api/settings/face-attendance")
+      .then((res) => {
+        if (active && typeof res?.settings?.enabled === "boolean") {
+          setFaceKioskEnabled(res.settings.enabled);
+        }
+      })
+      .catch(() => {
+        // Non-blocking status check for quick kiosk link.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -364,7 +383,34 @@ export default function AttendancePage() {
 
   return (
     <>
-      <PageHeader title="Attendance Records" description="Review, filter, and manually override attendance with a required audit reason." />
+      <PageHeader
+        title="Attendance Records"
+        description="Review, filter, and manually override attendance with a required audit reason."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/biometric"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#dfe3f1] bg-white px-3.5 text-sm font-bold text-[#303247] hover:bg-[#f6f7fc]"
+            >
+              <Fingerprint size={15} /> eSSL Biometric Logs
+            </Link>
+            <Link
+              href="/admin/face-attendance"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#dfe3f1] bg-white px-3.5 text-sm font-bold text-[#303247] hover:bg-[#f6f7fc]"
+            >
+              <Smartphone size={15} /> Face Attendance
+            </Link>
+            {faceKioskEnabled && (
+              <Link
+                href="/admin/face-attendance/kiosk"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-3.5 text-sm font-bold text-white"
+              >
+                <Smartphone size={15} /> Launch Face Kiosk
+              </Link>
+            )}
+          </div>
+        }
+      />
       <section className="space-y-5 p-4 md:p-7">
         {!selectedYear?.id && <div className="card p-5 text-sm font-semibold text-[#7d86a8]">Select an academic year to load attendance.</div>}
         {message && <div className="rounded-2xl border border-[#c8f0dc] bg-[#e6f8ef] px-4 py-3 text-sm font-semibold text-[#0f8d52]">{message}</div>}

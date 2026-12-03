@@ -85,6 +85,7 @@ export default function TelegramApprovalsMiniAppPage() {
   const [notesByKey, setNotesByKey] = useState<Record<string, string>>({});
   const [tempPassByKey, setTempPassByKey] = useState<Record<string, string>>({});
   const [decidingKey, setDecidingKey] = useState<string | null>(null);
+  const [confirmPending, setConfirmPending] = useState<{ key: string; decision: "approved" | "rejected" } | null>(null);
   const [banner, setBanner] = useState<{ kind: "success" | "error"; text: string; tempPassword?: string } | null>(null);
 
   const readTelegramWebApp = useCallback(() => {
@@ -382,26 +383,60 @@ export default function TelegramApprovalsMiniAppPage() {
                       placeholder="Optional review note…"
                       className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold outline-none focus:border-indigo-500"
                     />
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={Boolean(decidingKey)}
-                        onClick={() => void decide(item, "approved")}
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-50"
-                      >
-                        {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(decidingKey)}
-                        onClick={() => void decide(item, "rejected")}
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-extrabold text-rose-700 active:scale-[0.98] disabled:opacity-50"
-                      >
-                        <XCircle size={15} />
-                        Reject
-                      </button>
-                    </div>
+                    {confirmPending?.key === item.key ? (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={Boolean(decidingKey)}
+                          onClick={() => {
+                            const decision = confirmPending.decision;
+                            setConfirmPending(null);
+                            void decide(item, decision);
+                          }}
+                          className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-50 ${
+                            confirmPending.decision === "approved" ? "bg-emerald-600" : "bg-rose-600"
+                          }`}
+                        >
+                          {busy ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : confirmPending.decision === "approved" ? (
+                            <CheckCircle2 size={15} />
+                          ) : (
+                            <XCircle size={15} />
+                          )}
+                          {confirmPending.decision === "approved" ? "Confirm Approve" : "Confirm Reject"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(decidingKey)}
+                          onClick={() => setConfirmPending(null)}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 text-xs font-extrabold text-slate-700 active:scale-[0.98] disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={Boolean(decidingKey)}
+                          onClick={() => setConfirmPending({ key: item.key, decision: "approved" })}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-50"
+                        >
+                          {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={15} />}
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(decidingKey)}
+                          onClick={() => setConfirmPending({ key: item.key, decision: "rejected" })}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-extrabold text-rose-700 active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <XCircle size={15} />
+                          Reject
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </article>
               );

@@ -1,10 +1,19 @@
 import { json } from "@/lib/apiUtils";
 import { verifyTelegramInitData } from "@/lib/telegram/telegramAuth";
 import { authorizeTelegramErpAdmin, decideTelegramApproval } from "@/lib/telegram/telegramApprovals";
+import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 import { getTelegramSettings } from "@/lib/telegram/telegramSettings";
 import type { TelegramApprovalSource } from "@/lib/telegram/telegramTypes";
 
-const ALLOWED_SOURCES = new Set<TelegramApprovalSource>(["approval", "concession", "payroll_access", "password_reset"]);
+const ALLOWED_SOURCES = new Set<TelegramApprovalSource>([
+  "approval",
+  "concession",
+  "payroll_access",
+  "password_reset",
+  "leave_request",
+  "change_request"
+]);
 
 export async function POST(req: Request) {
   try {
@@ -57,6 +66,14 @@ export async function POST(req: Request) {
     if (!result.ok) {
       return json({ ok: false, error: result.error }, { status: result.statusCode });
     }
+
+    await syncTelegramApprovalCards({
+      source,
+      sourceId,
+      decision,
+      actorName: formatRequesterWithRole(authRes.actor.erpName, authRes.actor.erpRole),
+      channelLabel: "Telegram Mini App"
+    });
 
     return json({
       ok: true,

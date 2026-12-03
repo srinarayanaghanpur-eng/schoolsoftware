@@ -133,7 +133,7 @@ export default function TeachersPage() {
       setLoading(true);
     }
     try {
-      const params = new URLSearchParams({ pageSize: "50" });
+      const params = new URLSearchParams({ pageSize: "50", excludeDrivers: "1" });
       if (debouncedQuery) params.set("q", debouncedQuery);
       if (append && cursor) params.set("cursor", cursor);
       const result = await apiRequest<{ teachers: Teacher[]; nextCursor?: string | null; hasMore?: boolean }>(

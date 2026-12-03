@@ -7,6 +7,7 @@ import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { writeAuditLog } from "@/lib/auditLog";
 import { sendTelegramApprovalAlert, syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { extractTargetDisplayLabel, formatRequesterWithRole, looksLikeRawId } from "@/lib/telegram/telegramFormatting";
 import { cleanPatch, canDecideChangeEntity } from "./changePatch";
 
 const COLLECTION = "approvals";
@@ -85,26 +86,45 @@ export async function createChangeRequest(input: {
   const target = await adminDb().collection(collection).doc(input.entityId).get();
   if (!target.exists) throw new Error("Item not found.");
 
+  const targetLabel = extractTargetDisplayLabel(target.data() as Record<string, unknown>, input.entity);
+  let requesterName = (input.requestedByName ?? "").trim();
+  let requesterRole = "";
+  if (input.requestedBy && (!requesterName || looksLikeRawId(requesterName))) {
+    const uSnap = await adminDb().collection("users").doc(input.requestedBy).get().catch(() => null);
+    const uData = (uSnap?.data() ?? {}) as Record<string, unknown>;
+    if (!requesterName || looksLikeRawId(requesterName)) {
+      requesterName = String(uData.displayName || uData.name || "").trim();
+    }
+    if (typeof uData.role === "string") requesterRole = uData.role;
+  } else if (input.requestedBy) {
+    const uSnap = await adminDb().collection("users").doc(input.requestedBy).get().catch(() => null);
+    const uData = (uSnap?.data() ?? {}) as Record<string, unknown>;
+    if (typeof uData.role === "string") requesterRole = uData.role;
+  }
+  const requesterLabel = formatRequesterWithRole(requesterName || "Staff", requesterRole || "admin");
+
   const now = FieldValue.serverTimestamp();
   const ref = await adminDb().collection(COLLECTION).add({
     entity: input.entity,
     entityId: input.entityId,
+    targetLabel,
     action: input.action,
     patch,
     note: typeof input.note === "string" ? input.note.slice(0, 2000) : "",
     status: "pending",
     requestedBy: input.requestedBy,
-    requestedByName: input.requestedByName ?? "",
+    requestedByName: requesterLabel,
+    requestedByRole: requesterRole || "admin",
     createdAt: now,
     updatedAt: now
   });
-  void notifyApprovers(input.entity, input.action, input.requestedByName).catch(() => undefined);
+  void notifyApprovers(input.entity, input.action, requesterLabel).catch(() => undefined);
   await sendTelegramApprovalAlert({
     source: "change_request",
     sourceId: ref.id,
     category: "change_request",
-    title: `${input.action.toUpperCase()} ${input.entity.replaceAll("_", " ")} (${input.entityId.slice(0, 12)})`,
-    requestedBy: input.requestedByName || input.requestedBy,
+    title: `${input.action.toUpperCase()} ${input.entity.replaceAll("_", " ")} — ${targetLabel}`,
+    requestedBy: requesterLabel,
     description: typeof input.note === "string" ? input.note : ""
   });
   return ref.id;

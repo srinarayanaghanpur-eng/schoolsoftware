@@ -35,6 +35,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       const reportCard = {
         studentId,
         studentName: (student as Record<string, unknown>).studentName ?? "",
+        admissionNumber: (student as Record<string, unknown>).admissionNumber ?? "",
         className: (student as Record<string, unknown>).class ?? exam.className,
         section: (student as Record<string, unknown>).section ?? exam.section,
         examName: exam.name,
@@ -85,6 +86,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       return {
         studentId: sid,
         studentName: student?.studentName ?? "",
+        admissionNumber: student?.admissionNumber ?? "",
         className: exam.className,
         section: student?.section ?? exam.section,
         examName: exam.name,

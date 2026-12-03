@@ -3,6 +3,11 @@
 import { PageHeader } from "@/components/PageHeader";
 import { usePopup } from "@/components/CenterPopup";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import {
+  createFaceDetector,
+  extractFaceEmbeddingFromVideo,
+  initFaceModelRuntime
+} from "@/lib/faceClientModel";
 import type { Detection, FaceDetection } from "@mediapipe/face_detection";
 import type { TFLiteModel } from "@tensorflow/tfjs-tflite";
 import { averageEmbeddings, type FaceAttendanceSettings } from "@sri-narayana/shared";
@@ -107,14 +112,9 @@ export default function EnrollFaceClient() {
     setModelStatus("loading");
     setMessage("Loading the face model. The first load may take a few seconds.");
     try {
-      const tf = await import("@tensorflow/tfjs-core");
-      await import("@tensorflow/tfjs-backend-cpu");
-      const tflite = await import("@tensorflow/tfjs-tflite/dist/tf-tflite.fesm.js");
-      tflite.setWasmPath("/models/");
-      await tf.setBackend("cpu");
-      await tf.ready();
-      modelRef.current = await tflite.loadTFLiteModel("/models/mobilefacenet.tflite");
-      tfRef.current = tf;
+      const runtime = await initFaceModelRuntime();
+      modelRef.current = runtime.model;
+      tfRef.current = runtime.tf;
       setModelStatus("ready");
       setMessage("Face model ready.");
     } catch (err) {
@@ -167,20 +167,9 @@ export default function EnrollFaceClient() {
         await videoRef.current.play();
       }
 
-      const { FaceDetection: FaceDetector } = await import("@mediapipe/face_detection");
-      const detector = new FaceDetector({
-        locateFile: (file) => `/mediapipe/face_detection/${file}`
+      detectorRef.current = await createFaceDetector((detection) => {
+        faceRef.current = detection;
       });
-      detector.setOptions({
-        model: "short",
-        selfieMode: false,
-        minDetectionConfidence: 0.6
-      });
-      detector.onResults((results) => {
-        faceRef.current = results.detections[0] ?? null;
-      });
-      await detector.initialize();
-      detectorRef.current = detector;
       setCameraOn(true);
       setMessage("Camera ready. Hold still and capture the first angle.");
     } catch (err) {
@@ -206,43 +195,13 @@ export default function EnrollFaceClient() {
     setError(null);
     setMessage(`Capturing ${label.toLowerCase()}...`);
     try {
-      await detector.send({ image: video });
-      await new Promise((resolve) => window.setTimeout(resolve, 120));
-      const detection = faceRef.current;
-      if (!detection) {
-        throw new Error("No face detected. Move closer, face the camera, and use good light.");
-      }
-
-      const videoWidth = video.videoWidth;
-      const videoHeight = video.videoHeight;
-      if (!videoWidth || !videoHeight) throw new Error("The camera is not ready yet.");
-
-      const box = detection.boundingBox;
-      const centerX = box.xCenter * videoWidth;
-      const centerY = box.yCenter * videoHeight;
-      const boxWidth = box.width * videoWidth;
-      const boxHeight = box.height * videoHeight;
-      let side = Math.max(boxWidth, boxHeight) * 1.35;
-      side = Math.max(112, Math.min(side, Math.min(videoWidth, videoHeight)));
-      const sx = Math.max(0, Math.min(videoWidth - side, centerX - side / 2));
-      const sy = Math.max(0, Math.min(videoHeight - side, centerY - side / 2));
-
-      const canvas = document.createElement("canvas");
-      canvas.width = 112;
-      canvas.height = 112;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Could not prepare the camera image.");
-      context.drawImage(video, sx, sy, side, side, 0, 0, 112, 112);
-
-      const embedding = tf.tidy(() => {
-        const pixels = tf.cast(tf.browser.fromPixels(canvas), "float32");
-        const input = tf.sub(tf.div(tf.expandDims(pixels, 0), 127.5), 1);
-        const output = model.predict(input) as import("@tensorflow/tfjs-core").Tensor;
-        return Array.from(output.dataSync());
+      const { embedding, quality } = await extractFaceEmbeddingFromVideo({
+        video,
+        detector,
+        model,
+        tf,
+        getLatestDetection: () => faceRef.current
       });
-
-      if (embedding.length < 64) throw new Error("The face model returned an invalid result.");
-      const quality = Math.max(0, Math.min(1, (side / Math.min(videoWidth, videoHeight)) * 1.8));
 
       setSamples((current) =>
         [...current.filter((sample) => sample.angle !== angle), { angle, label, embedding, quality }].sort(

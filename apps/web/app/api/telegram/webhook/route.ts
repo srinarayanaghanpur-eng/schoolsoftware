@@ -5,14 +5,17 @@ import { authorizeTelegramErpAdmin, decideTelegramApproval, listPendingTelegramA
 import {
   answerTelegramCallbackQuery,
   buildApprovalCardPayload,
+  buildApprovalKeyboardMarkup,
   buildMiniAppButton,
   decodeCallbackData,
+  editTelegramMessageReplyMarkup,
   editTelegramMessageText,
   recordSentTelegramAlertMessages,
   sendTelegramMessage,
   syncTelegramApprovalCards,
   type InlineKeyboardMarkup
 } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 import { getTelegramSettings } from "@/lib/telegram/telegramSettings";
 import type { TelegramAlertCategory } from "@/lib/telegram/telegramTypes";
 
@@ -106,6 +109,42 @@ export async function POST(req: Request) {
         return json({ ok: true });
       }
 
+      if (decoded.stage === "prompt") {
+        if (chatId && cq.message?.message_id) {
+          const confirmMarkup = await buildApprovalKeyboardMarkup({
+            source: decoded.source,
+            sourceId: decoded.sourceId,
+            confirmAction: decoded.action,
+            miniAppUrl: settings.miniAppUrl,
+            includeMiniAppButton: Boolean(settings.includeMiniAppButton)
+          });
+          await editTelegramMessageReplyMarkup(settings.botToken, chatId, cq.message.message_id, confirmMarkup);
+        }
+        await answerTelegramCallbackQuery(
+          settings.botToken,
+          cq.id,
+          decoded.action === "approved"
+            ? "Tap ⚠️ Confirm Approve? to execute, or ↩️ Cancel."
+            : "Tap ⚠️ Confirm Reject? to confirm, or ↩️ Cancel."
+        );
+        return json({ ok: true });
+      }
+
+      if (decoded.stage === "cancel") {
+        if (chatId && cq.message?.message_id) {
+          const initialMarkup = await buildApprovalKeyboardMarkup({
+            source: decoded.source,
+            sourceId: decoded.sourceId,
+            confirmAction: null,
+            miniAppUrl: settings.miniAppUrl,
+            includeMiniAppButton: Boolean(settings.includeMiniAppButton)
+          });
+          await editTelegramMessageReplyMarkup(settings.botToken, chatId, cq.message.message_id, initialMarkup);
+        }
+        await answerTelegramCallbackQuery(settings.botToken, cq.id, "Cancelled — request unchanged.");
+        return json({ ok: true });
+      }
+
       const result = await decideTelegramApproval({
         source: decoded.source,
         sourceId: decoded.sourceId,
@@ -120,7 +159,7 @@ export async function POST(req: Request) {
       if (!result.ok) {
         await answerTelegramCallbackQuery(settings.botToken, cq.id, `⚠️ ${result.error}`, true);
         if (result.statusCode === 409 && chatId && cq.message?.message_id) {
-          const originalText = cq.message.text || decoded.sourceId;
+          const originalText = cq.message.text || "Approval Request";
           await editTelegramMessageText(
             settings.botToken,
             chatId,
@@ -140,9 +179,10 @@ export async function POST(req: Request) {
 
       if (chatId && cq.message?.message_id) {
         const badge = decoded.action === "approved" ? "✅ <b>APPROVED</b>" : "❌ <b>REJECTED</b>";
+        const actorWithRole = formatRequesterWithRole(authRes.actor.erpName, authRes.actor.erpRole);
         const actorTag = authRes.actor.telegramUsername
-          ? `${authRes.actor.erpName} (@${authRes.actor.telegramUsername})`
-          : authRes.actor.erpName;
+          ? `${actorWithRole} (@${authRes.actor.telegramUsername})`
+          : actorWithRole;
         const baseText = cq.message.text ? escapeHtml(cq.message.text) : escapeHtml(result.title);
 
         await editTelegramMessageText(

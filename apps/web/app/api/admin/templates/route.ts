@@ -9,8 +9,10 @@ import { getSchoolId } from "@/lib/schoolScope";
 import {
   clearTemplatesCache,
   getTemplatesCache,
+  isSafeTemplateImageDataUrl,
   mergeBuiltInTemplates,
   sanitizeTemplateHtml,
+  sanitizeVisualConfig,
   setTemplatesCache,
   TEMPLATE_CATEGORIES
 } from "@/lib/templateUtils";
@@ -22,10 +24,11 @@ const COLLECTION = "document_templates";
 const createTemplateSchema = z.object({
   name: z.string().trim().min(2).max(120),
   category: z.enum(TEMPLATE_CATEGORIES),
-  format: z.enum(["html", "docx", "image"]),
+  format: z.enum(["visual", "html", "docx", "image"]),
   fileName: z.string().trim().max(180).optional(),
   mimeType: z.string().trim().max(120).optional(),
-  content: z.string().min(1).max(620 * 1024),
+  content: z.string().max(620 * 1024).optional().default(""),
+  visualConfig: z.record(z.unknown()).optional(),
   isDefault: z.boolean().optional(),
   notes: z.string().trim().max(400).optional()
 });
@@ -87,7 +90,23 @@ export async function POST(req: Request) {
   }
 
   const schoolId = getSchoolId(auth);
-  const content = parsed.format === "html" ? sanitizeTemplateHtml(parsed.content) : parsed.content;
+  if (parsed.format === "image" && !isSafeTemplateImageDataUrl(parsed.content)) {
+    return json({ ok: false, error: "Image templates must be PNG, JPG, or WEBP images." }, { status: 400 });
+  }
+  if ((parsed.format === "html" || parsed.format === "docx") && !parsed.content.trim()) {
+    return json({ ok: false, error: "Template content is required for HTML or DOCX format." }, { status: 400 });
+  }
+
+  const content =
+    parsed.format === "html"
+      ? sanitizeTemplateHtml(parsed.content)
+      : parsed.format === "visual"
+        ? parsed.content || ""
+        : parsed.content;
+  const visualConfig =
+    parsed.format === "visual" || parsed.format === "image" || parsed.visualConfig
+      ? sanitizeVisualConfig(parsed.visualConfig, parsed.category)
+      : undefined;
 
   try {
     const db = adminDb();
@@ -109,12 +128,14 @@ export async function POST(req: Request) {
     }
 
     const ref = db.collection(COLLECTION).doc();
-    const record = {
+    const record: Record<string, unknown> = {
       name: parsed.name,
       category: parsed.category,
       format: parsed.format,
       fileName: parsed.fileName ?? "",
-      mimeType: parsed.mimeType ?? (parsed.format === "html" ? "text/html" : ""),
+      mimeType:
+        parsed.mimeType ??
+        (parsed.format === "html" ? "text/html" : parsed.format === "visual" ? "application/json" : ""),
       content,
       sizeBytes: Buffer.byteLength(content, "utf8"),
       isDefault: Boolean(parsed.isDefault),
@@ -127,6 +148,7 @@ export async function POST(req: Request) {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     };
+    if (visualConfig) record.visualConfig = visualConfig;
     batch.set(ref, record);
     await batch.commit();
 

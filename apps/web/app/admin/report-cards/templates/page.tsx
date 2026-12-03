@@ -7,9 +7,9 @@ import { PageHeader } from "@/components/PageHeader";
 import OverlayPortal from "@/components/OverlayPortal";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
+import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { applyTemplatePlaceholders, type DocumentTemplateRecord } from "@/lib/templateUtils";
-import { SCHOOL_CONTACT } from "@sri-narayana/shared";
+import { TEMPLATE_SAMPLE_VALUES, type DocumentTemplateRecord } from "@/lib/templateUtils";
 
 export default function ReportCardTemplatesPage() {
   const { hasPermission } = useAdminSession();
@@ -155,24 +155,8 @@ export default function ReportCardTemplatesPage() {
                   Close
                 </button>
               </div>
-              <div className="flex-1 overflow-auto bg-white p-5 text-slate-900">
-                {previewItem.format === "html" ? (
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: applyTemplatePlaceholders(previewItem.content, {
-                        "{{schoolName}}": SCHOOL_CONTACT.name,
-                        "{{studentName}}": "Aarav Sharma",
-                        "{{admissionNumber}}": "ADM-2026-0142",
-                        "{{className}}": "Class 8",
-                        "{{section}}": "A",
-                        "{{fatherName}}": "Rajesh Sharma",
-                        "{{issueDate}}": "2026-12-02"
-                      })
-                    }}
-                  />
-                ) : (
-                  <p className="text-sm text-muted-foreground">File template: {previewItem.fileName || previewItem.name}</p>
-                )}
+              <div className="flex-1 overflow-auto bg-slate-100 p-5 text-slate-900">
+                <DocumentTemplateRenderer template={previewItem} values={TEMPLATE_SAMPLE_VALUES} />
               </div>
             </div>
           </div>

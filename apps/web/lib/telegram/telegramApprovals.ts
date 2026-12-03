@@ -11,6 +11,7 @@ import { decidePayrollAccessRequest, expireStalePayrollAccessRequests, type Payr
 import { roleHasPermission } from "@/lib/rbacAdmin";
 import { matchAuthorizedTelegramMapping } from "./telegramAuth";
 import { normalizeAlertCategory, syncTelegramApprovalCards } from "./telegramBot";
+import { formatApprovalRequestTitle, formatRequesterWithRole, looksLikeRawId } from "./telegramFormatting";
 import { getTelegramSettings } from "./telegramSettings";
 import type { TelegramApprovalSource, TelegramPendingApprovalItem } from "./telegramTypes";
 
@@ -112,15 +113,24 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
     const requestType = String(d.requestType ?? "other");
     if (requestType === "promotion" && actor.erpRole !== "super_admin") return;
 
+    const cleanTitle = formatApprovalRequestTitle(d.title, requestType, payload);
+    const requesterRole =
+      typeof payload.requestedByRole === "string"
+        ? payload.requestedByRole
+        : typeof payload.role === "string"
+          ? payload.role
+          : undefined;
+    const requestedByLabel = formatRequesterWithRole(d.requestedByName || d.requestedBy || "Staff", requesterRole);
+
     items.push({
       key: `approval:${doc.id}`,
       source: "approval",
       sourceId: doc.id,
       category: normalizeAlertCategory(requestType),
-      title: String(d.title || "Approval Request"),
+      title: cleanTitle,
       subtitle: `${requestType.replaceAll("_", " ")} · ${String(d.entityType || "")}`,
       description: String(d.description || ""),
-      requestedBy: String(d.requestedByName || d.requestedBy || "Staff"),
+      requestedBy: requestedByLabel,
       requestedAt: isoDate(d.requestedAt),
       amount: typeof payload.amount === "number" ? payload.amount : undefined,
       requiresSuperAdmin: requestType === "promotion" || requestType === "payroll_unlock",
@@ -131,15 +141,19 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
   if (await roleHasPermission(actor.erpRole, "fees.approve")) {
     concessionsSnap?.docs.forEach((doc) => {
       const d = doc.data() as Record<string, unknown>;
+      const studentDisplay =
+        String(d.studentName || d.admissionNumber || "").trim() ||
+        (!looksLikeRawId(d.studentId) ? String(d.studentId || "").trim() : "") ||
+        "Student";
       items.push({
         key: `concession:${doc.id}`,
         source: "concession",
         sourceId: doc.id,
         category: "concession",
-        title: `Fee Concession — ${String(d.studentName || d.admissionNumber || d.studentId || "Student")}`,
+        title: `Fee Concession — ${studentDisplay}`,
         subtitle: `${String(d.concessionType || "Concession")}${d.class ? ` · Class ${String(d.class)}` : ""}`,
         description: String(d.reason || ""),
-        requestedBy: String(d.requestedByName || d.userId || "Admin"),
+        requestedBy: formatRequesterWithRole(d.requestedByName || "Admin", typeof d.requestedByRole === "string" ? d.requestedByRole : undefined),
         requestedAt: isoDate(d.createdAt),
         amount: Number(d.concessionAmount || 0) || undefined,
         meta: {
@@ -154,15 +168,17 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
   payrollSnap?.docs.forEach((doc) => {
     const d = doc.data() as Omit<PayrollAccessRequest, "id">;
     if (d.status !== "pending") return;
+    const branchLabel = d.branchId === "default-branch" ? "Main Campus" : d.branchId;
+    const accName = String(d.accountantName || d.accountantEmail || "Accountant");
     items.push({
       key: `payroll_access:${doc.id}`,
       source: "payroll_access",
       sourceId: doc.id,
       category: "payroll_unlock",
-      title: `Payroll Unlock — ${String(d.accountantName || d.accountantEmail || d.accountantUserId)}`,
-      subtitle: [d.schoolId, d.branchId, d.dateKey].filter(Boolean).join(" · "),
+      title: `Payroll Unlock — ${accName}`,
+      subtitle: [branchLabel, d.dateKey].filter(Boolean).join(" · "),
       description: String((d as Record<string, unknown>).reason || "Accountant requested daily payroll access"),
-      requestedBy: String(d.accountantName || d.accountantEmail || d.accountantUserId || "Accountant"),
+      requestedBy: formatRequesterWithRole(accName, "accountant"),
       requestedAt: isoDate(d.requestedAt),
       requiresSuperAdmin: true
     });
@@ -170,8 +186,9 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
 
   passwordSnap?.docs.forEach((doc) => {
     const d = doc.data() as Record<string, unknown>;
-    const loginId = String(d.loginId || d.employeeId || doc.id);
+    const loginId = String(d.loginId || d.employeeId || "User");
     const name = String(d.teacherName || d.userName || loginId);
+    const targetRole = String(d.targetType || "") === "teacher" ? "teacher" : typeof d.userRole === "string" ? d.userRole : "staff";
     items.push({
       key: `password_reset:${doc.id}`,
       source: "password_reset",
@@ -180,7 +197,7 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
       title: `Password Override — ${name} (${loginId})`,
       subtitle: `${String(d.targetType || "user")} account reset request`,
       description: `Reset password requested for ${loginId}`,
-      requestedBy: name,
+      requestedBy: formatRequesterWithRole(name, targetRole),
       requestedAt: isoDate(d.requestedAt),
       meta: { loginId, targetType: d.targetType }
     });
@@ -188,7 +205,7 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
 
   leaveSnap?.docs.forEach((doc) => {
     const d = doc.data() as Record<string, unknown>;
-    const teacherName = String(d.teacherName || d.employeeId || d.teacherId || "Staff");
+    const teacherName = String(d.teacherName || d.employeeId || "Teacher");
     items.push({
       key: `leave_request:${doc.id}`,
       source: "leave_request",
@@ -197,7 +214,7 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
       title: `Leave Request — ${teacherName}`,
       subtitle: `${String(d.startDate || "")} to ${String(d.endDate || "")}`,
       description: String(d.reason || "Casual leave application"),
-      requestedBy: teacherName,
+      requestedBy: formatRequesterWithRole(teacherName, "teacher"),
       requestedAt: isoDate(d.requestedAt),
       meta: { teacherId: d.teacherId, startDate: d.startDate, endDate: d.endDate }
     });
@@ -207,15 +224,20 @@ export async function listPendingTelegramApprovals(actor: AuthorizedTelegramActo
     const d = doc.data() as Record<string, unknown>;
     const entity = String(d.entity || "record").replaceAll("_", " ");
     const action = String(d.action || "edit").toUpperCase();
+    const targetDisplay = String(d.targetLabel || "").trim() || entity;
+    const requestedByLabel = formatRequesterWithRole(
+      d.requestedByName || d.requestedBy || "Staff",
+      typeof d.requestedByRole === "string" ? d.requestedByRole : undefined
+    );
     items.push({
       key: `change_request:${doc.id}`,
       source: "change_request",
       sourceId: doc.id,
       category: "change_request",
-      title: `${action} ${entity} — ${String(d.entityId || "").slice(0, 12)}`,
-      subtitle: `Requested by ${String(d.requestedByName || d.requestedBy || "Staff")}`,
+      title: `${action} ${entity} — ${targetDisplay}`,
+      subtitle: `Requested by ${requestedByLabel}`,
       description: String(d.note || `${action} approval for ${entity}`),
-      requestedBy: String(d.requestedByName || d.requestedBy || "Staff"),
+      requestedBy: requestedByLabel,
       requestedAt: isoDate(d.createdAt),
       meta: { entity: d.entity, entityId: d.entityId, action: d.action }
     });
@@ -368,7 +390,7 @@ export async function decideTelegramApproval(params: {
     });
 
     if (!res.ok) return res;
-    const title = `Payroll Unlock (${sourceId.slice(0, 20)}…)`;
+    const title = "Payroll Unlock Request";
     return { ok: true, title, message: `Payroll access ${res.status}.` };
   }
 
@@ -543,7 +565,7 @@ export async function decideTelegramApproval(params: {
         telegramUsername: actor.telegramUsername
       }
     });
-    const title = `Leave Request (${String(data.teacherName || sourceId)})`;
+    const title = `Leave Request (${String(data.teacherName || data.employeeId || "Staff")})`;
     return { ok: true, title, message: `${title} ${decision}.` };
   }
 

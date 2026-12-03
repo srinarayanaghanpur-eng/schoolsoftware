@@ -209,13 +209,14 @@ export function SalarySlipPrint({
         .slip-sign div { text-align: center; min-width: 55mm; border-top: 1px solid #000; padding-top: 1.5mm; }
         @page { size: 210mm 148mm; margin: 0; }
         @media print {
-          body { background: #fff; }
+          html, body { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; overflow: visible !important; }
+          body > *:not(.slip-overlay) { display: none !important; }
           body * { visibility: hidden; }
-          .slip-overlay { position: static; background: none; }
+          .slip-overlay { position: static !important; inset: auto !important; width: auto !important; height: auto !important; overflow: visible !important; background: #fff !important; }
           .slip-overlay, .slip-overlay * { visibility: visible; }
-          .slip-bar { display: none; }
-          .slip-wrap { padding: 0; overflow: visible; }
-          .slip-page { position: fixed; left: 0; top: 0; margin: 0; }
+          .slip-bar { display: none !important; }
+          .slip-wrap { padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+          .slip-page { position: static !important; left: auto !important; top: auto !important; margin: 0 auto !important; min-height: 0 !important; max-height: 147mm !important; break-inside: avoid; page-break-inside: avoid; }
         }
       `}</style>
     </div>,

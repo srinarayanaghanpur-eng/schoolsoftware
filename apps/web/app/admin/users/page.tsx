@@ -847,7 +847,7 @@ export default function UsersRolesPage() {
                               )}
                             </span>
                             <span className="block text-xs font-medium text-muted-foreground">
-                              {user.email ?? user.internalEmail ?? user.uid}
+                              {user.email || (user.employeeId ? `Login ID: ${user.employeeId}` : "ERP Account")}
                             </span>
                           </td>
                           <td className="px-3 py-3 font-medium text-muted-foreground">{user.employeeId ?? user.internalEmail ?? "--"}</td>

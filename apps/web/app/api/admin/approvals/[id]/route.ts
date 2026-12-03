@@ -1,8 +1,9 @@
 import { approvalRequestReviewSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireAdmin, requireSuperAdmin, json } from "@/lib/apiUtils";
+import { requireAdmin, requireSuperAdmin, resolveRole, json } from "@/lib/apiUtils";
 import { reviewApprovalRequest } from "@/lib/approvalEngine";
 import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 
 export async function PATCH(
   req: Request,
@@ -29,19 +30,22 @@ export async function PATCH(
       );
     }
 
+    const reviewerRole = (await resolveRole(reviewer)) ?? reviewer.role ?? "admin";
+    const reviewerLabel = formatRequesterWithRole(reviewer.name ?? reviewer.email ?? "Admin", reviewerRole);
+
     await reviewApprovalRequest({
       approvalId: params.id,
       status: parsed.status,
       notes: parsed.notes,
       reviewedBy: reviewer.uid,
-      reviewedByName: reviewer.name ?? reviewer.uid
+      reviewedByName: reviewerLabel
     });
 
     await syncTelegramApprovalCards({
       source: "approval",
       sourceId: params.id,
       decision: parsed.status,
-      actorName: reviewer.name ?? reviewer.uid,
+      actorName: reviewerLabel,
       channelLabel: "Web / Desktop ERP"
     });
 

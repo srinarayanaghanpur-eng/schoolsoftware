@@ -26,7 +26,10 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const query = searchParams.get("q")?.trim().toLowerCase() ?? "";
-    const excludeDrivers = searchParams.get("excludeDrivers") === "1";
+    // Strict category separation: Teachers API returns strictly teaching staff unless
+    // `?includeNonTeaching=1` is explicitly requested (keeps Drivers & Office staff separated).
+    const includeNonTeaching = searchParams.get("includeNonTeaching") === "1";
+    const excludeDrivers = !includeNonTeaching || searchParams.get("excludeDrivers") === "1";
     const rawPageSize = Number(searchParams.get("pageSize") ?? searchParams.get("limit") ?? "50");
     const limit = Math.min(Math.max(Number.isFinite(rawPageSize) ? rawPageSize : 50, 1), 200);
     const cursor = searchParams.get("cursor")?.trim() ?? "";

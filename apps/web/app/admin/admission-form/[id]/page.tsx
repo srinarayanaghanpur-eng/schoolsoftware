@@ -11,13 +11,18 @@ import { resolveValue } from "./formatters";
 import { classIdToSlug } from "@/lib/studentClasses";
 import { printCurrentPage, savePagePdf } from "@/lib/desktopBridge";
 import { usePopup } from "@/components/CenterPopup";
+import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
+import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
+import { buildTemplateValues } from "@/lib/templatePlaceholders";
 import { useActiveTemplate } from "@/lib/useActiveTemplate";
 
 export default function AdmissionFormPage() {
   const params = useParams();
   const router = useRouter();
   const toast = usePopup();
-  const { template: activeAdmissionTemplate } = useActiveTemplate("admission_form");
+  const { schoolDisplay } = useOptionalActiveSchool();
+  const [useCustomTemplate, setUseCustomTemplate] = useState(true);
+  const { template: activeAdmissionTemplate, isCustomOverride } = useActiveTemplate("admission_form");
 
   const { student, loading, error, lookupsLoaded, resolved, printedAt } = useAdmissionData();
   const [downloading, setDownloading] = useState(false);
@@ -127,6 +132,12 @@ export default function AdmissionFormPage() {
               Template: {activeAdmissionTemplate.name}
             </span>
           )}
+          {isCustomOverride && activeAdmissionTemplate && activeAdmissionTemplate.format !== "docx" && (
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-[#3033a1]">
+              <input type="checkbox" checked={useCustomTemplate} onChange={(e) => setUseCustomTemplate(e.target.checked)} />
+              Use custom layout
+            </label>
+          )}
           <button onClick={handleEdit} className="af-action-btn af-action-edit">
             <Pencil size={16} />
             <span>Edit Student</span>
@@ -157,7 +168,37 @@ export default function AdmissionFormPage() {
       </div>
 
       {/* A4 Sheet */}
-      <AdmissionPrintSheet r={r} student={student} printedAt={printedAt} />
+      {isCustomOverride && activeAdmissionTemplate && activeAdmissionTemplate.format !== "docx" && useCustomTemplate ? (
+        <div className="af-a4-wrapper">
+          <div className="af-a4-sheet" id="admission-form-print" style={{ padding: "8mm" }}>
+            <DocumentTemplateRenderer
+              template={activeAdmissionTemplate}
+              photoUrl={student.photoURL}
+              values={buildTemplateValues({
+                student: {
+                  ...(student as unknown as Record<string, unknown>),
+                  academicYearName: r.academicYearName,
+                  studentName: r.name,
+                  admissionNumber: r.admissionNo,
+                  className: r.classApplied,
+                  section: r.section,
+                  fatherName: r.fatherName,
+                  motherName: r.motherName,
+                  parentMobile: r.fatherMobile || r.motherMobile || r.emergencyPhone,
+                  dateOfBirth: r.dob,
+                  admissionDate: r.admissionDate,
+                  gender: r.gender,
+                  bloodGroup: r.bloodGroup,
+                  address: r.addressLine
+                },
+                school: schoolDisplay
+              })}
+            />
+          </div>
+        </div>
+      ) : (
+        <AdmissionPrintSheet r={r} student={student} printedAt={printedAt} />
+      )}
 
       <AdmissionPrintStyles />
     </div>

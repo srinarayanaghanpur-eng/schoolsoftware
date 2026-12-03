@@ -1,5 +1,5 @@
 import { approvalRequestCreateSchema } from "@sri-narayana/shared";
-import { requireAdmin, json } from "@/lib/apiUtils";
+import { requireAdmin, resolveRole, json } from "@/lib/apiUtils";
 import { createApprovalRequest, getApprovalRequestCount, getApprovalRequests } from "@/lib/approvalEngine";
 import { firestoreErrorResponse, firestoreQuotaResponse, isFirestoreQuotaPaused } from "@/lib/firebaseErrors";
 
@@ -48,10 +48,12 @@ export async function POST(req: Request) {
     const body = await req.json();
     const parsed = approvalRequestCreateSchema.parse(body);
 
+    const role = (await resolveRole(decodedToken)) ?? decodedToken.role ?? "admin";
     const id = await createApprovalRequest({
       ...parsed,
       requestedBy: decodedToken.uid,
-      requestedByName: decodedToken.name ?? decodedToken.uid
+      requestedByName: decodedToken.name ?? decodedToken.email ?? "Admin",
+      requestedByRole: role
     });
 
     return json({ ok: true, id, message: "Approval request created." });

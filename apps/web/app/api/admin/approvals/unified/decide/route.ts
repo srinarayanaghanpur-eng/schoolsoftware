@@ -2,6 +2,7 @@ import { isValidRole, type Role } from "@sri-narayana/shared";
 import { json, requireAdminOrPrincipal, resolveRole } from "@/lib/apiUtils";
 import { decideTelegramApproval } from "@/lib/telegram/telegramApprovals";
 import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 import type { TelegramApprovalSource } from "@/lib/telegram/telegramTypes";
 
 const VALID_SOURCES = new Set<TelegramApprovalSource>([
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
       source,
       sourceId,
       decision,
-      actorName,
+      actorName: formatRequesterWithRole(actorName, erpRole),
       channelLabel: "Web / Desktop ERP"
     });
 
