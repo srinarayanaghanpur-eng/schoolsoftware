@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { ServiceWorkerInit, OfflineStatusIndicator } from "@/components/OfflineStatusIndicator";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import ThemeScript from "@/components/ThemeScript";
+import { NumberInputWheelGuard } from "@/components/NumberInputWheelGuard";
 
 const siteUrl =
   process.env.NEXT_PUBLIC_APP_URL?.trim()
@@ -134,6 +135,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeScript />
       </head>
       <body>
+        <NumberInputWheelGuard />
         <ServiceWorkerInit />
         <ThemeProvider>
           <AuthProvider>{children}</AuthProvider>

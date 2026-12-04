@@ -850,6 +850,18 @@ img, svg, video, canvas {
   padding-left: 2.5rem;
 }
 
+/* Hide browser number-input spinner arrows app-wide (Chrome, Edge, Safari, Firefox) */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;
