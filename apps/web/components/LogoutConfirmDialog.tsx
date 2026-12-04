@@ -23,7 +23,7 @@ export default function LogoutConfirmDialog({
       role="presentation"
     >
       <div
-        className="card w-full max-w-sm p-6"
+        className="card max-h-[90vh] w-full max-w-sm overflow-y-auto p-6"
         onClick={(e) => e.stopPropagation()}
         role="alertdialog"
         aria-modal="true"
@@ -31,14 +31,14 @@ export default function LogoutConfirmDialog({
         aria-describedby="logout-confirm-desc"
       >
         <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#ffebed] text-[#ed515d]">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-destructive/15 text-destructive">
             <LogOut size={18} />
           </span>
-          <h2 id="logout-confirm-title" className="text-base font-extrabold text-[#1f2136]">
+          <h2 id="logout-confirm-title" className="text-base font-extrabold text-foreground">
             Log out?
           </h2>
         </div>
-        <p id="logout-confirm-desc" className="mt-3 text-sm font-medium text-[#5f6888]">
+        <p id="logout-confirm-desc" className="mt-3 text-sm font-medium text-muted-foreground">
           Are you sure you want to log out?
         </p>
         <div className="mt-5 flex justify-end gap-2">

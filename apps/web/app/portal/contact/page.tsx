@@ -12,8 +12,8 @@ type Contacts = Record<string, string>;
 const MESSAGE_TYPES = [
   { value: "enquiry", label: "General Enquiry" },
   { value: "complaint", label: "Complaint / Suggestion" },
-  { value: "support", label: "Support Ticket" },
-  { value: "meeting", label: "Parent-Teacher Meeting Request" },
+  { value: "support_ticket", label: "Support Ticket" },
+  { value: "meeting_request", label: "Parent-Teacher Meeting Request" },
 ];
 
 function Contact() {

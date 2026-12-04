@@ -117,14 +117,21 @@ export default function PortalPage() {
 
   const [config, setConfig] = useState<PortalConfig>(DEFAULT_PORTAL_CONFIG);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     adminApiRequest<{ ok: boolean; config: PortalConfig }>("/api/settings/portals", undefined, { fresh: true })
       .then((res) => {
-        if (res?.config) setConfig(normalizePortalConfig(res.config));
+        if (res?.config) {
+          setConfig(normalizePortalConfig(res.config));
+          setLoadFailed(false);
+        }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        setLoadFailed(true);
+        popup.error("Could not load portal switches", "Saving is disabled until configuration loads.");
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -140,7 +147,7 @@ export default function PortalPage() {
   };
 
   const save = async () => {
-    if (!canEdit) return;
+    if (!canEdit || loadFailed) return;
     setSaving(true);
     try {
       const res = await adminApiRequest<{ ok: boolean; config: PortalConfig }>("/api/settings/portals", {

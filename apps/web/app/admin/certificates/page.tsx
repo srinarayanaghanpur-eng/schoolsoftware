@@ -525,8 +525,11 @@ export default function CertificatesPage() {
                       </td>
                       <td className="px-4 py-3 font-semibold">{c.studentName}</td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        Class {CLASS_LABELS[c.className] ?? c.className}
-                        {c.section ? `-${c.section}` : ""}
+                        {(() => {
+                          const raw = CLASS_LABELS[c.className] ?? c.className ?? "";
+                          const cleaned = raw.replace(/^Class\s+/i, "").trim();
+                          return `${raw.match(/^(Nur|Nursery|LKG|UKG|PP)/i) ? raw : `Class ${cleaned}`}${c.section ? `-${c.section}` : ""}`;
+                        })()}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{c.issueDate}</td>
                       <td className="px-4 py-3 text-muted-foreground">{c.issuedByName || "-"}</td>

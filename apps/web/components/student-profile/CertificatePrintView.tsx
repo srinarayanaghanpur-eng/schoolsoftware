@@ -246,9 +246,11 @@ export function CertificatePrintView({
     setBusy(true);
     setConsumeError("");
     try {
-      await consumePrint();
       const printed = await printCurrentPage();
-      if (printed.native) closeViewer();
+      if (printed.native) {
+        await consumePrint();
+        closeViewer();
+      }
     } catch (err) {
       setConsumeError(
         err instanceof AdminApiError ? err.message : "Could not prepare this certificate for printing. Please try again."
@@ -265,7 +267,6 @@ export function CertificatePrintView({
     try {
       const result = await savePagePdf(`${certificateNumber || "certificate"}.pdf`);
       if (!result) {
-        await consumePrint();
         const previousTitle = document.title;
         document.title = `Certificate-${certificateNumber || "official"}`;
         try {
@@ -705,8 +706,8 @@ export function CertificatePrintView({
         .cert-btn-ghost { background: #eef0f7; color: #222; }
         .cert-dup-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
         .cert-wrap { overflow-x: auto; padding: 20px 12px; }
-        .cert-page { width: 210mm; height: 148mm; box-sizing: border-box; margin: 0 auto; background: #fff; color: #111; padding: 4mm; overflow: hidden; font-family: Georgia, "Times New Roman", serif; }
-        .cert-frame { height: 100%; background: url(/certificate-frame.png) center 58%/62mm no-repeat, repeating-radial-gradient(circle at 50% 135%, rgba(26,35,126,.05) 0 .6px, transparent .6px 5px); border: 1.5px solid #111; padding: 4.5mm 9mm 0; position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .cert-page { width: 210mm; min-height: 148mm; height: auto; box-sizing: border-box; margin: 0 auto; background: #fff; color: #111; padding: 4mm; overflow: visible; font-family: Georgia, "Times New Roman", serif; }
+        .cert-frame { min-height: 140mm; height: 100%; background: url(/certificate-frame.png) center 58%/62mm no-repeat, repeating-radial-gradient(circle at 50% 135%, rgba(26,35,126,.05) 0 .6px, transparent .6px 5px); border: 1.5px solid #111; padding: 4.5mm 9mm 14mm; position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .cert-frame:before { content: ""; position: absolute; inset: 2.5px; border: 5px solid; border-image: repeating-linear-gradient(45deg, #111 0 1.4px, #fff 1.4px 3px) 5; pointer-events: none; }
         .cert-frame:after { content: ""; position: absolute; inset: 9.5px; border: 1px solid #111; pointer-events: none; }
         .cert-head { display: flex; align-items: center; gap: 8px; border-bottom: 3px double #1a237e; padding-bottom: 5px; }

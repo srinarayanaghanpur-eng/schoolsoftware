@@ -248,7 +248,17 @@ export default function StudentsPage() {
       return;
     }
     setFormData((prev) => {
-      const heads = [...prev.feeHeads];
+      // Seed base Tuition/structure heads before appending custom fee if feeHeads was still empty
+      let heads = [...prev.feeHeads];
+      if (heads.length === 0) {
+        const fs = feeStructures.find((s) => s.className === prev.class);
+        const baseAmt = Number(prev.annualEnrollmentFee) || fs?.total || Number(FALLBACK_FEE_BY_CLASS[prev.class] ?? 0);
+        heads = fs?.heads?.length
+          ? fs.heads.map((h) => ({ name: h.name, original: h.amount, committed: h.amount }))
+          : baseAmt > 0
+            ? [{ name: "Tuition Fee", original: baseAmt, committed: baseAmt }]
+            : [];
+      }
       const idx = heads.findIndex((h) => h.name === newFeeType);
       if (idx >= 0) heads[idx] = { ...heads[idx], original: amount, committed: amount };
       else heads.push({ name: newFeeType, original: amount, committed: amount });
@@ -277,6 +287,15 @@ export default function StudentsPage() {
       ?.stops.find((s) => s.name === stopName);
     setFormData((prev) => {
       let heads = [...prev.feeHeads];
+      if (heads.length === 0 && stop) {
+        const fs = feeStructures.find((s) => s.className === prev.class);
+        const baseAmt = Number(prev.annualEnrollmentFee) || fs?.total || Number(FALLBACK_FEE_BY_CLASS[prev.class] ?? 0);
+        heads = fs?.heads?.length
+          ? fs.heads.map((h) => ({ name: h.name, original: h.amount, committed: h.amount }))
+          : baseAmt > 0
+            ? [{ name: "Tuition Fee", original: baseAmt, committed: baseAmt }]
+            : [];
+      }
       const idx = heads.findIndex((h) => h.name === "Transport Fee");
       if (!stop) {
         if (idx >= 0) heads.splice(idx, 1);
@@ -550,6 +569,7 @@ export default function StudentsPage() {
       resetForm();
       setShowForm(false);
       fetchStudents();
+      void fetchSectionCount?.();
     } catch (err) {
       toast.error(
         isEditing ? "Failed to update student" : "Failed to add student",
@@ -568,6 +588,7 @@ export default function StudentsPage() {
         [name]: value
       };
       if (name === "class") {
+        updates.section = "";
         const fs = feeStructures.find((s) => s.className === value);
         const totalFee = fs?.total ?? Number(FALLBACK_FEE_BY_CLASS[value] ?? 0);
         updates.annualEnrollmentFee = String(totalFee);

@@ -722,13 +722,13 @@ function HeaderDateLabel({ now }: { now: Date | null }) {
   const { selectedYear } = useAcademicYears();
   if (!now) return <>{"\u00a0"}</>;
 
-  const dateText = now.toLocaleDateString(undefined, {
-    weekday: "long",
+  const dateText = now.toLocaleDateString("en-IN", {
+    weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric"
   });
-  return <>{dateText} · Academic Year {selectedYear?.name ?? academicYearLabel(now)}</>;
+  return <>{dateText} · AY {selectedYear?.name ?? academicYearLabel(now)}</>;
 }
 
 function ActiveSchoolBadge() {
@@ -1689,7 +1689,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           mainNavCollapsed
             ? "md:w-0 md:overflow-hidden md:border-r-0 md:opacity-0 md:pointer-events-none"
             : navWide
-              ? "md:w-[252px] md:overflow-visible"
+              ? "md:w-[268px] md:overflow-visible"
               : "md:w-[72px] md:overflow-visible",
           mobileNavOpen ? "visible translate-x-0" : "max-md:invisible max-md:-translate-x-full"
         )}

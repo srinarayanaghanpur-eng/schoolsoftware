@@ -368,7 +368,7 @@ export default function FinanceDashboardPage() {
       onClick: () => router.push("/admin/finance/reminders")
     },
     {
-      label: "All 24 Modules",
+      label: `All ${FINANCE_MODULE_DIRECTORY.length} Modules`,
       icon: <Layers size={16} />,
       onClick: () => setActiveTab("suite")
     }

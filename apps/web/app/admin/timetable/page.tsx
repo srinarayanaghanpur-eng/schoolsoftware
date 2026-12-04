@@ -260,7 +260,7 @@ export default function TimetablePage() {
 
         {!className ? (
           <div className="card p-8 text-center text-sm text-muted-foreground">
-            Enter a class name above to view and manage its timetable.
+            Select a class above to view and manage its timetable.
           </div>
         ) : loading ? (
           <div className="flex items-center justify-center p-12">
@@ -321,7 +321,7 @@ export default function TimetablePage() {
                                 <div className="text-[11px] text-muted-foreground">Room {entry.room}</div>
                               )}
                               {dynamicHasPermission( "academics.edit") && (
-                                <div className="absolute right-1 top-1 hidden gap-0.5 group-hover:flex">
+                                <div className="absolute right-1 top-1 flex gap-0.5 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                                   <button
                                     onClick={() => openEdit(entry)}
                                     className="rounded bg-background p-0.5 text-muted-foreground shadow hover:text-foreground"

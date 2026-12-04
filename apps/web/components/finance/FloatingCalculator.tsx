@@ -92,7 +92,11 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
       try {
         const evalExpr = expression + display;
         const result = Function('"use strict"; return (' + evalExpr.replace(/×/g, "*").replace(/÷/g, "/") + ')')();
-        setDisplay(String(result));
+        if (typeof result !== "number" || !Number.isFinite(result)) {
+          setDisplay("Error");
+        } else {
+          setDisplay(String(Number(result.toPrecision(12))));
+        }
         setExpression("");
       } catch { setDisplay("Error"); }
       return;
@@ -135,7 +139,7 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
       else if (key === "%") handleAction("%");
       else if (key === "Enter" || key === "=") { e.preventDefault(); handleAction("="); }
       else if (key === "Backspace") handleAction("Backspace");
-      else if (key === "Escape") handleAction("C");
+      else if (key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -144,6 +148,13 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
   const handleQuick = (label: string, value: string) => {
     setDisplay(value);
     setExpression("");
+  };
+
+  const handleSubtractFromTotal = () => {
+    const val = parseFloat(display);
+    if (!Number.isFinite(val)) return;
+    setExpression(`${val} - `);
+    setDisplay("0");
   };
 
   const handleCopy = async () => {
@@ -159,15 +170,15 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
   if (!isFinanceRole || !visible) return null;
 
   return (
-    <>
-      {/* Floating toggle button */}
+    <div className="erp-app contents print:hidden">
+      {/* Floating toggle button — sits neatly left on md+ or above mobile nav on small screens to avoid Print button overlaps */}
       {!open && (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-2xl bg-[#2563eb] text-white shadow-lg hover:bg-[#1d4ed8] transition-all"
+          className="no-print fixed bottom-20 right-4 z-40 grid h-11 w-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition-all hover:opacity-95 md:bottom-4 md:right-5 print:hidden"
           title="Calculator"
         >
-          <Calculator size={22} />
+          <Calculator size={20} />
         </button>
       )}
 
@@ -176,18 +187,18 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
         <div
           ref={panelRef}
           style={isMobile ? undefined : { left: pos.x, top: pos.y }}
-          className={`z-40 ${isMobile ? "fixed inset-x-0 bottom-0" : "fixed"}`}
+          className={`no-print z-[95] print:hidden ${isMobile ? "fixed inset-x-0 bottom-0" : "fixed"}`}
         >
           {isMobile ? (
             /* Mobile bottom sheet */
-            <div className="rounded-t-3xl border-t border-[#e2e8f0] bg-white shadow-2xl">
-              <div className="flex items-center justify-between border-b border-[#f1f5f9] px-5 py-3">
+            <div className="rounded-t-3xl border-t border-border bg-card text-card-foreground shadow-2xl">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3">
                 <div className="flex items-center gap-2">
-                  <Calculator size={18} className="text-[#2563eb]" />
-                  <span className="text-sm font-extrabold text-[#1e293b]">Finance Calculator</span>
+                  <Calculator size={18} className="text-primary" />
+                  <span className="text-sm font-extrabold text-foreground">Finance Calculator</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setOpen(false)} className="rounded-lg p-2 hover:bg-[#f1f5f9]"><X size={18} /></button>
+                  <button onClick={() => setOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-muted"><X size={18} /></button>
                 </div>
               </div>
               <CalculatorBody
@@ -197,16 +208,17 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
                 onAction={handleAction}
                 onCopy={handleCopy}
                 onQuick={handleQuick}
+                onSubtractMode={handleSubtractFromTotal}
                 isMobile
               />
             </div>
           ) : (
             /* Desktop draggable card */
             <div
-              className={`w-[340px] rounded-2xl border border-[#e2e8f0] bg-white shadow-2xl ${minimized ? "" : ""}`}
+              className="w-[340px] rounded-2xl border border-border bg-card text-card-foreground shadow-2xl"
             >
               {/* Header */}
-              <div className="flex items-center justify-between rounded-t-2xl bg-[#2563eb] px-4 py-2.5 text-white cursor-grab active:cursor-grabbing select-none" onMouseDown={handleMouseDown}>
+              <div className="flex items-center justify-between rounded-t-2xl bg-primary px-4 py-2.5 text-primary-foreground cursor-grab active:cursor-grabbing select-none" onMouseDown={handleMouseDown}>
                 <div className="flex items-center gap-2">
                   <GripHorizontal size={14} />
                   <span className="text-xs font-extrabold">Finance Calculator</span>
@@ -225,6 +237,7 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
                   onAction={handleAction}
                   onCopy={handleCopy}
                   onQuick={handleQuick}
+                  onSubtractMode={handleSubtractFromTotal}
                   isMobile={false}
                 />
               )}
@@ -232,12 +245,12 @@ export default function FloatingCalculator({ role, visible = true }: { role?: st
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 function CalculatorBody({
-  display, expression, copied, onAction, onCopy, onQuick, isMobile
+  display, expression, copied, onAction, onCopy, onQuick, onSubtractMode, isMobile
 }: {
   display: string;
   expression: string;
@@ -245,26 +258,24 @@ function CalculatorBody({
   onAction: (a: CalcAction) => void;
   onCopy: () => void;
   onQuick: (label: string, value: string) => void;
+  onSubtractMode: () => void;
   isMobile: boolean;
 }) {
-  const tw = isMobile ? "text-xl" : "text-sm";
   const btnSize = isMobile ? "h-14 text-lg" : "h-11 text-sm";
   const quickBtns = [
     { label: "Add GST 18%", fn: () => {
       const v = parseFloat(display) || 0;
-      onQuick("GST", String(v * 1.18));
+      onQuick("GST", String(Number((v * 1.18).toFixed(2))));
     }},
     { label: "Discount 10%", fn: () => {
       const v = parseFloat(display) || 0;
-      onQuick("Discount", String(v * 0.9));
+      onQuick("Discount", String(Number((v * 0.9).toFixed(2))));
     }},
     { label: "Split /2", fn: () => {
       const v = parseFloat(display) || 0;
-      onQuick("Split", String(v / 2));
+      onQuick("Split", String(Number((v / 2).toFixed(2))));
     }},
-    { label: "Due = Total - Paid", fn: () => {
-      onQuick("Due", "0");
-    }},
+    { label: "Total - Paid", fn: onSubtractMode },
   ];
 
   const btns: CalcAction[] = ["C", "Backspace", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "="];
@@ -281,13 +292,13 @@ function CalculatorBody({
       </div>
 
       {/* Display */}
-      <div className="mb-3 rounded-xl bg-[#f8fafc] p-3 text-right">
-        {expression && <div className="text-[11px] font-medium text-[#94a3b8] truncate">{expression}</div>}
+      <div className="mb-3 rounded-xl border border-border bg-muted/60 p-3 text-right">
+        {expression && <div className="text-[11px] font-medium text-muted-foreground truncate">{expression}</div>}
         <div className="flex items-center justify-between">
-          <button onClick={onCopy} className="rounded p-1 hover:bg-[#e2e8f0] transition-colors" title="Copy result">
-            {copied ? <span className="text-[11px] font-bold text-[#16a34a]">Copied!</span> : <Copy size={14} className="text-[#94a3b8]" />}
+          <button onClick={onCopy} className="rounded p-1 hover:bg-muted transition-colors" title="Copy result">
+            {copied ? <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Copied!</span> : <Copy size={14} className="text-muted-foreground" />}
           </button>
-          <span className={`font-extrabold text-[#1e293b] ${isMobile ? "text-3xl" : "text-2xl"} truncate ml-2`}>
+          <span className={`font-extrabold text-foreground ${isMobile ? "text-3xl" : "text-2xl"} truncate ml-2`}>
             {display}
           </span>
         </div>
@@ -300,17 +311,16 @@ function CalculatorBody({
           const isEq = b === "=";
           const isClear = b === "C";
           const isBack = b === "Backspace";
-          const isNum = !isOp && !isEq && !isClear && !isBack;
           return (
             <button
               key={b}
               onClick={() => onAction(b)}
               className={`rounded-xl font-extrabold transition-all active:scale-95 ${btnSize} ${
-                isEq ? "bg-[#2563eb] text-white hover:bg-[#1d4ed8]" :
-                isClear ? "bg-[#fef2f2] text-[#dc2626] hover:bg-[#fde8e8]" :
-                isOp ? "bg-[#eff6ff] text-[#2563eb] hover:bg-[#dbeafe]" :
-                isBack ? "bg-[#f1f5f9] text-[#64748b] hover:bg-[#e2e8f0]" :
-                "bg-[#f8fafc] text-[#1e293b] hover:bg-[#f1f5f9]"
+                isEq ? "bg-primary text-primary-foreground hover:opacity-90" :
+                isClear ? "bg-destructive/15 text-destructive hover:bg-destructive/25" :
+                isOp ? "bg-primary/15 text-primary hover:bg-primary/25" :
+                isBack ? "bg-muted text-muted-foreground hover:bg-accent" :
+                "bg-muted/60 text-foreground hover:bg-muted"
               }`}
             >
               {b === "Backspace" ? "⌫" : b}

@@ -40,6 +40,7 @@ import { usePopup } from "@/components/CenterPopup";
 import OverlayPortal from "@/components/OverlayPortal";
 import Link from "next/link";
 import { payrollSessionHeaders } from "@/lib/payrollSessionClient";
+import { localYearMonth } from "@/lib/utils/localDate";
 
 type TabId = "payroll" | "pending" | "paid" | "advances" | "approvals" | "slips" | "settings";
 
@@ -76,7 +77,7 @@ type PayrollAccessState = {
 };
 
 function currentMonth() {
-  return new Date().toISOString().slice(0, 7);
+  return localYearMonth();
 }
 
 function monthLabel(month: string) {
@@ -159,6 +160,7 @@ export default function SalaryPage() {
     ];
   };
   const [payrollAccess, setPayrollAccess] = useState<PayrollAccessState | null>(null);
+  const [activeStaffCount, setActiveStaffCount] = useState<number | null>(null);
   const [approvalRequests, setApprovalRequests] = useState<PayrollAccessRequest[]>([]);
   const [accessLoading, setAccessLoading] = useState(false);
   const [approvalLoading, setApprovalLoading] = useState(false);
@@ -187,10 +189,11 @@ export default function SalaryPage() {
     if (isAccountant && payrollAccess?.access !== "approved") return;
     setLoading(true);
     try {
-      const result = await apiRequest<{ reports: SalaryReport[] }>(
+      const result = await apiRequest<{ reports: SalaryReport[]; activeStaffCount?: number }>(
         `/api/admin/salary?month=${encodeURIComponent(m)}`, undefined, isAccountant
       );
       setReports(result.reports.map(normalizeSalaryReport));
+      if (typeof result.activeStaffCount === "number") setActiveStaffCount(result.activeStaffCount);
     } catch (err) {
       popup.error("Unable to load salary", err instanceof Error ? err.message : undefined);
     } finally {
@@ -479,17 +482,25 @@ export default function SalaryPage() {
       <section className="space-y-5 p-4 md:p-7">
 
         {/* Summary Cards */}
-        <div className={`grid gap-4 sm:grid-cols-2 ${hideSalaryFigures ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
+        <div className={`grid gap-4 sm:grid-cols-2 ${hideSalaryFigures ? "lg:grid-cols-2" : "lg:grid-cols-5"}`}>
           <div className="rounded-2xl border border-[#dbeafe] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff6ff] text-[#2563eb]"><Users size={20} /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b]">Total Staff</p>
-                <p className="min-w-0 text-xl font-extrabold leading-tight text-[#1e293b] [overflow-wrap:anywhere]">{summary.staff}</p>
+                <p className="min-w-0 text-xl font-extrabold leading-tight text-[#1e293b] [overflow-wrap:anywhere]">
+                  {summary.staff > 0 ? summary.staff : activeStaffCount ?? 0}
+                </p>
+                {summary.staff === 0 && activeStaffCount !== null && activeStaffCount > 0 && (
+                  <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    0 generated for {monthLabel(month)}
+                  </p>
+                )}
               </div>
             </div>
           </div>
           {!hideSalaryFigures && (
+          <>
           <div className="rounded-2xl border border-[#dcfce7] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f0fdf4] text-[#16a34a]"><Banknote size={20} /></span>
@@ -499,7 +510,6 @@ export default function SalaryPage() {
               </div>
             </div>
           </div>
-          )}
           <div className="rounded-2xl border border-[#fef3c7] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fffbeb] text-[#d97706]"><Percent size={20} /></span>
@@ -527,6 +537,8 @@ export default function SalaryPage() {
               </div>
             </div>
           </div>
+          </>
+          )}
         </div>
 
         {/* Month Control + Generate */}
@@ -926,7 +938,7 @@ export default function SalaryPage() {
                             "--"
                           )}
                         </td>
-                        <td className="px-4 py-3 font-extrabold text-[#1e293b]">₹{money(report.netPayable)}</td>
+                        <td className="px-4 py-3 font-extrabold text-[#1e293b]">{hideSalaryFigures ? "Restricted" : `₹${money(report.netPayable)}`}</td>
                         <td className="px-4 py-3">
                           <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${status.bg} ${status.text}`}>
                             {status.label}
@@ -1018,7 +1030,7 @@ export default function SalaryPage() {
                       </div>
                       <div className="sm:col-span-2 lg:col-span-2">
                         <p className="text-[11px] font-semibold uppercase text-[#64748b]">Final Net Payable</p>
-                        <p className="text-2xl font-extrabold text-[#1e293b]">₹{money(report.netPayable)}</p>
+                        <p className="text-2xl font-extrabold text-[#1e293b]">{hideSalaryFigures ? "Restricted" : `₹${money(report.netPayable)}`}</p>
                       </div>
                     </div>
                     {report.absentDates && report.absentDates.length > 0 && (
@@ -1040,7 +1052,7 @@ export default function SalaryPage() {
       {showGenerateModal && (
         <OverlayPortal>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-extrabold text-[#1e293b]">Generate Salary for {monthLabel(month)}?</h2>
               <button className="rounded p-1 hover:bg-[#f1f5f9]" onClick={() => setShowGenerateModal(false)}>
@@ -1113,6 +1125,7 @@ export default function SalaryPage() {
         <SalarySlipPrint
           report={slipReport}
           monthLabel={monthLabel(slipReport.month)}
+          hideSalaryFigures={hideSalaryFigures}
           onClose={() => setSlipReport(null)}
         />
       )}

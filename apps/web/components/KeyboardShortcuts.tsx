@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import OverlayPortal from "@/components/OverlayPortal";
 import { adminApiRequest } from "@/lib/adminApiClient";
 import { useOptionalActiveSchool } from "@/components/ActiveSchoolContext";
 import { ZEN_MODE_EVENT } from "@/components/ModuleKeyboardController";
@@ -468,7 +468,7 @@ export function KeyboardShortcuts({
           variant === "bar"
             ? clsx(
                 "flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-2.5 text-left text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground",
-                wide ? "min-w-[190px] max-w-[290px] justify-between" : "justify-between"
+                wide ? "min-w-[130px] max-w-[230px] justify-between" : "justify-between"
               )
             : "grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground transition hover:bg-muted"
         }
@@ -478,7 +478,10 @@ export function KeyboardShortcuts({
             <span className="flex min-w-0 items-center gap-2">
               <Command size={15} className="shrink-0 text-primary" />
               <span className={clsx("truncate text-[13px] font-semibold", wide ? "inline" : "hidden lg:inline")}>
-                {canSearchStudents ? "Command palette & search…" : "Search modules & actions…"}
+                <span className="2xl:hidden">Search…</span>
+                <span className="hidden 2xl:inline">
+                  {canSearchStudents ? "Command palette & search…" : "Search modules & actions…"}
+                </span>
               </span>
             </span>
             <kbd className="hidden rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground sm:inline">
@@ -490,9 +493,8 @@ export function KeyboardShortcuts({
         )}
       </button>
 
-      {dialog &&
-        typeof document !== "undefined" &&
-        createPortal(
+      {dialog && (
+        <OverlayPortal>
           <div
             className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 pt-[7vh] backdrop-blur-sm sm:p-6 sm:pt-[9vh]"
             onMouseDown={(event) => {
@@ -504,7 +506,7 @@ export function KeyboardShortcuts({
               role="dialog"
               aria-modal="true"
               aria-labelledby="keyboard-dialog-title"
-              className="w-full max-w-2xl overflow-hidden rounded-2xl border border-border/90 bg-popover text-popover-foreground shadow-[0_24px_70px_rgba(15,23,42,0.35)]"
+              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border/90 bg-popover text-popover-foreground shadow-[0_24px_70px_rgba(15,23,42,0.35)]"
             >
               <h2 id="keyboard-dialog-title" className="sr-only">
                 {dialog === "palette" ? "Command palette" : "Keyboard shortcuts"}
@@ -739,9 +741,9 @@ export function KeyboardShortcuts({
                 </>
               )}
             </div>
-          </div>,
-          document.body
-        )}
+          </div>
+        </OverlayPortal>
+      )}
     </>
   );
 }

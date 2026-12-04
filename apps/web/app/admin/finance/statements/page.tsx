@@ -31,26 +31,39 @@ export default function StatementsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const fromQuery = new URLSearchParams(window.location.search).get("studentId")?.trim();
+    if (fromQuery) setSelectedId((prev) => prev || fromQuery);
+  }, []);
+
+  useEffect(() => {
     if (!selectedId || !selectedYear?.id) { setStudent(null); setPayments([]); return; }
+    let cancelled = false;
     const academicYearId = selectedYear.id;
     (async () => {
       setLoadingStatement(true); setError("");
       try {
         const params = new URLSearchParams({ studentId: selectedId, academicYearId, pageSize: "100" });
-        const [sRes, pRes] = await Promise.all([
-          adminApiRequest<{ ok?: boolean; student?: Record<string, unknown>; summary?: Record<string, unknown> }>(
+        const [sRes, pRes, stuRes] = await Promise.all([
+          adminApiRequest<{ ok?: boolean; summary?: Record<string, unknown> }>(
             `/api/admin/finance/student-ledger/${encodeURIComponent(selectedId)}?academicYearId=${encodeURIComponent(academicYearId)}`
           ),
-          adminApiRequest<{ data: Payment[] }>(`/api/admin/payments?${params}`)
+          adminApiRequest<{ data: Payment[] }>(`/api/admin/payments?${params}`),
+          pickedStudent?.id === selectedId
+            ? Promise.resolve(null)
+            : adminApiRequest<{ student?: Record<string, unknown>; data?: Record<string, unknown> }>(
+                `/api/admin/students/${encodeURIComponent(selectedId)}`
+              ).catch(() => null)
         ]);
-        const stu = sRes.student ?? {};
+        if (cancelled) return;
         const sum = sRes.summary ?? {};
+        const directStu = (stuRes?.student ?? stuRes?.data ?? {}) as Record<string, unknown>;
         setStudent({
           id: selectedId,
-          admissionNumber: String(stu.admissionNumber ?? pickedStudent?.admissionNumber ?? ""),
-          studentName: String(stu.studentName ?? pickedStudent?.studentName ?? "Student"),
-          class: String(stu.class ?? pickedStudent?.class ?? ""),
-          section: String(stu.section ?? pickedStudent?.section ?? ""),
+          admissionNumber: String(sum.admissionNumber ?? directStu.admissionNumber ?? pickedStudent?.admissionNumber ?? ""),
+          studentName: String(sum.studentName ?? directStu.studentName ?? pickedStudent?.studentName ?? "Student"),
+          class: String(sum.className ?? directStu.class ?? pickedStudent?.class ?? ""),
+          section: String(sum.section ?? directStu.section ?? pickedStudent?.section ?? ""),
           totalFeeAmount: Number(sum.totalFeeAmount ?? pickedStudent?.totalFeeAmount ?? 0),
           totalFeesPaid: Number(sum.totalFeesPaid ?? pickedStudent?.totalFeesPaid ?? 0),
           totalFeesDue: Number(sum.totalFeesDue ?? pickedStudent?.totalFeesDue ?? 0),
@@ -59,11 +72,14 @@ export default function StatementsPage() {
         });
         setPayments(pRes.data ?? []);
       } catch (e) {
-        setError(e instanceof AdminApiError ? e.message : "Failed to load statement");
+        if (!cancelled) setError(e instanceof AdminApiError ? e.message : "Failed to load statement");
       } finally {
-        setLoadingStatement(false);
+        if (!cancelled) setLoadingStatement(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedId, selectedYear?.id, pickedStudent]);
 
   const handlePrint = () => {
@@ -72,12 +88,19 @@ export default function StatementsPage() {
 
   const handleExportCSV = () => {
     if (!student || payments.length === 0) return;
-    const rows = payments.map((p) => `${fmt(p.paymentDate)},${p.receiptNumber || ""},${p.amountPaid},${p.paymentMethod},${p.status}`);
-    const csv = `Date,Receipt #,Amount,Method,Status\n${rows.join("\n")}`;
-    const blob = new Blob([csv], { type: "text/csv" });
+    const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const rows = [
+      ["Date", "Receipt #", "Amount", "Method", "Status"],
+      ...payments.map((p) => [fmt(p.paymentDate), p.receiptNumber || "", String(p.amountPaid), p.paymentMethod, p.status])
+    ];
+    const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
+    const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8;" });
     const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = `statement-${student.admissionNumber}.csv`; a.click();
-    window.URL.revokeObjectURL(url);
+    const a = document.createElement("a"); a.href = url; a.download = `statement-${student.admissionNumber || student.id}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   };
 
   if (!dynamicHasPermission( "fees.view")) {
@@ -86,7 +109,7 @@ export default function StatementsPage() {
 
   const totalFee = student?.totalFeeAmount ?? 0;
   const totalPaid = student?.totalFeesPaid ?? 0;
-  const dueAmount = Math.max(0, totalFee - totalPaid);
+  const dueAmount = student ? student.totalFeesDue : 0;
 
   return (
     <>

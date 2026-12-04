@@ -125,9 +125,9 @@ export function StudentFormModal({
                   {editingId ? "Edit Student" : "Add New Student"}
                 </h2>
               </div>
-              <button type="submit" form="admission-form" className="btn-primary">
+              <button type="submit" form="admission-form" disabled={submitting || uploading} className="btn-primary">
                 <Save size={16} />
-                {editingId ? "Save Changes" : "Save Student"}
+                {submitting ? "Saving..." : editingId ? "Save Changes" : "Save Student"}
               </button>
             </div>
 

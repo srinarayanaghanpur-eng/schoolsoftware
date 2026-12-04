@@ -29,8 +29,10 @@ const statusStyles: Record<string, string> = {
   holiday: "bg-[#f3f4fb] text-[#6f7899] ring-[#6f7899]"
 };
 
+import { localIsoDate } from "@/lib/utils/localDate";
+
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 export default function TeacherAttendancePage() {

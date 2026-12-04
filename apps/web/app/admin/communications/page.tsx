@@ -6,7 +6,9 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import {
   DEFAULT_COMMUNICATION_SETTINGS,
+  MERGE_TAGS,
   SMS_PROVIDERS,
+  renderCommunicationTemplate,
   smsSegments,
   toWhatsAppNumber,
   type CommunicationSettings
@@ -15,19 +17,23 @@ import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { isDesktopApp, openDesktopMessagingAgent } from "@/lib/desktopBridge";
 import {
+  CheckCircle2,
   Copy,
   ExternalLink,
   Loader2,
   MessageCircle,
+  QrCode,
+  RefreshCw,
   Save,
   Send,
   Settings2,
   Smartphone,
-  Users
+  Users,
+  Wifi
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
-type Tab = "compose" | "gateway" | "logs";
+type Tab = "compose" | "openwa" | "gateway" | "logs";
 
 type Recipient = {
   studentId: string;
@@ -36,6 +42,8 @@ type Recipient = {
   className: string;
   section: string;
   phone: string;
+  parentName?: string;
+  dueAmount?: number;
 };
 
 type SendResult = { phone: string; name: string; ok: boolean; error?: string };
@@ -51,14 +59,23 @@ type LogRow = {
   sentByName?: string;
 };
 
+type OpenWaStatusPayload = {
+  reachable: boolean;
+  sessionStatus: string;
+  qr: string | null;
+  engine?: string;
+  error?: string;
+};
+
 const emptySettings: CommunicationSettings = { ...DEFAULT_COMMUNICATION_SETTINGS };
 
 export default function CommunicationsPage() {
-  const { role, hasPermission: dynamicHasPermission } = useAdminSession();
+  const { hasPermission: dynamicHasPermission } = useAdminSession();
   const popup = usePopup();
   const { sectionsFor } = useClassSections();
-  const canSend = dynamicHasPermission( "communication.create");
-  const canEditSettings = dynamicHasPermission( "communication.edit");
+  const canView = dynamicHasPermission("communication.view");
+  const canSend = dynamicHasPermission("communication.create");
+  const canEditSettings = dynamicHasPermission("communication.edit");
 
   const [tab, setTab] = useState<Tab>("compose");
   const [isDesktop, setIsDesktop] = useState(false);
@@ -67,12 +84,20 @@ export default function CommunicationsPage() {
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState("");
-  const [channel, setChannel] = useState<"sms" | "whatsapp">("whatsapp");
+  const [channel, setChannel] = useState<"openwa" | "whatsapp" | "sms">("openwa");
   const [loadingRecipients, setLoadingRecipients] = useState(false);
   const [sending, setSending] = useState(false);
   const [results, setResults] = useState<SendResult[]>([]);
   const [settings, setSettings] = useState<CommunicationSettings>(emptySettings);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [openwaStatus, setOpenwaStatus] = useState<OpenWaStatusPayload | null>(null);
+  const [openwaBusy, setOpenwaBusy] = useState(false);
+  const [openwaForm, setOpenwaForm] = useState({
+    openwaEnabled: false,
+    openwaBaseUrl: "http://127.0.0.1:2785",
+    openwaSessionId: "default",
+    openwaApiKey: ""
+  });
   const [logs, setLogs] = useState<LogRow[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -84,28 +109,74 @@ export default function CommunicationsPage() {
     () =>
       selectedRecipients.map((item) => ({
         ...item,
-        url: `https://wa.me/${waNumber(item.phone)}?text=${encodeURIComponent(message)}`
+        url: `https://wa.me/${waNumber(item.phone)}?text=${encodeURIComponent(
+          renderCommunicationTemplate(message, {
+            studentName: item.studentName,
+            parentName: item.parentName,
+            admissionNumber: item.admissionNumber,
+            className: CLASS_LABELS[item.className] ?? item.className,
+            section: item.section,
+            dueAmount: item.dueAmount
+          })
+        )}`
       })),
     [selectedRecipients, message]
   );
 
+  const previewSample = useMemo(() => {
+    const sample = selectedRecipients[0] ?? recipients[0];
+    if (!message.trim()) return "";
+    return renderCommunicationTemplate(message, {
+      studentName: sample?.studentName || "Aaka Vedha Sri",
+      parentName: sample?.parentName || "Parent",
+      admissionNumber: sample?.admissionNumber || "SNHS555",
+      className: sample ? (CLASS_LABELS[sample.className] ?? sample.className) : "Class 8",
+      section: sample?.section || "A",
+      dueAmount: sample?.dueAmount ?? 12500
+    });
+  }, [message, recipients, selectedRecipients]);
+
+  const loadOpenWa = async () => {
+    try {
+      const cfgRes = await adminApiRequest<{
+        openwa: { enabled: boolean; baseUrl: string; sessionId: string; apiKeyMasked: string };
+      }>("/api/admin/openwa/config", undefined, { fresh: true });
+      if (cfgRes?.openwa) {
+        setOpenwaForm({
+          openwaEnabled: cfgRes.openwa.enabled,
+          openwaBaseUrl: cfgRes.openwa.baseUrl,
+          openwaSessionId: cfgRes.openwa.sessionId,
+          openwaApiKey: cfgRes.openwa.apiKeyMasked
+        });
+      }
+      const stRes = await adminApiRequest<{ status: OpenWaStatusPayload }>("/api/admin/openwa/status", undefined, {
+        fresh: true
+      });
+      if (stRes?.status) setOpenwaStatus(stRes.status);
+    } catch {
+      // Optional gateway
+    }
+  };
+
   useEffect(() => {
+    if (!canView) return;
     const desktop = isDesktopApp();
     setIsDesktop(desktop);
+    void loadOpenWa();
     if (!desktop) return;
     void adminApiRequest<{ settings: CommunicationSettings }>("/api/admin/communications/settings")
       .then((data) => setSettings({ ...emptySettings, ...data.settings }))
       .catch(() => undefined);
-  }, []);
+  }, [canView]);
 
   useEffect(() => {
-    if (tab !== "logs" || logs.length > 0) return;
+    if (!isDesktop || tab !== "logs" || logs.length > 0) return;
     setLogsLoading(true);
     void adminApiRequest<{ logs: LogRow[] }>("/api/admin/communications/logs", undefined, { fresh: true })
       .then((data) => setLogs(data.logs ?? []))
-      .catch(() => undefined)
+      .catch((err) => setError(err instanceof AdminApiError ? err.message : "Failed to load communication logs"))
       .finally(() => setLogsLoading(false));
-  }, [tab, logs.length]);
+  }, [isDesktop, tab, logs.length]);
 
   const loadRecipients = async () => {
     if (!className) {
@@ -146,10 +217,57 @@ export default function CommunicationsPage() {
   const selectAll = () => setSelected(new Set(recipients.map((item) => item.studentId)));
   const clearAll = () => setSelected(new Set());
 
+  const sendOpenWa = async () => {
+    if (sending) return;
+    if (!message.trim()) {
+      popup.error("Message is empty", "Write the message first.");
+      return;
+    }
+    if (selectedRecipients.length === 0) {
+      popup.error("No recipients", "Select at least one student.");
+      return;
+    }
+    setSending(true);
+    setError("");
+    try {
+      const data = await adminApiRequest<{ sent: number; failed: number; results: SendResult[] }>("/api/admin/openwa/send", {
+        method: "POST",
+        body: JSON.stringify({
+          message,
+          recipients: selectedRecipients.map((item) => ({
+            name: item.studentName,
+            parentName: item.parentName || "",
+            admissionNumber: item.admissionNumber || "",
+            className: CLASS_LABELS[item.className] ?? item.className,
+            section: item.section || "",
+            dueAmount: item.dueAmount,
+            phone: item.phone,
+            studentId: item.studentId
+          }))
+        })
+      });
+      setResults(data.results ?? []);
+      setLogs([]);
+      if (data.failed > 0) {
+        popup.error("Partially sent via OpenWA", `${data.sent} sent, ${data.failed} failed. Check results below.`);
+      } else {
+        popup.success(`Sent ${data.sent} WhatsApp message(s) via OpenWA`);
+      }
+    } catch (err) {
+      popup.error("OpenWA Send failed", err instanceof AdminApiError ? err.message : "Check OpenWA Gateway settings.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   const sendAuto = async () => {
     if (sending) return;
+    if (channel === "openwa") {
+      await sendOpenWa();
+      return;
+    }
     if (!isDesktop) {
-      popup.error("Desktop app required", "Auto-send and gateway settings are available in the desktop app. Use wa.me links here.");
+      popup.error("Use OpenWA for Web Sending", "Switch channel to OpenWA Gateway or open the desktop app for Cloud/SMS.");
       return;
     }
     if (!message.trim()) {
@@ -192,6 +310,41 @@ export default function CommunicationsPage() {
     }
   };
 
+  const saveOpenWaConfig = async (event: FormEvent) => {
+    event.preventDefault();
+    if (openwaBusy || !canEditSettings) return;
+    setOpenwaBusy(true);
+    try {
+      await adminApiRequest("/api/admin/openwa/config", {
+        method: "PUT",
+        body: JSON.stringify(openwaForm)
+      });
+      await loadOpenWa();
+      popup.success("OpenWA settings saved");
+    } catch (err) {
+      popup.error("Failed to save OpenWA config", err instanceof AdminApiError ? err.message : undefined);
+    } finally {
+      setOpenwaBusy(false);
+    }
+  };
+
+  const startOpenWaSession = async () => {
+    if (openwaBusy || !canEditSettings) return;
+    setOpenwaBusy(true);
+    try {
+      const res = await adminApiRequest<{ status: OpenWaStatusPayload }>("/api/admin/openwa/status", {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (res?.status) setOpenwaStatus(res.status);
+      popup.success("OpenWA session started", "Scan the QR code if shown below.");
+    } catch (err) {
+      popup.error("Could not start OpenWA session", err instanceof AdminApiError ? err.message : undefined);
+    } finally {
+      setOpenwaBusy(false);
+    }
+  };
+
   const copyPhoneList = async () => {
     const text = selectedRecipients.map((item) => `${item.studentName}: +${waNumber(item.phone)}`).join("\n");
     try {
@@ -220,23 +373,32 @@ export default function CommunicationsPage() {
     }
   };
 
+  if (!canView) {
+    return (
+      <section className="p-7">
+        <div className="card p-5 font-semibold text-destructive">Access denied.</div>
+      </section>
+    );
+  }
+
   return (
     <>
       <PageHeader
-        title="Communications"
+        title="Communications & OpenWA"
         description={
-          isDesktop
-            ? "SMS gateway, WhatsApp manual links and auto-send in one place. Shortcut: Ctrl+Shift+M."
-            : "Limited web mode: manual WhatsApp wa.me links only. Open the desktop app for SMS gateway and auto-send."
+          openwaForm.openwaEnabled
+            ? "Web & Desktop automated WhatsApp (OpenWA) with merge tags, warm-up pacing, and PDF dispatch."
+            : "Configure OpenWA Gateway to send WhatsApp & PDFs from Web, or use manual wa.me links."
         }
       />
       <section className="space-y-5 p-4 md:p-7">
         <div className="flex flex-wrap gap-2">
           {([
-            { key: "compose", label: "Compose", icon: Send },
+            { key: "compose", label: "Compose Broadcast", icon: Send },
+            { key: "openwa", label: "OpenWA Gateway", icon: MessageCircle },
             ...(isDesktop
               ? [
-                  { key: "gateway" as const, label: "SMS / WhatsApp Gateway", icon: Settings2 },
+                  { key: "gateway" as const, label: "SMS / Cloud API", icon: Settings2 },
                   { key: "logs" as const, label: "Send Logs", icon: Users }
                 ]
               : [])
@@ -257,10 +419,14 @@ export default function CommunicationsPage() {
 
         {error && <div className="card border-l-4 border-l-red-500 p-4 text-sm font-semibold text-red-500">{error}</div>}
 
-        {!isDesktop && (
-          <div className="card border-l-4 border-l-amber-500 p-4 text-sm font-semibold text-amber-600">
-            Web mode is limited to manual WhatsApp links (wa.me) and copying phone numbers. Install/open the desktop app
-            for SMS gateway configuration, WhatsApp Cloud API auto-send and send logs.
+        {!openwaForm.openwaEnabled && (
+          <div className="card flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-amber-500 p-4 text-sm font-semibold text-amber-700 dark:text-amber-300">
+            <span>
+              OpenWA Gateway is not enabled yet. Configure your OpenWA server (e.g. port 2785) to unlock direct automated WhatsApp &amp; PDF receipt sending right from the browser.
+            </span>
+            <button type="button" onClick={() => setTab("openwa")} className="btn-secondary !py-1.5 text-xs">
+              Configure OpenWA →
+            </button>
           </div>
         )}
 
@@ -288,7 +454,15 @@ export default function CommunicationsPage() {
                 </label>
                 <label className="text-sm font-semibold">
                   Section
-                  <select className="field mt-1" value={section} onChange={(event) => setSection(event.target.value)}>
+                  <select
+                    className="field mt-1"
+                    value={section}
+                    onChange={(event) => {
+                      setSection(event.target.value);
+                      setRecipients([]);
+                      setSelected(new Set());
+                    }}
+                  >
                     <option value="">All sections</option>
                     {sectionOptions.map((item) => (
                       <option key={item} value={item}>{item}</option>
@@ -302,45 +476,80 @@ export default function CommunicationsPage() {
                 </div>
               </div>
 
-              <label className="block text-sm font-semibold">
-                Message
+              <div>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">Message</span>
+                  <span className="text-[11px] font-bold text-muted-foreground">Click a merge tag to insert:</span>
+                </div>
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {MERGE_TAGS.map((tag) => (
+                    <button
+                      key={tag.key}
+                      type="button"
+                      onClick={() => setMessage((m) => (m ? `${m} ${tag.key}` : tag.key))}
+                      className="rounded-lg border border-border bg-muted/60 px-2 py-1 text-[11px] font-bold text-foreground transition hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+                      title={tag.label}
+                    >
+                      {tag.key}
+                    </button>
+                  ))}
+                </div>
                 <textarea
-                  className="field mt-1 min-h-[140px]"
-                  maxLength={1000}
+                  className="field min-h-[140px]"
+                  maxLength={2000}
                   value={message}
                   onChange={(event) => setMessage(event.target.value)}
-                  placeholder="Dear Parent, …"
+                  placeholder="Dear [parent_name], fee reminder for [student_name] ([class]-[section]). Pending balance: [due_amount]. — [school_name]"
                 />
                 <span className="mt-1 block text-xs font-medium text-muted-foreground">
-                  {message.length}/1000 chars · approx. {smsSegments(message)} SMS segment(s)
+                  {message.length}/2000 chars · approx. {smsSegments(message)} SMS segment(s) · Selected recipients: <b>{selectedRecipients.length}</b>
                 </span>
-              </label>
+              </div>
+
+              {previewSample && (
+                <div className="rounded-xl border border-border bg-muted/35 p-3 text-xs">
+                  <p className="mb-1 font-extrabold uppercase tracking-wide text-muted-foreground">Live Preview (1st Recipient)</p>
+                  <p className="whitespace-pre-wrap text-foreground">{previewSample}</p>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold">Channel:</span>
-                {(["whatsapp", "sms"] as const).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setChannel(item)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold ${channel === item ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
-                  >
-                    {item === "whatsapp" ? <MessageCircle size={14} /> : <Smartphone size={14} />}
-                    {item === "whatsapp" ? "WhatsApp" : "SMS"}
-                  </button>
-                ))}
+                {([
+                  { id: "openwa" as const, label: "OpenWA WhatsApp", show: true, icon: MessageCircle },
+                  { id: "whatsapp" as const, label: "Cloud API / wa.me", show: true, icon: MessageCircle },
+                  { id: "sms" as const, label: "SMS Gateway", show: isDesktop, icon: Smartphone }
+                ]).filter((c) => c.show).map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setChannel(item.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold ${channel === item.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                    >
+                      <Icon size={14} /> {item.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap gap-2">
+                {(channel === "openwa" || isDesktop) && (
+                  <button
+                    type="button"
+                    className="btn-primary inline-flex items-center gap-2"
+                    onClick={() => void sendAuto()}
+                    disabled={!canSend || sending || selectedRecipients.length === 0}
+                  >
+                    {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                    {channel === "openwa" ? `Send via OpenWA (${selectedRecipients.length})` : "Auto send"}
+                  </button>
+                )}
                 {isDesktop && (
-                  <>
-                    <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => void sendAuto()} disabled={!canSend || sending || selectedRecipients.length === 0}>
-                      {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Auto send
-                    </button>
-                    <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => void openDesktopMessagingAgent()}>
-                      <Smartphone size={16} /> Bulk SMS / WhatsApp Agent
-                    </button>
-                  </>
+                  <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => void openDesktopMessagingAgent()}>
+                    <Smartphone size={16} /> Desktop Bulk Agent
+                  </button>
                 )}
                 <button
                   type="button"
@@ -356,18 +565,13 @@ export default function CommunicationsPage() {
                   <Copy size={16} /> Copy phones
                 </button>
               </div>
-              <p className="text-xs font-medium text-muted-foreground">
-                {isDesktop
-                  ? `Auto send uses ${channel === "sms" ? "the SMS gateway" : "WhatsApp Cloud API"} from Gateway settings. Manual wa.me links work even without a gateway and open one recipient at a time.`
-                  : "Manual wa.me links open one recipient at a time and need no gateway. Auto-send is desktop-only."}
-              </p>
 
               {results.length > 0 && (
                 <div className="rounded-xl border border-border p-3">
                   <p className="mb-2 text-sm font-bold">Last send results</p>
                   <ul className="max-h-56 space-y-1 overflow-auto text-xs">
-                    {results.map((result) => (
-                      <li key={`${result.phone}-${result.name}`} className="flex justify-between gap-3">
+                    {results.map((result, idx) => (
+                      <li key={`${result.phone}-${idx}`} className="flex justify-between gap-3">
                         <span className="font-semibold">{result.name || "Recipient"} · {result.phone}</span>
                         <span className={result.ok ? "font-bold text-emerald-600" : "font-bold text-red-500"}>
                           {result.ok ? "Sent" : result.error || "Failed"}
@@ -426,6 +630,112 @@ export default function CommunicationsPage() {
           </div>
         )}
 
+        {tab === "openwa" && (
+          <div className="grid gap-5 lg:grid-cols-2">
+            <form onSubmit={saveOpenWaConfig} className="card space-y-4 p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 font-extrabold"><MessageCircle size={18} className="text-emerald-600" /> OpenWA Gateway Sidecar</h2>
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  Web + Desktop
+                </span>
+              </div>
+              <label className="flex items-center justify-between text-sm font-semibold">
+                Enable OpenWA Gateway
+                <input
+                  type="checkbox"
+                  checked={openwaForm.openwaEnabled}
+                  onChange={(e) => setOpenwaForm((f) => ({ ...f, openwaEnabled: e.target.checked }))}
+                />
+              </label>
+              <label className="block text-sm font-semibold">
+                Gateway Base URL
+                <input
+                  className="field mt-1"
+                  required
+                  value={openwaForm.openwaBaseUrl}
+                  onChange={(e) => setOpenwaForm((f) => ({ ...f, openwaBaseUrl: e.target.value }))}
+                  placeholder="http://127.0.0.1:2785"
+                />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-sm font-semibold">
+                  Session ID
+                  <input
+                    className="field mt-1"
+                    required
+                    value={openwaForm.openwaSessionId}
+                    onChange={(e) => setOpenwaForm((f) => ({ ...f, openwaSessionId: e.target.value }))}
+                    placeholder="default"
+                  />
+                </label>
+                <label className="block text-sm font-semibold">
+                  API Key (X-API-Key)
+                  <input
+                    className="field mt-1"
+                    type="password"
+                    value={openwaForm.openwaApiKey}
+                    onChange={(e) => setOpenwaForm((f) => ({ ...f, openwaApiKey: e.target.value }))}
+                    placeholder="Leave dots to keep saved key"
+                  />
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Supports OpenWA <code>v0.35.0</code> (<code>whatsapp-web.js</code> &amp; <code>baileys</code>) with built-in warm-up pacing, typing simulation, failure-streak breaker, and PDF/document attachments.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className="btn-primary" disabled={!canEditSettings || openwaBusy}>
+                  {openwaBusy ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Save OpenWA Config
+                </button>
+              </div>
+            </form>
+
+            <div className="card space-y-4 p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 font-extrabold"><Wifi size={18} className="text-primary" /> Live Session &amp; QR Link</h2>
+                <button type="button" onClick={() => void loadOpenWa()} className="btn-secondary !py-1.5 text-xs" disabled={openwaBusy}>
+                  <RefreshCw size={13} /> Refresh Status
+                </button>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Gateway Reachable:</span>
+                  <span className={`font-bold ${openwaStatus?.reachable ? "text-emerald-600" : "text-destructive"}`}>
+                    {openwaStatus?.reachable ? "Yes (Online)" : "Unreachable"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Session Status:</span>
+                  <span className="inline-flex items-center gap-1 font-bold text-foreground">
+                    {openwaStatus?.sessionStatus === "WORKING" && <CheckCircle2 size={14} className="text-emerald-600" />}
+                    {openwaStatus?.sessionStatus || "Unknown"}
+                  </span>
+                </div>
+                {openwaStatus?.engine && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Engine:</span>
+                    <span className="font-mono text-xs font-bold">{openwaStatus.engine}</span>
+                  </div>
+                )}
+                {openwaStatus?.error && <p className="text-xs font-semibold text-destructive">{openwaStatus.error}</p>}
+              </div>
+
+              {openwaStatus?.qr && (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-white p-4 text-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={openwaStatus.qr} alt="OpenWA WhatsApp QR" className="h-44 w-44 object-contain" />
+                  <p className="text-xs font-bold text-slate-700">Scan with WhatsApp Linked Devices</p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void startOpenWaSession()} className="btn-secondary" disabled={!canEditSettings || openwaBusy}>
+                  <QrCode size={15} /> Create / Start Session
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {tab === "gateway" && (
           <form onSubmit={saveSettings} className="grid gap-5 lg:grid-cols-2">
             <div className="card space-y-4 p-5">
@@ -460,15 +770,12 @@ export default function CommunicationsPage() {
                   <input className="field mt-1" value={settings.smsTemplateId} onChange={(event) => setSettings({ ...settings, smsTemplateId: event.target.value })} />
                 </label>
               </div>
-              <p className="text-xs font-medium text-muted-foreground">
-                CtrlShiftM sends JSON with <code>api_key, sender_id, template_id, mobile, message</code>. Custom sends <code>apiKey, senderId, templateId, to, message</code>. MSG91 uses its v2 send API with the authkey header.
-              </p>
             </div>
 
             <div className="card space-y-4 p-5">
-              <h2 className="flex items-center gap-2 font-bold"><MessageCircle size={18} /> WhatsApp</h2>
+              <h2 className="flex items-center gap-2 font-bold"><MessageCircle size={18} /> WhatsApp Cloud API</h2>
               <label className="flex items-center justify-between text-sm font-semibold">
-                Enable WhatsApp auto-send
+                Enable WhatsApp Cloud API
                 <input type="checkbox" checked={settings.whatsappEnabled} onChange={(event) => setSettings({ ...settings, whatsappEnabled: event.target.checked })} />
               </label>
               <label className="text-sm font-semibold">
@@ -479,19 +786,6 @@ export default function CommunicationsPage() {
                 Phone number ID
                 <input className="field mt-1" value={settings.whatsappPhoneNumberId} onChange={(event) => setSettings({ ...settings, whatsappPhoneNumberId: event.target.value })} />
               </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-sm font-semibold">
-                  Template name (optional)
-                  <input className="field mt-1" value={settings.whatsappTemplateName} onChange={(event) => setSettings({ ...settings, whatsappTemplateName: event.target.value })} />
-                </label>
-                <label className="text-sm font-semibold">
-                  Template language
-                  <input className="field mt-1" value={settings.whatsappLanguage} onChange={(event) => setSettings({ ...settings, whatsappLanguage: event.target.value })} placeholder="en" />
-                </label>
-              </div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Manual wa.me links in Compose never need these. Auto-send needs Meta WhatsApp Cloud API credentials, or leave it off and use manual links.
-              </p>
               <div className="flex justify-end">
                 <button className="btn-primary inline-flex items-center gap-2" disabled={!canEditSettings || savingSettings}>
                   {savingSettings ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save gateway

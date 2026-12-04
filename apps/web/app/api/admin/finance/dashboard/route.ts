@@ -166,10 +166,37 @@ export async function GET(req: Request) {
   logFirestoreRead("FinanceDashboardAPI", "studentFeeSummaries", duesSummariesSnap, { purpose: "dues-by-class", academicYearId: activeYearId, limit: 2000 });
   logFirestoreRead("FinanceDashboardAPI", "classes", classesSnap, { purpose: "class-name-map", limit: 200 });
 
+  const summaryDocs = duesSummariesSnap?.docs ?? EMPTY_DOCS;
+  const activeSummaryDocs = summaryDocs.filter((doc) => {
+    const d = doc.data();
+    return d.deleted !== true && d.active !== false;
+  });
+  const computedSummary = activeSummaryDocs.reduce(
+    (acc, doc) => {
+      const d = doc.data();
+      const totalFee = Math.max(0, amount(d.totalFee));
+      const due = Math.max(0, amount(d.dueAmount));
+      acc.totalFeeAmount += totalFee;
+      acc.outstandingDues += due;
+      if (due > 0 && String(d.feeStatus || "") !== "paid") acc.studentsPending += 1;
+      return acc;
+    },
+    { totalFeeAmount: 0, outstandingDues: 0, studentsPending: 0 }
+  );
+
   const feeTotals = (feeTotalsSnap?.data() ?? {}) as Record<string, unknown>;
-  const totalFeeAmount = amount(feeTotals.totalFeeAmount);
-  const outstandingDues = amount(feeTotals.outstandingDues);
-  const studentsPending = Number(studentsPendingSnap?.data().count || 0);
+  const aggTotalFeeAmount = amount(feeTotals.totalFeeAmount);
+  const aggOutstandingDues = amount(feeTotals.outstandingDues);
+  const aggStudentsPending = Number(studentsPendingSnap?.data().count || 0);
+
+  const useFallbackFromSummaries =
+    !feeTotalsSnap ||
+    (aggOutstandingDues === 0 && computedSummary.outstandingDues > 0) ||
+    summaryDocs.length < 2000;
+
+  const totalFeeAmount = useFallbackFromSummaries ? computedSummary.totalFeeAmount : aggTotalFeeAmount;
+  const outstandingDues = useFallbackFromSummaries ? computedSummary.outstandingDues : aggOutstandingDues;
+  const studentsPending = useFallbackFromSummaries ? computedSummary.studentsPending : aggStudentsPending;
 
   let feeIncome = 0;
   let otherIncome = 0;

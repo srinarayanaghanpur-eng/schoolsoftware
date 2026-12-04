@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/PageHeader";
+import { DataExportBar, type ExportColumn } from "@/components/DataExportBar";
 import { usePopup } from "@/components/CenterPopup";
 import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
@@ -8,10 +9,11 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { numberToIndianWords } from "@/lib/amountInWords";
 import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { SCHOOL_CONTACT } from "@sri-narayana/shared";
-import { ChevronDown, ChevronRight, FileStack, MessageCircle, Printer } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, FileStack, MessageCircle, Printer, Send } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
-type DueStudent = { id: string; name: string; phone?: string; parentName?: string; due: number };
+type DueBasis = "current_month" | "till_this_month" | "full_outstanding";
+type DueStudent = { id: string; name: string; phone?: string; parentName?: string; due: number; fullDue?: number };
 type ClassDues = { className: string; studentCount: number; totalDue: number; students: DueStudent[] };
 type DueSlip = {
   id: string;
@@ -52,11 +54,13 @@ export default function DuesPage() {
   const popup = usePopup();
   const [classes, setClasses] = useState<ClassDues[]>([]);
   const [grand, setGrand] = useState(0);
+  const [dueBasis, setDueBasis] = useState<DueBasis>("full_outstanding");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [slips, setSlips] = useState<DueSlip[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [sendingOpenWa, setSendingOpenWa] = useState<string | null>(null);
   const [slipClassId, setSlipClassId] = useState("");
   const [slipDueDate, setSlipDueDate] = useState(isoDate());
   const canGenerate = dynamicHasPermission( "fees.create");
@@ -68,18 +72,24 @@ export default function DuesPage() {
       setLoading(false);
       return;
     }
+    let cancelled = false;
+    setLoading(true);
+    setError("");
     const academicYearId = selectedYear.id;
     (async () => {
       try {
-        const params = new URLSearchParams({ academicYearId, pageSize: "200" });
+        const params = new URLSearchParams({ academicYearId, pageSize: "200", dueBasis });
         const r = await adminApiRequest<{ classes: ClassDues[]; grandTotalDue: number }>(`/api/admin/finance/dues?${params}`);
-        setClasses(r.classes);
-        setGrand(r.grandTotalDue);
+        if (!cancelled) {
+          setClasses(r.classes);
+          setGrand(r.grandTotalDue);
+        }
       }
-      catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
-      finally { setLoading(false); }
+      catch (e) { if (!cancelled) setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
+      finally { if (!cancelled) setLoading(false); }
     })();
-  }, [selectedYear?.id]);
+    return () => { cancelled = true; };
+  }, [selectedYear?.id, dueBasis]);
 
   useEffect(() => {
     (async () => {
@@ -111,6 +121,67 @@ export default function DuesPage() {
       popup.error("Could not generate", err instanceof AdminApiError ? err.message : "Please try again.");
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const flatExportRows = useMemo(
+    () =>
+      classes.flatMap((c) =>
+        c.students.map((s) => ({
+          className: c.className,
+          studentName: s.name,
+          parentName: s.parentName || "",
+          phone: s.phone || "",
+          basisDue: s.due,
+          fullDue: s.fullDue ?? s.due
+        }))
+      ),
+    [classes]
+  );
+
+  const exportColumns: ExportColumn<(typeof flatExportRows)[number]>[] = [
+    { header: "Class", accessor: (r) => r.className },
+    { header: "Student Name", accessor: (r) => r.studentName },
+    { header: "Parent Name", accessor: (r) => r.parentName },
+    { header: "Mobile", accessor: (r) => r.phone },
+    { header: "Basis Due (INR)", accessor: (r) => r.basisDue },
+    { header: "Full Outstanding (INR)", accessor: (r) => r.fullDue }
+  ];
+
+  const sendOpenWaDueReminders = async (
+    targetStudents: Array<{ className: string; student: DueStudent }>,
+    key: string
+  ) => {
+    const withPhone = targetStudents.filter((item) => Boolean(sanitizePhone(item.student.phone || "")));
+    if (withPhone.length === 0) {
+      popup.error("No phone numbers", "Selected students do not have a valid mobile number.");
+      return;
+    }
+    setSendingOpenWa(key);
+    try {
+      const res = await adminApiRequest<{ ok: boolean; sentCount: number; failedCount: number }>("/api/admin/openwa/send", {
+        method: "POST",
+        body: JSON.stringify({
+          message:
+            "Dear {{parent_name}}, fee of {{due_amount}} is pending for {{student_name}} (Class {{class_name}}). Kindly pay at the school office or parent portal. - Sri Narayana High School",
+          recipients: withPhone.slice(0, 100).map(({ className, student }) => ({
+            studentId: student.id,
+            name: student.name,
+            parentName: student.parentName || "Parent",
+            className,
+            dueAmount: student.due,
+            phone: student.phone || ""
+          }))
+        })
+      });
+      popup.success(
+        "OpenWA Reminders Processed",
+        `Sent: ${res.sentCount ?? 0} · Failed: ${res.failedCount ?? 0}`
+      );
+    } catch (err) {
+      popup.error("OpenWA Send Failed", err instanceof AdminApiError ? err.message : "Could not reach OpenWA Gateway.");
+    } finally {
+      setSendingOpenWa(null);
     }
   };
 
@@ -188,14 +259,55 @@ export default function DuesPage() {
               <div className="flex-1 border-t border-black pt-1.5">Accountant</div>
             </div>
 
-            <p className="mt-6 text-center text-[9pt]">This is computer generated valid receipt.</p>
+            <p className="mt-6 text-center text-[9pt]">Computer-generated Fee Due Slip · Please pay at office counter or Parent Portal.</p>
           </article>
         ))}
       </div>
       <section className="space-y-4 p-4 md:p-7">
         {!selectedYear?.id && <div className="card p-5 text-sm font-semibold text-[#7d86a8]">Select an academic year to load outstanding dues.</div>}
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
-        <div className="card flex items-center justify-between p-5"><span className="font-semibold text-[#7d86a8]">Total outstanding</span><span className="text-2xl font-extrabold text-[#e29813]">{inr(grand)}</span></div>
+        <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
+          <div>
+            <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              {dueBasis === "current_month"
+                ? "Current Month Due Estimate"
+                : dueBasis === "till_this_month"
+                  ? "Till This Month Accrued Due"
+                  : "Full Academic Year Outstanding"}
+            </span>
+            <span className="mt-1 block text-2xl font-extrabold text-[#e29813]">{inr(grand)}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1">
+              {(
+                [
+                  { id: "current_month", label: "Current Month" },
+                  { id: "till_this_month", label: "Till This Month" },
+                  { id: "full_outstanding", label: "Full Outstanding" }
+                ] as const
+              ).map((basis) => (
+                <button
+                  key={basis.id}
+                  type="button"
+                  onClick={() => setDueBasis(basis.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    dueBasis === basis.id
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {basis.label}
+                </button>
+              ))}
+            </div>
+            <DataExportBar
+              rows={flatExportRows}
+              columns={exportColumns}
+              filename={`fee-dues-${dueBasis}`}
+              sheetName="Outstanding Dues"
+            />
+          </div>
+        </div>
 
         <div id="due-slips" className="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm font-semibold">
@@ -262,22 +374,49 @@ export default function DuesPage() {
           : classes.length === 0 ? <div className="card p-8 text-center text-stone-400">No outstanding dues 🎉</div>
           : classes.map((c) => (
             <div key={c.className} className="card overflow-hidden">
-              <button onClick={() => setOpen(open === c.className ? null : c.className)} className="flex w-full items-center justify-between px-5 py-4 text-left hover:bg-stone-50">
-                <span className="flex items-center gap-2 font-bold text-[#1f2136]">{open === c.className ? <ChevronDown size={18} /> : <ChevronRight size={18} />} Class {c.className}<span className="ml-2 text-xs font-medium text-stone-400">{c.studentCount} students</span></span>
-                <span className="font-bold text-[#e29813]">{inr(c.totalDue)}</span>
-              </button>
+              <div className="flex items-center justify-between px-5 py-4 hover:bg-muted/30">
+                <button onClick={() => setOpen(open === c.className ? null : c.className)} className="flex flex-1 items-center justify-between text-left">
+                  <span className="flex items-center gap-2 font-bold text-foreground">{open === c.className ? <ChevronDown size={18} /> : <ChevronRight size={18} />} Class {c.className}<span className="ml-2 text-xs font-medium text-muted-foreground">{c.studentCount} students</span></span>
+                  <span className="font-bold text-[#e29813]">{inr(c.totalDue)}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingOpenWa === `class:${c.className}`}
+                  onClick={() =>
+                    void sendOpenWaDueReminders(
+                      c.students.map((s) => ({ className: c.className, student: s })),
+                      `class:${c.className}`
+                    )
+                  }
+                  className="ml-3 inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600/10 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 disabled:opacity-50 dark:text-emerald-400"
+                  title="Send Due Reminders to entire class via OpenWA"
+                >
+                  <Send size={13} />
+                  {sendingOpenWa === `class:${c.className}` ? "Sending…" : "OpenWA Class"}
+                </button>
+              </div>
               {open === c.className && (
-                <div className="divide-y divide-stone-100 border-t border-stone-100">
+                <div className="divide-y divide-border/60 border-t border-border/60">
                   {c.students.map((s) => (
                     <div key={s.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
                       <div className="min-w-0 flex-1">
-                        <span className="block truncate text-[#303247]">{s.name}</span>
-                        {s.phone && <span className="block truncate text-xs text-stone-400">{s.parentName ? `${s.parentName} · ` : ""}{s.phone}</span>}
+                        <span className="block truncate font-medium text-foreground">{s.name}</span>
+                        {s.phone && <span className="block truncate text-xs text-muted-foreground">{s.parentName ? `${s.parentName} · ` : ""}{s.phone}</span>}
                       </div>
                       <span className="font-semibold text-[#ed515d]">{inr(s.due)}</span>
                       {s.phone && (
                         <div className="flex shrink-0 items-center gap-1">
-                          <button onClick={() => openWhatsApp(s, c.className)} title="Send WhatsApp reminder" className="grid h-8 w-8 place-items-center rounded-lg text-[#25D366] transition hover:bg-[#25D366]/10">
+                          <button
+                            type="button"
+                            disabled={sendingOpenWa === `stu:${s.id}`}
+                            onClick={() => void sendOpenWaDueReminders([{ className: c.className, student: s }], `stu:${s.id}`)}
+                            title="Send via OpenWA Gateway"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600/10 px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 disabled:opacity-50 dark:text-emerald-400"
+                          >
+                            <Send size={13} />
+                            {sendingOpenWa === `stu:${s.id}` ? "…" : "OpenWA"}
+                          </button>
+                          <button onClick={() => openWhatsApp(s, c.className)} title="Open WhatsApp Web fallback" className="grid h-8 w-8 place-items-center rounded-lg text-[#25D366] transition hover:bg-[#25D366]/10">
                             <MessageCircle size={16} />
                           </button>
                         </div>

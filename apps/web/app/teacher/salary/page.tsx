@@ -301,9 +301,15 @@ export default function TeacherSalaryPage() {
               <span className="font-semibold">₹{money(report.perDaySalary)}</span>
             </div>
             <div className={`flex items-center justify-between ${report.salaryDeduction > 0 ? "text-red-600" : ""}`}>
-              <span>Deduction</span>
+              <span>Attendance Deduction</span>
               <span className="font-semibold">₹{money(report.salaryDeduction)}</span>
             </div>
+            {(report.manualDeduction || 0) > 0 && (
+              <div className="flex items-center justify-between text-red-600">
+                <span>Advance / Manual Deduction</span>
+                <span className="font-semibold">₹{money(report.manualDeduction)}</span>
+              </div>
+            )}
             {report.bonus > 0 && (
               <div className="flex items-center justify-between text-green-600">
                 <span>Bonus</span>

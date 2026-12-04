@@ -238,7 +238,13 @@ export default function PromotionsPage() {
   };
 
   const openPasswordConfirm = (scope: "all" | "selected") => {
+    if (!canCreate) { setError("Only Principal or Super Admin can submit promotion actions."); return; }
     if (!fromClass) { setError("Select a source class first."); return; }
+    if ((tab === "promote" || tab === "demote") && !resolvedToClass) {
+      setError(tab === "promote" ? "No higher target class available for the selected class." : "No lower target class available for the selected class.");
+      return;
+    }
+    if (tab === "section" && !toSection) { setError("Select a target section."); return; }
     if (!targetYearId) { setError("Select a target academic year."); return; }
     if (scope === "all" && filteredStudents.length === 0) {
       setError("No students found for the selected class.");
@@ -630,27 +636,31 @@ export default function PromotionsPage() {
                 )}
 
                 <div className="mt-4 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={handlePromoteAllClassWise}
-                    disabled={loading || !fromClass || filteredStudents.length === 0}
-                  >
-                    {loading ? <Loader2 size={16} className="animate-spin" /> : <ListRestart size={16} />}
-                    {tab === "promote" && ` Promote All (${filteredStudents.length})`}
-                    {tab === "demote" && ` Demote All (${filteredStudents.length})`}
-                    {tab === "detain" && ` Detain All (${filteredStudents.length})`}
-                    {tab === "section" && ` Change All (${filteredStudents.length})`}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={handlePromoteSelected}
-                    disabled={loading || selectedStudentIds.size === 0}
-                  >
-                    {loading ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />}
-                    Process Selected ({selectedStudentIds.size})
-                  </button>
+                  {canCreate && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={handlePromoteAllClassWise}
+                        disabled={loading || !fromClass || filteredStudents.length === 0}
+                      >
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <ListRestart size={16} />}
+                        {tab === "promote" && ` Promote All (${filteredStudents.length})`}
+                        {tab === "demote" && ` Demote All (${filteredStudents.length})`}
+                        {tab === "detain" && ` Detain All (${filteredStudents.length})`}
+                        {tab === "section" && ` Change All (${filteredStudents.length})`}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={handlePromoteSelected}
+                        disabled={loading || selectedStudentIds.size === 0}
+                      >
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />}
+                        Process Selected ({selectedStudentIds.size})
+                      </button>
+                    </>
+                  )}
                   <button type="button" className="btn-secondary" onClick={resetForm}>
                     <RotateCcw size={16} /> Reset
                   </button>

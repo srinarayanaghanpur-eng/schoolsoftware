@@ -47,7 +47,10 @@ export default function SyncStatusBanner() {
 
   useEffect(() => {
     checkStatus();
-    const interval = setInterval(checkStatus, 60_000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      checkStatus();
+    }, 60_000);
     return () => clearInterval(interval);
   }, [checkStatus]);
 
@@ -112,14 +115,14 @@ export default function SyncStatusBanner() {
   return (
     <>
       {toastMsg && (
-        <div className="fixed bottom-20 right-4 z-50 max-w-sm rounded-lg border border-emerald-200 bg-emerald-50 p-3 shadow-lg dark:border-emerald-800 dark:bg-emerald-950/80">
+        <div className="no-print fixed bottom-20 left-4 z-50 max-w-sm rounded-lg border border-emerald-200 bg-emerald-50 p-3 shadow-lg dark:border-emerald-800 dark:bg-emerald-950/80 md:left-auto md:right-20 print:hidden">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <p className="text-xs font-extrabold text-emerald-900 dark:text-emerald-100">{toastMsg}</p>
           </div>
         </div>
       )}
-      <div className={`fixed bottom-4 right-4 z-50 max-w-sm rounded-lg border p-4 shadow-lg transition-all ${
+      <div className={`no-print fixed bottom-20 left-4 z-50 max-w-sm rounded-lg border p-4 shadow-lg transition-all md:bottom-4 md:left-auto md:right-20 print:hidden ${
         isDirty
           ? "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/80"
           : "border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/80"

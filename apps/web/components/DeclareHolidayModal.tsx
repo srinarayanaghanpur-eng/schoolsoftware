@@ -7,6 +7,8 @@ import { AlertTriangle, CalendarOff, X } from "lucide-react";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 
+import { localIsoDate } from "@/lib/utils/localDate";
+
 type Branch = {
   id: string;
   name: string;
@@ -21,8 +23,8 @@ type Branch = {
  */
 export function DeclareHolidayModal({ onDeclared }: { onDeclared?: () => void }) {
   const [open, setOpen] = useState(false);
-  const [fromDate, setFromDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fromDate, setFromDate] = useState(() => localIsoDate());
+  const [toDate, setToDate] = useState(() => localIsoDate());
   const [reason, setReason] = useState("");
   const [branchId, setBranchId] = useState("");
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -83,35 +85,35 @@ export function DeclareHolidayModal({ onDeclared }: { onDeclared?: () => void })
         <CalendarOff size={16} /> Declare Holiday
       </button>
       {message && !open && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-2xl border border-[#c8f0dc] bg-[#e6f8ef] px-4 py-3 text-sm font-semibold text-[#0f8d52] shadow-lg">
+        <div className="fixed bottom-20 left-4 z-50 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 shadow-lg dark:border-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-200 md:bottom-5 md:left-auto md:right-20">
           {message}
-          <button className="ml-3 text-xs font-bold text-[#0f8d52] underline" onClick={() => setMessage(null)}>Dismiss</button>
+          <button className="ml-3 text-xs font-bold underline" onClick={() => setMessage(null)}>Dismiss</button>
         </div>
       )}
       {open && (
         <OverlayPortal>
-          <div className="fixed inset-0 z-50 grid place-items-center bg-[#101228]/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-          <form className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-2xl" onSubmit={declareHoliday}>
+          <div className="fixed inset-0 z-[120] grid place-items-center bg-black/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <form className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-2xl" onSubmit={declareHoliday}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-[#1f2136]">Declare Holiday</h2>
-                <p className="mt-1 text-sm font-medium text-[#7d86a8]">
+                <h2 className="text-lg font-extrabold text-foreground">Declare Holiday</h2>
+                <p className="mt-1 text-sm font-medium text-muted-foreground">
                   Emergency / management declared holiday. Teacher check-in is blocked and payroll excludes this date from working days.
                 </p>
               </div>
-              <button type="button" aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[#7d86a8] hover:bg-[#f4f5fb] hover:text-[#3033a1]" onClick={() => setOpen(false)}>
+              <button type="button" aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(false)}>
                 <X size={18} />
               </button>
             </div>
 
             {error && (
-              <div className="flex items-start gap-2 rounded-2xl border border-[#ffd5da] bg-[#ffebed] px-4 py-3 text-sm font-semibold text-[#c83f4d]">
+              <div className="flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {error}
               </div>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-semibold text-[#303247]">
+              <label className="block text-sm font-semibold text-foreground">
                 From date
                 <div className="mt-1">
                   <DatePicker

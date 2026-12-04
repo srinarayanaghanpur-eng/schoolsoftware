@@ -67,28 +67,34 @@ export function StudentFeeLedgerDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const loadLedger = useCallback(async () => {
-    if (!studentId) return;
+  useEffect(() => {
+    if (!studentId) {
+      setData(null);
+      return;
+    }
+    let cancelled = false;
+    setData(null);
     setLoading(true);
     setError("");
-    try {
-      const qs = academicYearId ? `?academicYearId=${encodeURIComponent(academicYearId)}` : "";
-      const res = await adminApiRequest<StudentLedgerResponse>(
-        `/api/admin/finance/student-ledger/${encodeURIComponent(studentId)}${qs}`,
-        undefined,
-        { fresh: true }
-      );
-      setData(res);
-    } catch (err) {
-      setError(err instanceof AdminApiError ? err.message : "Failed to load student fee ledger");
-    } finally {
-      setLoading(false);
-    }
+    const qs = academicYearId ? `?academicYearId=${encodeURIComponent(academicYearId)}` : "";
+    adminApiRequest<StudentLedgerResponse>(
+      `/api/admin/finance/student-ledger/${encodeURIComponent(studentId)}${qs}`,
+      undefined,
+      { fresh: true }
+    )
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof AdminApiError ? err.message : "Failed to load student fee ledger");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [academicYearId, studentId]);
-
-  useEffect(() => {
-    void loadLedger();
-  }, [loadLedger]);
 
   if (!studentId) return null;
 
@@ -262,7 +268,7 @@ export function StudentFeeLedgerDrawer({
                                 <a
                                   href={`/receipts/print/${payment.receiptId || payment.id}`}
                                   target="_blank"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#eeefff] px-2.5 py-1 text-[11px] font-bold text-[#3033a1] hover:bg-[#e3e5ff]"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/20"
                                 >
                                   <Printer size={12} /> Print
                                 </a>
@@ -270,7 +276,7 @@ export function StudentFeeLedgerDrawer({
                                   <button
                                     type="button"
                                     onClick={() => onCancelPayment(payment)}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-[#ffebed] px-2.5 py-1 text-[11px] font-bold text-[#ed515d] hover:bg-[#ffd5da]"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-destructive/15 px-2.5 py-1 text-[11px] font-bold text-destructive hover:bg-destructive/25"
                                   >
                                     <XCircle size={12} /> Cancel
                                   </button>

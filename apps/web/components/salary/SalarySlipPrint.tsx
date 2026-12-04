@@ -1,60 +1,10 @@
 "use client";
 
-import type { SalaryReport } from "@sri-narayana/shared";
+import { SCHOOL_CONTACT, type SalaryReport } from "@sri-narayana/shared";
+import { numberToIndianWords } from "@/lib/amountInWords";
 import { Printer, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-
-const ONES = [
-  "",
-  "One",
-  "Two",
-  "Three",
-  "Four",
-  "Five",
-  "Six",
-  "Seven",
-  "Eight",
-  "Nine",
-  "Ten",
-  "Eleven",
-  "Twelve",
-  "Thirteen",
-  "Fourteen",
-  "Fifteen",
-  "Sixteen",
-  "Seventeen",
-  "Eighteen",
-  "Nineteen"
-];
-const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-
-function twoDigits(value: number): string {
-  if (value < 20) return ONES[value];
-  const tens = Math.floor(value / 10);
-  const ones = value % 10;
-  return `${TENS[tens]}${ones ? ` ${ONES[ones]}` : ""}`;
-}
-
-function numberToWords(value: number): string {
-  let n = Math.round(Math.abs(value));
-  if (n === 0) return "Zero";
-  const parts: string[] = [];
-  const crore = Math.floor(n / 10000000);
-  n %= 10000000;
-  const lakh = Math.floor(n / 100000);
-  n %= 100000;
-  const thousand = Math.floor(n / 1000);
-  n %= 1000;
-  const hundred = Math.floor(n / 100);
-  n %= 100;
-  if (crore) parts.push(`${numberToWords(crore)} Crore`);
-  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
-  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
-  if (hundred) parts.push(`${ONES[hundred]} Hundred`);
-  if (n) parts.push(twoDigits(n));
-  return parts.join(" ");
-}
 
 function amount(value?: number): string {
   return (value ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -63,11 +13,13 @@ function amount(value?: number): string {
 export function SalarySlipPrint({
   report,
   monthLabel,
-  onClose
+  onClose,
+  hideSalaryFigures = false
 }: {
   report: SalaryReport;
   monthLabel: string;
   onClose: () => void;
+  hideSalaryFigures?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
 
@@ -80,10 +32,11 @@ export function SalarySlipPrint({
     const allowances = report.bonus || 0;
     const gross = basic + allowances;
     const net = Math.max(0, report.netPayable || 0);
-    const deduction = Math.max(0, gross - net);
-    const rawAdvance = Number((report as SalaryReport & { advanceDeduction?: number }).advanceDeduction ?? report.manualDeduction ?? 0);
-    const advance = Math.max(0, Math.min(rawAdvance, deduction));
-    const leave = Math.min(report.salaryDeduction || 0, Math.max(0, deduction - advance));
+    const leave = report.salaryDeduction || 0;
+    const advance = Number((report as SalaryReport & { advanceDeduction?: number }).advanceDeduction ?? report.manualDeduction ?? 0);
+    const explicitTotal = leave + advance;
+    const derivedTotal = Math.max(0, gross - net);
+    const deduction = Math.max(explicitTotal, derivedTotal);
     const other = Math.max(0, deduction - leave - advance);
     return { basic, allowances, leave, advance, other, gross, deduction, net };
   }, [report]);
@@ -108,10 +61,10 @@ export function SalarySlipPrint({
         <div className="slip-page">
           <div className="slip-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/certificate-logo.png" alt="School logo" />
+            <img src="/sri-narayana-high-school-logo.jpg" alt={`${SCHOOL_CONTACT.name} logo`} />
             <div className="slip-head-text">
-              <h1>SRI NARAYANA HIGH SCHOOL</h1>
-              <p>Ghanpur, Jayashankar Bhupalpally, Telangana</p>
+              <h1>{SCHOOL_CONTACT.name.toUpperCase()}</h1>
+              <p>{SCHOOL_CONTACT.address}</p>
             </div>
           </div>
 
@@ -146,14 +99,14 @@ export function SalarySlipPrint({
             <tbody>
               <tr>
                 <td>Basic Salary</td>
-                <td className="r">{amount(figures.basic)}</td>
+                <td className="r">{hideSalaryFigures ? "Restricted" : amount(figures.basic)}</td>
                 <td>Leave Deduction</td>
                 <td className="r">{amount(figures.leave)}</td>
               </tr>
               <tr>
                 <td>Allowances</td>
                 <td className="r">{amount(figures.allowances)}</td>
-                <td>Advance Recovery</td>
+                <td>Advance / Manual Deduction</td>
                 <td className="r">{amount(figures.advance)}</td>
               </tr>
               <tr>
@@ -164,19 +117,19 @@ export function SalarySlipPrint({
               </tr>
               <tr className="b">
                 <td>Gross Salary</td>
-                <td className="r">{amount(figures.gross)}</td>
+                <td className="r">{hideSalaryFigures ? "Restricted" : amount(figures.gross)}</td>
                 <td>Total Deductions</td>
                 <td className="r">{amount(figures.deduction)}</td>
               </tr>
               <tr className="b">
                 <td colSpan={3}>NET SALARY</td>
-                <td className="r">{amount(figures.net)}</td>
+                <td className="r">{hideSalaryFigures ? "Restricted" : amount(figures.net)}</td>
               </tr>
             </tbody>
           </table>
 
           <p className="slip-words">
-            Amount in words: <b>{numberToWords(figures.net)} Rupees Only</b>
+            Amount in words: <b>{hideSalaryFigures ? "Restricted" : numberToIndianWords(figures.net)}</b>
           </p>
 
           <div className="slip-sign">

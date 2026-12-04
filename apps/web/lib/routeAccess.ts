@@ -34,6 +34,11 @@ export const routePermissions: RoutePermission[] = [
   // Student master data requires students.view — settings_manager does not have it.
   { path: "/admin/student", roles: ["super_admin", "admin", "principal", "accountant"] },
   { path: "/admin/students", roles: ["super_admin", "admin", "principal", "accountant"] },
+  { path: "/admin/leads", roles: ["super_admin", "admin", "principal"] },
+  { path: "/admin/front-office", roles: ["super_admin", "admin", "principal"] },
+  { path: "/admin/id-cards", roles: ["super_admin", "admin", "principal", "settings_manager"] },
+  { path: "/admin/admission-form", roles: ["super_admin", "admin", "principal"] },
+  { path: "/admin/recycle-bin", roles: ["super_admin", "admin"] },
   { path: "/admin/student-records", roles: ["super_admin", "admin", "principal", "accountant"] },
   { path: "/admin/student-attendance", roles: ["super_admin", "admin", "principal"] },
   { path: "/admin/my-attendance", roles: ["super_admin", "admin", "principal"] },

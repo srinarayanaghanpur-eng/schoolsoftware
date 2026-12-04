@@ -76,13 +76,18 @@ export default function ApprovalsPage() {
       {showCreate && (
         <OverlayPortal>
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-lg rounded-2xl border border-[#e4e6f0] bg-white p-6 shadow-2xl">
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-[#1f2136]">New Approval Request</h3>
-              <button type="button" onClick={() => setShowCreate(false)} className="grid h-8 w-8 place-items-center rounded-lg text-[#7d86a8] hover:bg-[#f5f6fd]">
+              <h3 className="text-lg font-extrabold text-foreground">New Approval Request</h3>
+              <button type="button" onClick={() => setShowCreate(false)} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted">
                 <X size={18} />
               </button>
             </div>
+            {error && (
+              <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-bold text-destructive">
+                {error}
+              </div>
+            )}
 
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">

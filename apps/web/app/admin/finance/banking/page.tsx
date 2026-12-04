@@ -9,6 +9,7 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { formatLabel } from "@sri-narayana/shared";
 import { ArrowDownToLine, ArrowUpFromLine, Download, Landmark, Plus, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { localIsoDate } from "@/lib/utils/localDate";
 
 type Account = { id: string; name: string; bankName?: string; currentBalance: number };
 type Txn = { id: string; type: string; amount: number; date: string; description?: string };
@@ -20,19 +21,36 @@ export default function BankingPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [txns, setTxns] = useState<Txn[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savingAcc, setSavingAcc] = useState(false);
   const [savingTxn, setSavingTxn] = useState(false);
   const [showAcc, setShowAcc] = useState(false);
   const [accForm, setAccForm] = useState({ name: "", bankName: "", openingBalance: "" });
-  const [txnForm, setTxnForm] = useState({ type: "deposit", amount: "", date: new Date().toISOString().slice(0, 10), description: "" });
+  const [txnForm, setTxnForm] = useState({ type: "deposit", amount: "", date: localIsoDate(), description: "" });
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  async function loadAccounts() { try { const r = await adminApiRequest<{ accounts: Account[] }>("/api/admin/finance/bank-accounts"); setAccounts(r.accounts); if (!selected && r.accounts[0]) setSelected(r.accounts[0].id); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
-  async function loadTxns(id: string) { try { setTxns((await adminApiRequest<{ transactions: Txn[] }>(`/api/admin/finance/bank-accounts/${id}/transactions`)).transactions); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
+  async function loadAccounts() {
+    setLoading(true);
+    try {
+      const r = await adminApiRequest<{ accounts: Account[] }>("/api/admin/finance/bank-accounts");
+      setAccounts(r.accounts);
+      if (!selected && r.accounts[0]) setSelected(r.accounts[0].id);
+    } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
+    finally { setLoading(false); }
+  }
   useEffect(() => { void loadAccounts(); }, []);
-  useEffect(() => { if (selected) void loadTxns(selected); }, [selected]);
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    adminApiRequest<{ transactions: Txn[] }>(`/api/admin/finance/bank-accounts/${selected}/transactions`)
+      .then((res) => { if (!cancelled) setTxns(res.transactions); })
+      .catch((e) => { if (!cancelled) setError(e instanceof AdminApiError ? e.message : "Failed"); });
+    return () => { cancelled = true; };
+  }, [selected]);
+
+  async function loadTxns(id: string) { try { setTxns((await adminApiRequest<{ transactions: Txn[] }>(`/api/admin/finance/bank-accounts/${id}/transactions`)).transactions); } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); } }
 
   async function addAccount(e: FormEvent) {
     e.preventDefault();
@@ -82,11 +100,14 @@ export default function BankingPage() {
     if (withBalance.length === 0) return;
     const rows = [["Date", "Type", "Description", "Amount", "Balance"]];
     withBalance.forEach((t) => rows.push([t.date, t.type, t.description || "", String(t.amount), String(t.bal)]));
-    const csv = rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const csv = rows.map((r) => r.map((c) => `"${String(c ?? "").replaceAll('"', '""')}"`).join(",")).join("\n");
+    const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = `${selectedAccount?.name || "bank"}-book.csv`; a.click();
-    URL.revokeObjectURL(url);
+    const a = document.createElement("a"); a.href = url; a.download = `${selectedAccount?.name || "bank"}-book.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
@@ -102,7 +123,7 @@ export default function BankingPage() {
             <input className="field" placeholder="Account name" required value={accForm.name} onChange={(e) => setAccForm({ ...accForm, name: e.target.value })} />
             <input className="field" placeholder="Bank name" value={accForm.bankName} onChange={(e) => setAccForm({ ...accForm, bankName: e.target.value })} />
             <input className="field" type="number" placeholder="Opening balance ₹" value={accForm.openingBalance} onChange={(e) => setAccForm({ ...accForm, openingBalance: e.target.value })} />
-            <button className="btn-primary sm:col-span-3">Create account</button>
+            <button className="btn-primary sm:col-span-3" disabled={savingAcc}>{savingAcc ? "Saving…" : "Create account"}</button>
           </form>
         )}
 
@@ -111,10 +132,13 @@ export default function BankingPage() {
             <button key={a.id} onClick={() => setSelected(a.id)} className={`card p-5 text-left transition ${selected === a.id ? "ring-2 ring-[#2d3094]" : "hover:shadow-md"}`}>
               <div className="flex items-center gap-2 text-[#7d86a8]"><Landmark size={16} /><span className="text-sm font-semibold">{a.bankName || "Bank"}</span></div>
               <p className="mt-1 font-bold text-[#1f2136]">{a.name}</p>
-              <p className="mt-2 text-2xl font-extrabold text-[#14a762]">{inr(a.currentBalance)}</p>
+              <p className={`mt-2 text-2xl font-extrabold ${a.currentBalance < 0 ? "text-destructive" : "text-[#14a762]"}`}>
+                {a.currentBalance < 0 ? `-${inr(Math.abs(a.currentBalance))}` : inr(a.currentBalance)}
+              </p>
             </button>
           ))}
-          {accounts.length === 0 && <p className="text-sm text-stone-400">No bank accounts yet.</p>}
+          {!loading && accounts.length === 0 && <p className="text-sm text-stone-400">No bank accounts yet.</p>}
+          {loading && accounts.length === 0 && <p className="text-sm text-stone-400">Loading bank accounts…</p>}
         </div>
 
         {selected && (

@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const schoolId = searchParams.get("schoolId") || "";
   const academicYearId = searchParams.get("academicYearId") || "";
   const q = (searchParams.get("q") || "").trim().toLowerCase();
-  const pageSize = readLimit(searchParams.get("pageSize") ?? searchParams.get("limit"), 25, 100);
+  const pageSize = readLimit(searchParams.get("pageSize") ?? searchParams.get("limit"), 100, 1000);
   const cursor = searchParams.get("cursor")?.trim() || "";
 
   const db = adminDb();

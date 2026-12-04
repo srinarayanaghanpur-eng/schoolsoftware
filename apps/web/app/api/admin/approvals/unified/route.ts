@@ -81,18 +81,20 @@ export async function GET(req: Request) {
     const canApproveFees = (await roleHasPermission(role, "fees.approve")) || role === "super_admin" || role === "admin";
     const isApprover = ["super_admin", "admin", "principal"].includes(role);
 
-    const [approvalsSnap, concessionsSnap, payrollSnap, passwordSnap, leaveSnap, changeSnap] = await Promise.all([
-      db.collection("approval_requests").limit(120).get().catch(() => null),
-      canApproveFees ? db.collection("concessions").limit(120).get().catch(() => null) : Promise.resolve(null),
-      role === "super_admin" ? db.collection("payroll_access_requests").limit(80).get().catch(() => null) : Promise.resolve(null),
+    const [approvalsSnap, concessionsSnap, payrollSnap, passwordSnap, leaveSnap, changeSnap, cancelPendingPaymentsSnap] = await Promise.all([
+      db.collection("approval_requests").orderBy("requestedAt", "desc").limit(300).get().catch(() => db.collection("approval_requests").limit(400).get().catch(() => null)),
+      canApproveFees ? db.collection("concessions").limit(200).get().catch(() => null) : Promise.resolve(null),
+      role === "super_admin" ? db.collection("payroll_access_requests").limit(100).get().catch(() => null) : Promise.resolve(null),
       role === "super_admin" || role === "admin"
-        ? db.collection("password_reset_requests").limit(80).get().catch(() => null)
+        ? db.collection("password_reset_requests").limit(120).get().catch(() => null)
         : Promise.resolve(null),
-      isApprover ? db.collection("leave_requests").limit(100).get().catch(() => null) : Promise.resolve(null),
-      isApprover ? db.collection("approvals").limit(100).get().catch(() => null) : Promise.resolve(null)
+      isApprover ? db.collection("leave_requests").limit(150).get().catch(() => null) : Promise.resolve(null),
+      isApprover ? db.collection("approvals").limit(150).get().catch(() => null) : Promise.resolve(null),
+      canApproveFees ? db.collection("payments").where("status", "==", "cancellation_requested").limit(100).get().catch(() => null) : Promise.resolve(null)
     ]);
 
     const items: UnifiedApprovalEntry[] = [];
+    const seenPendingReceiptCancelIds = new Set<string>();
 
     approvalsSnap?.docs.forEach((doc) => {
       const d = doc.data() as Record<string, unknown>;
@@ -100,6 +102,10 @@ export async function GET(req: Request) {
       if (payload.finalStatus) return;
       const reqType = String(d.requestType ?? "other");
       if (reqType === "promotion" && role !== "super_admin") return;
+      const normStatus = normalizeStatus(d.status);
+      if (reqType === "receipt_cancel" && normStatus === "pending" && typeof d.entityId === "string" && d.entityId) {
+        seenPendingReceiptCancelIds.add(d.entityId);
+      }
 
       const cleanTitle = formatApprovalRequestTitle(d.title, reqType, payload);
       const reqRole =
@@ -114,7 +120,7 @@ export async function GET(req: Request) {
         source: "approval",
         sourceId: doc.id,
         category: normalizeAlertCategory(reqType),
-        status: normalizeStatus(d.status),
+        status: normStatus,
         title: cleanTitle,
         subtitle: `${reqType.replaceAll("_", " ")} · ${String(d.entityType || "")}`,
         description: String(d.description || d.notes || ""),
@@ -125,6 +131,28 @@ export async function GET(req: Request) {
         channel: inferChannel(d),
         amount: typeof payload.amount === "number" ? payload.amount : undefined,
         requiresSuperAdmin: reqType === "promotion" || reqType === "payroll_unlock"
+      });
+    });
+
+    // Ensure any receipt marked "cancellation_requested" never disappears from /admin/approvals
+    cancelPendingPaymentsSnap?.docs.forEach((doc) => {
+      if (seenPendingReceiptCancelIds.has(doc.id)) return;
+      const d = doc.data() as Record<string, unknown>;
+      const receiptNo = String(d.receiptNumber || "").trim();
+      const studentName = String(d.studentName || "Student").trim();
+      items.push({
+        key: `receipt_cancel_payment:${doc.id}`,
+        source: "approval",
+        sourceId: doc.id,
+        category: "receipt_cancel",
+        status: "pending",
+        title: receiptNo ? `Cancel Receipt #${receiptNo} — ${studentName}` : `Cancel Fee Receipt — ${studentName}`,
+        subtitle: "receipt cancel · payment (awaiting decision)",
+        description: String(d.cancellationReason || "Receipt cancellation requested from Fee Collection."),
+        requestedBy: formatRequesterWithRole(d.cancellationRequestedByName || "Staff", undefined),
+        requestedAt: isoDate(d.cancellationRequestedAt || d.updatedAt || d.createdAt),
+        channel: "Web / Desktop",
+        amount: Number(d.amountPaid || 0) || undefined
       });
     });
 

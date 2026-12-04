@@ -100,6 +100,7 @@ export default function FeeChallansPage() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     if (!student) {
       popup.error("Select a student", "Search and pick a student before creating a challan.");
       return;
@@ -143,6 +144,14 @@ export default function FeeChallansPage() {
   };
 
   const setStatus = async (challan: Challan, status: "paid" | "cancelled") => {
+    if (saving) return;
+    const confirmed = await popup.confirm(
+      status === "cancelled" ? "Cancel challan?" : "Mark challan paid?",
+      `${challan.challanNumber} will be marked as ${status}.`,
+      { okLabel: status === "cancelled" ? "Cancel Challan" : "Mark Paid", danger: status === "cancelled" }
+    );
+    if (!confirmed) return;
+    setSaving(true);
     try {
       await adminApiRequest(`/api/admin/fee-challans/${challan.id}`, {
         method: "PATCH",
@@ -151,6 +160,8 @@ export default function FeeChallansPage() {
       await load();
     } catch (err) {
       popup.error("Could not update", err instanceof AdminApiError ? err.message : "Please try again.");
+    } finally {
+      setSaving(false);
     }
   };
 

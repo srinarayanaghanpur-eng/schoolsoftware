@@ -93,14 +93,23 @@ export default function FeeRemindersDashboardPage() {
     if (!selectedYear?.id) return;
     setConfirmAction(null);
     setActionLoading(action);
+    setError("");
     try {
+      let studentId: string | undefined;
+      if (action === "test_reminder") {
+        const list = await adminApiRequest<{ data?: Array<{ id: string }> }>(
+          `/api/admin/students?academicYearId=${encodeURIComponent(selectedYear.id)}&pageSize=1`
+        );
+        studentId = list.data?.[0]?.id;
+        if (!studentId) throw new Error("No active student found in this academic year for test reminder.");
+      }
       await adminApiRequest("/api/admin/fee-reminder-action", {
         method: "POST",
-        body: JSON.stringify({ academicYearId: selectedYear.id, action })
+        body: JSON.stringify({ academicYearId: selectedYear.id, action, ...(studentId ? { studentId } : {}) })
       });
       await load();
     } catch (e) {
-      setError(e instanceof AdminApiError ? e.message : `Action "${action}" failed`);
+      setError(e instanceof AdminApiError || e instanceof Error ? e.message : `Action "${action}" failed`);
     } finally {
       setActionLoading("");
     }

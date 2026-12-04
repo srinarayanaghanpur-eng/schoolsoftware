@@ -40,6 +40,7 @@ export default function ExpensesPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     setSaving(true); setError("");
     try {
       const result = await adminApiRequest<{ voucherId?: string }>("/api/admin/finance/expenses", { method: "POST", body: JSON.stringify({ ...form, amount: Number(form.amount) }) });
@@ -50,8 +51,11 @@ export default function ExpensesPage() {
   }
 
   async function setStatus(id: string, status: "approved" | "rejected") {
+    if (saving) return;
+    setSaving(true);
     try { await adminApiRequest(`/api/admin/finance/expenses/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }); await load(); }
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed"); }
+    finally { setSaving(false); }
   }
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;

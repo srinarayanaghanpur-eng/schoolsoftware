@@ -8,8 +8,8 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { formatAuditActorLabel } from "@/lib/dateKeyUtils";
 import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
-import { Plus, Trash2, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Grid, List, Plus, Save, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type Assignment = {
   id: string;
@@ -54,6 +54,11 @@ export default function SubjectAssignmentsPage() {
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [viewTab, setViewTab] = useState<"list" | "matrix">("list");
+  const [matrixClass, setMatrixClass] = useState<string>(CLASS_SELECTOR_CLASSES[0]?.id ?? "");
+  const [matrixSection, setMatrixSection] = useState<string>("");
+  const [matrixDraft, setMatrixDraft] = useState<Record<string, { teacherId: string; periodsPerWeek: string }>>({});
+  const [savingMatrix, setSavingMatrix] = useState(false);
   const [form, setForm] = useState({
     kind: "subject" as Assignment["kind"],
     className: "",
@@ -136,15 +141,272 @@ export default function SubjectAssignmentsPage() {
   const subjectOptions = subjects.filter((subject) => !subject.className || subject.className === form.className);
   const sectionOptions = form.className ? sectionsFor(form.className) : [];
 
+  const teachingStaff = useMemo(() => teachers.filter((teacher) => isTeachingStaff(teacher)), [teachers]);
+  const matrixSectionOptions = matrixClass ? sectionsFor(matrixClass) : [];
+  const matrixSubjects = useMemo(() => {
+    const filtered = subjects.filter((s) => !s.className || s.className === matrixClass);
+    const seen = new Set<string>();
+    const unique: Subject[] = [];
+    for (const s of filtered) {
+      const key = s.name.trim().toLowerCase();
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        unique.push(s);
+      }
+    }
+    return unique;
+  }, [subjects, matrixClass]);
+
+  const existingMatrixMap = useMemo(() => {
+    const map = new Map<string, Assignment>();
+    for (const a of assignments) {
+      if (a.className !== matrixClass) continue;
+      if ((a.section || "") !== matrixSection) continue;
+      const key = a.kind === "class_teacher" ? "__class_teacher__" : (a.subjectName || "").trim().toLowerCase();
+      if (key && !map.has(key)) map.set(key, a);
+    }
+    return map;
+  }, [assignments, matrixClass, matrixSection]);
+
+  const saveMatrix = async () => {
+    if (!canCreate || savingMatrix || !matrixClass) return;
+    setSavingMatrix(true);
+    let savedCount = 0;
+    try {
+      const entries = Object.entries(matrixDraft);
+      for (const [key, draft] of entries) {
+        if (!draft.teacherId) continue;
+        const existing = existingMatrixMap.get(key);
+        if (
+          existing &&
+          existing.teacherId === draft.teacherId &&
+          String(existing.periodsPerWeek ?? 5) === (draft.periodsPerWeek || "5")
+        ) {
+          continue;
+        }
+        if (existing && canEdit) {
+          await adminApiRequest(`/api/admin/subject-assignments/${existing.id}`, { method: "DELETE" });
+        }
+        const teacher = teachingStaff.find((t) => t.id === draft.teacherId);
+        const isClassTeacher = key === "__class_teacher__";
+        const subj = isClassTeacher
+          ? ""
+          : matrixSubjects.find((s) => s.name.trim().toLowerCase() === key)?.name || key;
+        await adminApiRequest("/api/admin/subject-assignments", {
+          method: "POST",
+          body: JSON.stringify({
+            kind: isClassTeacher ? "class_teacher" : "subject",
+            className: matrixClass,
+            section: matrixSection,
+            subjectName: subj,
+            teacherId: draft.teacherId,
+            teacherName: teacher?.fullName ?? "",
+            periodsPerWeek: isClassTeacher ? 0 : Number(draft.periodsPerWeek || 5),
+            academicYearId: selectedYear?.id ?? ""
+          })
+        });
+        savedCount += 1;
+      }
+      setMatrixDraft({});
+      popup.success("Matrix Saved", savedCount > 0 ? `Updated ${savedCount} assignment(s).` : "No changes detected.");
+      await load();
+    } catch (err) {
+      popup.error("Could not save matrix", err instanceof AdminApiError ? err.message : "Try again.");
+    } finally {
+      setSavingMatrix(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
         title="Subject & Class Teacher Assignments"
         description="Map subjects, electives and class teachers to classes and sections."
+        action={
+          <div className="inline-flex rounded-xl border border-border bg-card p-1">
+            <button
+              type="button"
+              onClick={() => setViewTab("list")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                viewTab === "list" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <List size={14} /> All Assignments
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewTab("matrix")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                viewTab === "matrix" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Grid size={14} /> Bulk Matrix
+            </button>
+          </div>
+        }
       />
 
       <section className="space-y-4 p-4 md:p-7">
         {error && <div className="card border-l-4 border-l-red-500 p-4 text-sm font-semibold text-red-500">{error}</div>}
+
+        {viewTab === "matrix" ? (
+          <div className="card space-y-4 p-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Class
+                  <select
+                    className="field mt-1 w-44"
+                    value={matrixClass}
+                    onChange={(e) => {
+                      setMatrixClass(e.target.value);
+                      setMatrixSection("");
+                      setMatrixDraft({});
+                    }}
+                  >
+                    {CLASS_SELECTOR_CLASSES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Section
+                  <select
+                    className="field mt-1 w-36"
+                    value={matrixSection}
+                    onChange={(e) => {
+                      setMatrixSection(e.target.value);
+                      setMatrixDraft({});
+                    }}
+                  >
+                    <option value="">All sections</option>
+                    {matrixSectionOptions.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {canCreate && (
+                <button
+                  type="button"
+                  disabled={savingMatrix || Object.keys(matrixDraft).length === 0}
+                  onClick={() => void saveMatrix()}
+                  className="btn-primary inline-flex items-center gap-1.5 text-xs"
+                >
+                  <Save size={14} /> {savingMatrix ? "Saving Matrix…" : "Save Matrix Changes"}
+                </button>
+              )}
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40 text-left text-xs font-bold uppercase text-muted-foreground">
+                    <th className="px-4 py-2.5">Role / Subject</th>
+                    <th className="px-4 py-2.5">Assigned Teacher</th>
+                    <th className="px-4 py-2.5">Periods / Week</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {(() => {
+                    const ctExisting = existingMatrixMap.get("__class_teacher__");
+                    const ctDraft = matrixDraft["__class_teacher__"] ?? {
+                      teacherId: ctExisting?.teacherId ?? "",
+                      periodsPerWeek: "0"
+                    };
+                    return (
+                      <tr className="bg-primary/5">
+                        <td className="px-4 py-2.5 font-extrabold text-primary">Class Teacher</td>
+                        <td className="px-4 py-2.5">
+                          <select
+                            className="field max-w-xs"
+                            value={ctDraft.teacherId}
+                            disabled={!canCreate}
+                            onChange={(e) =>
+                              setMatrixDraft((prev) => ({
+                                ...prev,
+                                __class_teacher__: { teacherId: e.target.value, periodsPerWeek: "0" }
+                              }))
+                            }
+                          >
+                            <option value="">— Unassigned —</option>
+                            {teachingStaff.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.fullName}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-2.5 text-xs text-muted-foreground">—</td>
+                      </tr>
+                    );
+                  })()}
+                  {matrixSubjects.map((sub) => {
+                    const key = sub.name.trim().toLowerCase();
+                    const existing = existingMatrixMap.get(key);
+                    const draft = matrixDraft[key] ?? {
+                      teacherId: existing?.teacherId ?? "",
+                      periodsPerWeek: String(existing?.periodsPerWeek ?? 5)
+                    };
+                    return (
+                      <tr key={sub.id} className="hover:bg-muted/20">
+                        <td className="px-4 py-2.5 font-semibold text-foreground">{sub.name}</td>
+                        <td className="px-4 py-2.5">
+                          <select
+                            className="field max-w-xs"
+                            value={draft.teacherId}
+                            disabled={!canCreate}
+                            onChange={(e) =>
+                              setMatrixDraft((prev) => ({
+                                ...prev,
+                                [key]: { ...draft, teacherId: e.target.value }
+                              }))
+                            }
+                          >
+                            <option value="">— Unassigned —</option>
+                            {teachingStaff.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.fullName}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <input
+                            type="number"
+                            min={0}
+                            max={40}
+                            disabled={!canCreate}
+                            className="field w-24"
+                            value={draft.periodsPerWeek}
+                            onChange={(e) =>
+                              setMatrixDraft((prev) => ({
+                                ...prev,
+                                [key]: { ...draft, periodsPerWeek: e.target.value }
+                              }))
+                            }
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {matrixSubjects.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-6 text-center text-xs text-muted-foreground">
+                        No subjects configured yet for this class. Add subjects under Academics → Subjects &amp; Overview.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-medium text-muted-foreground">{assignments.length} assignment(s)</p>
@@ -284,6 +546,8 @@ export default function SubjectAssignmentsPage() {
               </tbody>
             </table>
           </div>
+        )}
+          </>
         )}
       </section>
     </>

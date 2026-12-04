@@ -186,10 +186,19 @@ export default function TeachersPage() {
         setShowForm(true);
       }
     },
-    { label: "Edit", icon: <Edit3 size={15} />, disabled: !canManageTeachers || loading, onSelect: () => void startEdit(teacher) },
-    { label: "Reset password", icon: <KeyRound size={15} />, disabled: loading, onSelect: () => void setResetTeacher(teacher) },
-    { label: teacher.status === "active" ? "Deactivate" : "Activate", icon: teacher.status === "active" ? <UserX size={15} /> : <CheckCircle2 size={15} />, disabled: loading, onSelect: () => void toggleStatus(teacher) },
-    { label: "Delete permanently", icon: <Trash2 size={15} />, danger: true, onSelect: () => void deleteTeacher(teacher) }
+    ...(canManageTeachers
+      ? [
+          { label: "Edit", icon: <Edit3 size={15} />, disabled: loading, onSelect: () => void startEdit(teacher) },
+          { label: "Reset password", icon: <KeyRound size={15} />, disabled: loading, onSelect: () => void setResetTeacher(teacher) },
+          {
+            label: teacher.status === "active" ? "Deactivate" : "Activate",
+            icon: teacher.status === "active" ? <UserX size={15} /> : <CheckCircle2 size={15} />,
+            disabled: loading,
+            onSelect: () => void toggleStatus(teacher)
+          },
+          { label: "Delete permanently", icon: <Trash2 size={15} />, danger: true, disabled: loading, onSelect: () => void deleteTeacher(teacher) }
+        ]
+      : [])
   ];
 
   const handleTeacherContextMenu = (e: React.MouseEvent, teacher: Teacher) => {

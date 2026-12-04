@@ -1418,13 +1418,18 @@ export default function ParentsPage() {
       {showCreate && (
         <OverlayPortal>
           <div className="fixed inset-0 z-[125] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl">
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-extrabold text-foreground">Create Parent Portal Login</h2>
                 <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg p-1 text-muted-foreground hover:bg-muted">
                   <X size={18} />
                 </button>
               </div>
+              {error && (
+                <div className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive">
+                  {error}
+                </div>
+              )}
               <form className="space-y-3.5" onSubmit={submitCreate}>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>

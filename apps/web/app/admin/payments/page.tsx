@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowLeft,
   Ban,
@@ -19,7 +20,8 @@ import {
   Search,
   Sparkles,
   Wallet,
-  XCircle
+  XCircle,
+  Zap
 } from "lucide-react";
 import type { Payment } from "@/types/fee.types";
 import { DatePicker } from "@/components/DatePicker";
@@ -432,6 +434,14 @@ export default function PaymentsPage() {
         description="Search any student instantly to inspect balances, collect fee heads, issue receipts, or review payment history."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {canRecordPayment && (
+              <Link
+                href="/admin/payments/rapid"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-extrabold text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300"
+              >
+                <Zap size={14} /> Rapid POS
+              </Link>
+            )}
             <div className="inline-flex rounded-xl border border-border bg-card p-1">
               {canRecordPayment && (
                 <button
@@ -1372,7 +1382,7 @@ function CollectFeeCounter({
                 <div className="relative flex-1">
                   <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input
-                    className="field pl-9"
+                    className="field pl-10"
                     value={dirQuery}
                     onChange={(e) => setDirQuery(e.target.value)}
                     placeholder="Type student name or admission no..."

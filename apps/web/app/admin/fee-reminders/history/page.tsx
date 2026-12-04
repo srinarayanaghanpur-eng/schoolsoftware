@@ -7,7 +7,19 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
-type Student = { id: string; studentName: string; admissionNumber: string; className: string; section: string; parentName: string; parentMobile: string };
+type Student = {
+  id: string;
+  studentName: string;
+  admissionNumber: string;
+  class?: string;
+  className?: string;
+  section?: string;
+  parentName?: string;
+  fatherName?: string;
+  parentMobile?: string;
+  fatherPhone?: string;
+  phone?: string;
+};
 type HistoryEntry = { id: string; channel: string; status: string; message: string; sentAt: string };
 
 const STATUS_BADGE: Record<string, string> = {
@@ -31,10 +43,11 @@ export default function FeeReminderHistoryPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
 
-  async function loadStudents() {
+  async function loadStudents(searchText = "") {
     if (!selectedYear?.id) { setStudents([]); return; }
     try {
-      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "200" });
+      const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "25" });
+      if (searchText.trim()) params.set("q", searchText.trim());
       const data = await adminApiRequest<{ data?: Student[] }>(`/api/admin/students?${params}`);
       setStudents(data.data || []);
     } catch (e) {
@@ -42,7 +55,10 @@ export default function FeeReminderHistoryPage() {
     }
   }
 
-  useEffect(() => { void loadStudents(); }, [selectedYear?.id]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadStudents(studentSearch), 220);
+    return () => window.clearTimeout(timer);
+  }, [selectedYear?.id, studentSearch]);
 
   async function loadHistory(studentId: string, cursor?: string | null) {
     if (!selectedYear?.id) return;
@@ -132,10 +148,10 @@ export default function FeeReminderHistoryPage() {
             <div className="card p-5">
               <h3 className="font-bold text-[#303247]">{selectedStudent.studentName}</h3>
               <div className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
-                <div><span className="font-semibold text-[#7d86a8]">Class</span> <span className="text-[#303247]">{selectedStudent.className}</span></div>
+                <div><span className="font-semibold text-[#7d86a8]">Class</span> <span className="text-[#303247]">{selectedStudent.className || selectedStudent.class || "--"}</span></div>
                 <div><span className="font-semibold text-[#7d86a8]">Section</span> <span className="text-[#303247]">{selectedStudent.section || "--"}</span></div>
-                <div><span className="font-semibold text-[#7d86a8]">Parent</span> <span className="text-[#303247]">{selectedStudent.parentName || "--"}</span></div>
-                <div><span className="font-semibold text-[#7d86a8]">Mobile</span> <span className="text-[#303247]">{selectedStudent.parentMobile || "--"}</span></div>
+                <div><span className="font-semibold text-[#7d86a8]">Parent</span> <span className="text-[#303247]">{selectedStudent.parentName || selectedStudent.fatherName || "--"}</span></div>
+                <div><span className="font-semibold text-[#7d86a8]">Mobile</span> <span className="text-[#303247]">{selectedStudent.parentMobile || selectedStudent.fatherPhone || selectedStudent.phone || "--"}</span></div>
               </div>
             </div>
 

@@ -815,7 +815,8 @@ img, svg, video, canvas {
   box-shadow: 0 10px 22px rgb(var(--shadow-rgb) / 0.08);
 }
 
-.field {
+.field,
+.input {
   width: 100%;
   border-radius: 0.75rem;
   border: 1px solid hsl(var(--border));
@@ -824,9 +825,17 @@ img, svg, video, canvas {
   color: hsl(var(--foreground));
   font-size: 0.875rem;
   font-weight: 500;
-  line-height: 1.25rem;
+  line-height: 1.35;
   outline: none;
   transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+select.field,
+.erp-app select {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  line-height: 1.4;
+  vertical-align: middle;
 }
 
 .field::placeholder {
@@ -940,16 +949,33 @@ input[type="number"] {
 }
 
 @media print {
-  /* --- Global print cleanup: hide all app chrome --- */
-  aside,
-  nav,
-  header,
+  /* --- Global print cleanup: hide shell chrome without stripping document headers/footers --- */
+  .erp-app > aside,
+  .erp-app > nav,
+  .erp-app > main > header,
+  .erp-app > main > footer,
+  .erp-app > header,
+  body > aside,
+  body > nav,
   button,
   select,
   input,
   textarea,
   .no-print {
     display: none !important;
+  }
+  :where(#receipt-print-area, #voucher-print-area, .print-area, .digital-fee-receipt, .debit-voucher, .af-a4-sheet) :where(header, footer) {
+    visibility: visible !important;
+  }
+  #receipt-print-area .dfr-school {
+    display: grid !important;
+  }
+  #receipt-print-area .dfr-footer {
+    display: flex !important;
+  }
+  #voucher-print-area .debit-voucher-header,
+  #voucher-print-area .debit-voucher-footer {
+    display: grid !important;
   }
   main {
     margin: 0 !important;

@@ -54,7 +54,7 @@ export default function RowContextMenu({
     <OverlayPortal>
     <div className="fixed inset-0 z-[90]" onClick={onClose} onContextMenu={(e) => e.preventDefault()}>
       <div
-        className="fixed min-w-[200px] rounded-xl border border-[#e2e8f0] bg-white p-1.5 shadow-xl"
+        className="fixed min-w-[200px] rounded-xl border border-border bg-card p-1.5 text-card-foreground shadow-xl"
         style={{ left: pos.x, top: pos.y }}
         role="menu"
         onClick={(e) => e.stopPropagation()}
@@ -70,7 +70,7 @@ export default function RowContextMenu({
               item.onSelect();
             }}
             className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              item.danger ? "text-[#dc2626] hover:bg-[#fef2f2]" : "text-[#1e293b] hover:bg-[#f1f5f9]"
+              item.danger ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"
             }`}
           >
             {item.icon}

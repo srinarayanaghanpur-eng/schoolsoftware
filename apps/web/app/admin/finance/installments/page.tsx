@@ -9,6 +9,7 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { shiftMonthsIso } from "@/lib/utils/localDate";
 
 type Student = { id: string; studentName: string; class?: string; section?: string };
 type Installment = { number: number; amount: number; dueDate: string; status: string; paidDate?: string; paymentId?: string };
@@ -59,6 +60,7 @@ export default function InstallmentsPage() {
 
   async function createPlan(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (!selectedYear?.id) { setError("Select an academic year first."); return; }
     setSubmitting(true);
     setError("");
@@ -69,10 +71,8 @@ export default function InstallmentsPage() {
       const remainder = total - perInstallment * num;
 
       const installments: Installment[] = Array.from({ length: num }, (_, i) => {
-        const dueDate = new Date(form.firstDueDate);
-        dueDate.setMonth(dueDate.getMonth() + i);
         const amount = i === num - 1 ? perInstallment + remainder : perInstallment;
-        return { number: i + 1, amount, dueDate: dueDate.toISOString().slice(0, 10), status: "pending" };
+        return { number: i + 1, amount, dueDate: shiftMonthsIso(form.firstDueDate, i), status: "pending" };
       });
 
       await adminApiRequest("/api/admin/finance/installments", {
@@ -98,6 +98,9 @@ export default function InstallmentsPage() {
   }
 
   async function markPaid(planId: string, installmentNumber: number) {
+    if (payingId) return;
+    const confirmed = await toast.confirm("Mark installment as paid?", `Confirm installment #${installmentNumber} payment?`, { okLabel: "Mark Paid" });
+    if (!confirmed) return;
     setPayingId(`${planId}-${installmentNumber}`);
     setError("");
     try {

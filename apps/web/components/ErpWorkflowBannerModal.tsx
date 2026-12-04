@@ -184,7 +184,7 @@ export function ErpWorkflowBannerModal() {
           role="dialog"
           aria-modal="true"
           aria-label="NarayanaOS ERP Workflow Overview"
-          className="w-full max-w-2xl overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
+          className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-border bg-card shadow-2xl"
         >
           {/* Gradient Hero Banner */}
           <div className={`relative bg-gradient-to-br ${slide.accent} p-6 text-white sm:p-7`}>

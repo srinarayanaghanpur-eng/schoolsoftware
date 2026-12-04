@@ -93,8 +93,12 @@ export default function TemplatesStudioPage() {
       clearClientTemplateCache();
       void load();
     };
+    window.addEventListener("snapi:force-sync", handleSync);
     window.addEventListener("snhs-force-sync", handleSync);
-    return () => window.removeEventListener("snhs-force-sync", handleSync);
+    return () => {
+      window.removeEventListener("snapi:force-sync", handleSync);
+      window.removeEventListener("snhs-force-sync", handleSync);
+    };
   }, [load]);
 
   const filtered = useMemo(() => {

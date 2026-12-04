@@ -39,7 +39,8 @@ import {
   UserCog,
   Users,
   Wallet,
-  Wrench
+  Wrench,
+  Zap
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Module } from "@sri-narayana/shared";
@@ -144,6 +145,8 @@ export const adminNavigationGroups: NavigationGroup[] = [
     activePrefixes: [
       "/admin/students",
       "/admin/student",
+      "/admin/leads",
+      "/admin/front-office",
       "/admin/student-attendance",
       "/admin/student-records",
       "/admin/parents",
@@ -154,6 +157,8 @@ export const adminNavigationGroups: NavigationGroup[] = [
     matchPrefixes: [
       "/admin/students",
       "/admin/student",
+      "/admin/leads",
+      "/admin/front-office",
       "/admin/student-attendance",
       "/admin/student-records",
       "/admin/parents",
@@ -163,6 +168,8 @@ export const adminNavigationGroups: NavigationGroup[] = [
     ],
     items: [
       { href: "/admin/students", label: "All Classes & Admissions", icon: Users, module: "students" },
+      { href: "/admin/leads", label: "Admission Leads CRM", icon: UserCircle, module: "students" },
+      { href: "/admin/front-office/gate-passes", label: "Gate Pass Desk", icon: ShieldCheck, module: "students" },
       { href: "/admin/student-attendance", label: "Student Attendance", icon: ClipboardCheck, module: "students" },
       { href: "/admin/student-records", label: "Behavior / Health / TC", icon: ShieldAlert, module: "students" },
       { href: "/admin/parents", label: "Parents Directory", icon: UserCircle, module: "parents" },
@@ -285,6 +292,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
     items: [
       { href: "/admin/finance", label: "Finance Overview", icon: BarChart3, module: "fees" },
       { href: "/admin/payments", label: "Collect Fee", icon: ReceiptIndianRupee, module: "fees" },
+      { href: "/admin/payments/rapid", label: "Rapid Fee POS", icon: Zap, module: "fees" },
       { href: "/admin/finance/dues", label: "Dues & Due Slips", icon: FileStack, module: "fees" },
       { href: "/admin/fee-challans", label: "Challans", icon: ReceiptIndianRupee, module: "fees" },
       { href: "/admin/finance/invoices", label: "Invoices", icon: FileText, module: "fees" },
@@ -295,7 +303,9 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/finance/banking", label: "Bank Book & Accounts", icon: Building2, module: "fees" },
       { href: "/admin/fee-structures", label: "Fee Structures", icon: Layers, module: "fees" },
       { href: "/admin/fee-fine-rules", label: "Fine Rules", icon: ShieldAlert, module: "fees" },
-      { href: "/admin/finance/carry-forward", label: "Carry Forward", icon: RefreshCw, module: "fees" }
+      { href: "/admin/finance/carry-forward", label: "Carry Forward", icon: RefreshCw, module: "fees" },
+      { href: "/admin/finance/fee-audit", label: "Fee Integrity Audit", icon: ShieldCheck, module: "fees" },
+      { href: "/admin/finance/fee-imports", label: "Fee Import Hub", icon: FileStack, module: "fees" }
     ],
     searchItems: FINANCE_MODULE_DIRECTORY.map((entry) => ({
       href: entry.href,

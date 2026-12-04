@@ -162,9 +162,11 @@ export async function GET(req: Request) {
       .sort((a, b) => a.teacherName.localeCompare(b.teacherName));
 
     const totalMs = totalTimer();
+    const activeStaffCount = activeTeachers.length;
+    const configuredGrossBase = activeTeachers.reduce((sum, teacher) => sum + (Number(teacher.baseSalary) || 0), 0);
     if (process.env.NODE_ENV === "development") console.log(`[API] /api/admin/salary GET - DB: ${dbMs}ms, Total: ${totalMs}ms, Reports: ${reports.length}, Active teachers: ${activeTeacherIds.size}`);
 
-    return json({ ok: true, reports, _metrics: { dbMs, totalMs } });
+    return json({ ok: true, reports, activeStaffCount, configuredGrossBase, _metrics: { dbMs, totalMs } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load salary reports";
     return json({ ok: false, error: message }, { status: 400 });

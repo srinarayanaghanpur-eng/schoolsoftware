@@ -37,16 +37,12 @@ export async function GET(req: Request) {
         && (!sectionFilter || String(data.sectionId || data.sectionName || "") === sectionFilter);
     })
     .sort((left, right) => (Number(right.data().dueAmount) || 0) - (Number(left.data().dueAmount) || 0));
-  const startIndex = cursor ? Math.max(0, filteredDocs.findIndex((doc) => doc.id === cursor) + 1) : 0;
-  const pageDocs = filteredDocs.slice(startIndex, startIndex + pageSize);
-  const nextCursor = startIndex + pageSize < filteredDocs.length && pageDocs.length > 0 ? pageDocs[pageDocs.length - 1].id : null;
-  const students = pageDocs.map((d) => ({ id: d.id, ...d.data() }));
-
-  const receivables = students
-    .map((s: Record<string, unknown>) => {
+  const allReceivables = filteredDocs
+    .map((d) => {
+      const s = d.data() as Record<string, unknown>;
       const due = Math.max(0, Number(s.dueAmount) || 0);
       return {
-        id: s.studentId || s.id,
+        id: s.studentId || d.id,
         studentName: String(s.studentName || s.name || ""),
         className: String(s.className || s.classId || ""),
         admissionNumber: String(s.admissionNumber || ""),
@@ -60,13 +56,13 @@ export async function GET(req: Request) {
     .filter((r) => r.due > 0)
     .sort((a, b) => b.due - a.due);
 
-  const totalReceivable = receivables.reduce((s, r) => s + r.due, 0);
-  const totalFees = receivables.reduce((s, r) => s + r.totalFees, 0);
-  const totalPaid = receivables.reduce((s, r) => s + r.paid, 0);
+  const totalReceivable = allReceivables.reduce((s, r) => s + r.due, 0);
+  const totalFees = allReceivables.reduce((s, r) => s + r.totalFees, 0);
+  const totalPaid = allReceivables.reduce((s, r) => s + r.paid, 0);
 
-  // Group by class
+  // Group full scoped dataset by class (not only current 25-row page)
   const byClass: Record<string, { className: string; count: number; totalFees: number; paid: number; due: number }> = {};
-  receivables.forEach((r) => {
+  allReceivables.forEach((r) => {
     if (!byClass[r.className]) byClass[r.className] = { className: r.className, count: 0, totalFees: 0, paid: 0, due: 0 };
     byClass[r.className].count += 1;
     byClass[r.className].totalFees += r.totalFees;
@@ -74,11 +70,15 @@ export async function GET(req: Request) {
     byClass[r.className].due += r.due;
   });
 
+  const startIndex = cursor ? Math.max(0, allReceivables.findIndex((r) => r.id === cursor) + 1) : 0;
+  const pageRows = allReceivables.slice(startIndex, startIndex + pageSize);
+  const nextCursor = startIndex + pageSize < allReceivables.length && pageRows.length > 0 ? String(pageRows[pageRows.length - 1].id) : null;
+
   return json({
     ok: true,
-    summary: { totalReceivable, totalFees, totalPaid, studentCount: receivables.length },
+    summary: { totalReceivable, totalFees, totalPaid, studentCount: allReceivables.length },
     byClass: Object.values(byClass).sort((a, b) => a.className.localeCompare(b.className)),
-    students: receivables,
+    students: pageRows,
     pageSize,
     nextCursor,
     hasMore: Boolean(nextCursor)

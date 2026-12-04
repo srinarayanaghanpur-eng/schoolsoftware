@@ -57,6 +57,14 @@ export const FINANCE_MODULE_DIRECTORY: FinanceModuleEntry[] = [
     keywords: "collect payment receipt counter pay cancel upi cash"
   },
   {
+    href: "/admin/payments/rapid",
+    label: "Rapid Fee POS",
+    description: "Keyboard-first Tally-style counter with oldest-first fee allocation",
+    group: "collection",
+    module: "fees",
+    keywords: "rapid pos tally fast collect fee keyboard f2 f8"
+  },
+  {
     href: "/admin/finance/collections",
     label: "Day-wise Collections",
     description: "Daily fee collection register and teller totals",
@@ -281,6 +289,22 @@ export const FINANCE_MODULE_DIRECTORY: FinanceModuleEntry[] = [
     group: "operations",
     module: "fees",
     keywords: "carry forward rollover arrears balance"
+  },
+  {
+    href: "/admin/finance/fee-audit",
+    label: "Fee Integrity Audit",
+    description: "Reconcile payments, receipts & fee summaries with 1-click repair",
+    group: "operations",
+    module: "fees",
+    keywords: "fee audit reconciliation mismatch missing receipt ledger integrity"
+  },
+  {
+    href: "/admin/finance/fee-imports",
+    label: "Fee Import Hub",
+    description: "Three-track CSV / Excel import with dry-run preview & validation",
+    group: "operations",
+    module: "fees",
+    keywords: "fee import excel csv opening balance bulk collections concessions"
   },
   {
     href: "/admin/finance/deleted-bills",

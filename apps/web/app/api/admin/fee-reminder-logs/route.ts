@@ -26,6 +26,8 @@ export async function GET(req: Request) {
     const status = url.searchParams.get("status") || "";
     const dateFrom = url.searchParams.get("dateFrom") || "";
     const dateTo = url.searchParams.get("dateTo") || "";
+    const search = (url.searchParams.get("search") || "").trim().toLowerCase();
+    const parentMobile = (url.searchParams.get("parentMobile") || "").replace(/\D/g, "");
     const pageSize = readLimit(url.searchParams.get("pageSize"), 25, 100);
     const cursor = url.searchParams.get("cursor")?.trim() || "";
     const schoolId = url.searchParams.get("schoolId")?.trim() || getSchoolId(token);
@@ -43,7 +45,16 @@ export async function GET(req: Request) {
     let docs = snapshot.docs
       .filter((doc) => {
         const data = doc.data();
-        return !schoolId || String(data.schoolId || "") === schoolId;
+        if (schoolId && String(data.schoolId || "") !== schoolId) return false;
+        if (search) {
+          const hay = `${data.studentName || ""} ${data.admissionNumber || ""} ${data.className || ""} ${data.message || ""}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        if (parentMobile) {
+          const phone = String(data.parentMobile || data.phone || "").replace(/\D/g, "");
+          if (!phone.includes(parentMobile)) return false;
+        }
+        return true;
       })
       .sort((a, b) => timeValue(b.data().createdAt) - timeValue(a.data().createdAt));
 

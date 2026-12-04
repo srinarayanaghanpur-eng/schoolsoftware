@@ -2,6 +2,7 @@
 
 import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
 import { PageHeader } from "@/components/PageHeader";
+import { useAcademicYears } from "@/components/AcademicYearContext";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
@@ -115,6 +116,7 @@ function staffCard(staff: Staff): CardPerson {
 
 export default function IdCardsPage() {
   const { hasPermission } = useAdminSession();
+  const { selectedYear } = useAcademicYears();
   const toast = usePopup();
   const canViewStudents = hasPermission("students.view");
   const canViewStaff = hasPermission("staff.view");
@@ -139,7 +141,7 @@ export default function IdCardsPage() {
 
   useEffect(() => {
     let active = true;
-    adminApiRequest<{ settings?: { schoolName?: string; campusAddress?: string; phone?: string } }>("/api/settings")
+    adminApiRequest<{ settings?: { schoolName?: string; campusAddress?: string; phone?: string } }>("/api/admin/settings/school")
       .then((res) => {
         if (!active || !res?.settings) return;
         setSchoolInfo({
@@ -157,11 +159,20 @@ export default function IdCardsPage() {
   async function loadStudents() {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ pageSize: "100" });
-      if (className) params.set("class", className);
-      if (section) params.set("section", section);
-      const res = await adminApiRequest<{ data?: Student[] }>(`/api/admin/students?${params}`);
-      setStudents(res.data || []);
+      const collected: Student[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 10; page += 1) {
+        const params = new URLSearchParams({ pageSize: "100" });
+        if (selectedYear?.id) params.set("academicYearId", selectedYear.id);
+        if (className) params.set("class", className);
+        if (section) params.set("section", section);
+        if (cursor) params.set("cursor", cursor);
+        const res = await adminApiRequest<{ data?: Student[]; nextCursor?: string | null; hasMore?: boolean }>(`/api/admin/students?${params}`);
+        collected.push(...(res.data || []));
+        if (!res.hasMore || !res.nextCursor) break;
+        cursor = res.nextCursor;
+      }
+      setStudents(collected);
     } catch (e) { toast.error("Failed to load students", e instanceof AdminApiError ? e.message : undefined); }
     finally { setLoading(false); }
   }
@@ -187,16 +198,35 @@ export default function IdCardsPage() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { if (tab === "students" && canViewStudents) void loadStudents(); }, [tab, className, section]);
-  useEffect(() => { if (tab === "staff" && canViewStaff) void loadStaff(); }, [tab]);
+  useEffect(() => { if (tab === "students" && canViewStudents) void loadStudents(); }, [tab, className, section, canViewStudents, selectedYear?.id]);
+  useEffect(() => { if (tab === "staff" && canViewStaff) void loadStaff(); }, [tab, canViewStaff]);
 
   useEffect(() => {
     if (!printRequest) return;
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
+      const root = document.getElementById("id-card-print-root");
+      if (root) {
+        const imgs = Array.from(root.querySelectorAll("img"));
+        await Promise.all(
+          imgs.map((img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise<void>((res) => {
+                  const done = () => res();
+                  img.addEventListener("load", done, { once: true });
+                  img.addEventListener("error", done, { once: true });
+                  window.setTimeout(done, 1500);
+                })
+          )
+        );
+      }
+      if (cancelled) return;
       if (printRequest.mode === "pdf") {
         const pdf = await savePagePdf(`ID-Cards-${tab}.pdf`);
         if (pdf) {
           if (!pdf.ok && !pdf.canceled) toast.error("PDF error", pdf.error || "Could not save PDF");
+          if (!cancelled) setPrintRequest(null);
           return;
         }
         const previousTitle = document.title;
@@ -207,12 +237,17 @@ export default function IdCardsPage() {
           window.setTimeout(() => {
             document.title = previousTitle;
           }, 600);
+          if (!cancelled) setPrintRequest(null);
         }
         return;
       }
       await printCurrentPage();
+      if (!cancelled) setPrintRequest(null);
     }, 80);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [printRequest, tab, toast]);
 
   const visibleStudents = useMemo(() => {

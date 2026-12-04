@@ -400,38 +400,17 @@ export default function AiSettingsPage() {
         </div>
 
         <div className="card space-y-4 p-5">
-          <h2 className="font-extrabold text-foreground">Quota Protection</h2>
-
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label className="mb-1.5 block text-sm font-bold text-foreground">Firebase Daily Read Soft Limit</label>
-              <input type="number" className="field" value="" placeholder="40000" />
+              <h2 className="font-extrabold text-foreground">Quota Protection</h2>
+              <p className="text-xs font-medium text-muted-foreground">
+                Fine-tune Firebase soft limits, Gemini daily caps, and cache TTL on the Quota &amp; Usage panel.
+              </p>
             </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-bold text-foreground">Firebase Daily Write Soft Limit</label>
-              <input type="number" className="field" value="" placeholder="15000" />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-bold text-foreground">Gemini Daily Request Limit</label>
-              <input type="number" className="field" value="" placeholder="50" />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-bold text-foreground">Per-User Daily AI Limit</label>
-              <input type="number" className="field" value="" placeholder="20" />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-bold text-foreground">Cache TTL (minutes)</label>
-              <input type="number" className="field" value="" placeholder="60" />
-            </div>
+            <a href="/admin/ai-agent/quota" className="btn-primary !h-9 text-xs">
+              Configure in Quota &amp; Usage →
+            </a>
           </div>
-
-          <p className="text-xs font-medium text-muted-foreground">
-            Fine-tune quota limits on the{" "}
-            <a href="/admin/ai-agent/quota" className="font-bold text-[#17217f] underline">
-              Quota & Usage
-            </a>{" "}
-            page.
-          </p>
         </div>
       </section>
     </>

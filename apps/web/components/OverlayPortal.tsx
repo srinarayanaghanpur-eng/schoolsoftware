@@ -18,5 +18,5 @@ export default function OverlayPortal({ children }: { children: React.ReactNode 
     setMounted(true);
   }, []);
   if (!mounted) return null;
-  return createPortal(children, document.body);
+  return createPortal(<div className="erp-app contents">{children}</div>, document.body);
 }

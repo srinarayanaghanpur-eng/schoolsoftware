@@ -483,7 +483,9 @@ export default function AiAgentPage() {
                             onClick={() => {
                               setStudentHits([]);
                               setStudentQuery("");
-                              void sendPromptText(s.id);
+                              void sendPromptText(
+                                `Generate a polite fee reminder for ${s.studentName} (${s.admissionNumber || s.id})`
+                              );
                             }}
                             className="rounded-lg border border-border bg-card px-2.5 py-1 text-left text-xs font-bold text-foreground transition hover:border-primary/40 hover:bg-accent"
                           >

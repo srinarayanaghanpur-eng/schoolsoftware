@@ -75,7 +75,7 @@ export default function FaceAttendanceKioskPage() {
   const [cameraOn, setCameraOn] = useState(false);
   const [startingCamera, setStartingCamera] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [livenessConfirmed, setLivenessConfirmed] = useState(true);
+  const [livenessConfirmed, setLivenessConfirmed] = useState(false);
   const [recentMarks, setRecentMarks] = useState<Array<{ name: string; event: string; time: string; confidence: number }>>([]);
 
   const loadGallery = useCallback(async (devId: string) => {

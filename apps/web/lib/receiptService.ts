@@ -273,15 +273,31 @@ function normalizeReceipt(id: string, data: FirestoreRecord): DigitalFeeReceiptR
   };
 }
 
+async function enrichReceiptFromStudent(db: Firestore, receipt: DigitalFeeReceiptRecord): Promise<DigitalFeeReceiptRecord> {
+  if ((receipt.parentName && receipt.mobile) || !receipt.studentId) return receipt;
+  const studentSnap = await db.collection("students").doc(receipt.studentId).get().catch(() => null);
+  if (!studentSnap?.exists) return receipt;
+  const student = studentSnap.data() as FirestoreRecord;
+  return {
+    ...receipt,
+    parentName:
+      receipt.parentName ||
+      String(student.parentName || student.fatherName || student.motherName || student.guardianName || "").trim(),
+    mobile:
+      receipt.mobile ||
+      String(student.parentMobile || student.fatherPhone || student.phone || student.motherPhone || "").trim()
+  };
+}
+
 export async function getReceiptById(receiptId: string) {
   const db = adminDb();
   const byId = await db.collection("receipts").doc(receiptId).get();
-  if (byId.exists) return normalizeReceipt(byId.id, byId.data() as FirestoreRecord);
+  if (byId.exists) return enrichReceiptFromStudent(db, normalizeReceipt(byId.id, byId.data() as FirestoreRecord));
 
   const byPayment = await db.collection("receipts").where("paymentId", "==", receiptId).limit(1).get();
   if (!byPayment.empty) {
     const doc = byPayment.docs[0];
-    return normalizeReceipt(doc.id, doc.data() as FirestoreRecord);
+    return enrichReceiptFromStudent(db, normalizeReceipt(doc.id, doc.data() as FirestoreRecord));
   }
 
   return null;

@@ -1,3 +1,5 @@
+import { SCHOOL_CONTACT } from "@sri-narayana/shared";
+
 export const SMS_PROVIDERS = [
   { value: "ctrlshiftm", label: "CtrlShiftM" },
   { value: "msg91", label: "MSG91" },
@@ -18,6 +20,10 @@ export type CommunicationSettings = {
   whatsappPhoneNumberId: string;
   whatsappTemplateName: string;
   whatsappLanguage: string;
+  openwaEnabled: boolean;
+  openwaBaseUrl: string;
+  openwaSessionId: string;
+  openwaApiKey: string;
   autoSendEnabled: boolean;
 };
 
@@ -33,10 +39,25 @@ export const DEFAULT_COMMUNICATION_SETTINGS: CommunicationSettings = {
   whatsappPhoneNumberId: "",
   whatsappTemplateName: "",
   whatsappLanguage: "en",
+  openwaEnabled: false,
+  openwaBaseUrl: "http://127.0.0.1:2785",
+  openwaSessionId: "default",
+  openwaApiKey: "",
   autoSendEnabled: false
 };
 
 export const MASKED_SECRET = "********";
+
+export const MERGE_TAGS = [
+  { key: "[student_name]", label: "Student Name" },
+  { key: "[parent_name]", label: "Parent Name" },
+  { key: "[admission_no]", label: "Admission No" },
+  { key: "[class]", label: "Class" },
+  { key: "[section]", label: "Section" },
+  { key: "[due_amount]", label: "Due Amount" },
+  { key: "[school_name]", label: "School Name" },
+  { key: "[date]", label: "Today Date" }
+] as const;
 
 export function normalizeCommunicationSettings(raw: Record<string, unknown> | undefined | null): CommunicationSettings {
   const source = raw ?? {};
@@ -57,6 +78,10 @@ export function normalizeCommunicationSettings(raw: Record<string, unknown> | un
     whatsappPhoneNumberId: pick("whatsappPhoneNumberId", ""),
     whatsappTemplateName: pick("whatsappTemplateName", ""),
     whatsappLanguage: String(source.whatsappLanguage ?? "en"),
+    openwaEnabled: pick("openwaEnabled", DEFAULT_COMMUNICATION_SETTINGS.openwaEnabled),
+    openwaBaseUrl: pick("openwaBaseUrl", DEFAULT_COMMUNICATION_SETTINGS.openwaBaseUrl),
+    openwaSessionId: pick("openwaSessionId", DEFAULT_COMMUNICATION_SETTINGS.openwaSessionId),
+    openwaApiKey: String(source.openwaApiKey ?? ""),
     autoSendEnabled: pick("autoSendEnabled", DEFAULT_COMMUNICATION_SETTINGS.autoSendEnabled)
   };
 }
@@ -65,7 +90,8 @@ export function maskCommunicationSettings(settings: CommunicationSettings): Comm
   return {
     ...settings,
     smsApiKey: settings.smsApiKey ? MASKED_SECRET : "",
-    whatsappToken: settings.whatsappToken ? MASKED_SECRET : ""
+    whatsappToken: settings.whatsappToken ? MASKED_SECRET : "",
+    openwaApiKey: settings.openwaApiKey ? MASKED_SECRET : ""
   };
 }
 
@@ -94,4 +120,52 @@ export function maskPhone(value: unknown): string {
 
 export function smsSegments(message: string): number {
   return Math.max(1, Math.ceil(message.length / 160));
+}
+
+export function renderCommunicationTemplate(
+  template: string,
+  vars: {
+    studentName?: string;
+    parentName?: string;
+    admissionNumber?: string;
+    className?: string;
+    section?: string;
+    dueAmount?: number | string;
+    schoolName?: string;
+    date?: string;
+  }
+): string {
+  const todayStr =
+    vars.date ||
+    new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const dueStr =
+    vars.dueAmount === undefined || vars.dueAmount === null || vars.dueAmount === ""
+      ? ""
+      : typeof vars.dueAmount === "number"
+        ? `₹${vars.dueAmount.toLocaleString("en-IN")}`
+        : String(vars.dueAmount);
+  const replacements: Record<string, string> = {
+    "[student_name]": vars.studentName || "",
+    "{{studentName}}": vars.studentName || "",
+    "[recipient_name]": vars.parentName || vars.studentName || "Parent",
+    "[parent_name]": vars.parentName || "Parent",
+    "{{parentName}}": vars.parentName || "Parent",
+    "[admission_no]": vars.admissionNumber || "",
+    "{{admissionNumber}}": vars.admissionNumber || "",
+    "[class]": vars.className || "",
+    "{{className}}": vars.className || "",
+    "[section]": vars.section || "",
+    "{{section}}": vars.section || "",
+    "[due_amount]": dueStr,
+    "{{dueAmount}}": dueStr,
+    "{{totalDue}}": dueStr,
+    "[school_name]": vars.schoolName || SCHOOL_CONTACT.name,
+    "{{schoolName}}": vars.schoolName || SCHOOL_CONTACT.name,
+    "[date]": todayStr
+  };
+  let rendered = String(template || "");
+  for (const [token, val] of Object.entries(replacements)) {
+    rendered = rendered.split(token).join(val);
+  }
+  return rendered;
 }

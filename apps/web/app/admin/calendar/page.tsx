@@ -43,7 +43,7 @@ export default function CalendarPage() {
       try {
         const token = await auth.currentUser?.getIdToken();
         if (!token) throw new Error("Please sign in as admin again.");
-        const params = new URLSearchParams({ academicYearId: selectedYear.id, pageSize: "25" });
+        const params = new URLSearchParams({ academicYearId: selectedYear.id, month, pageSize: "500" });
         const response = await fetch(`/api/admin/attendance?${params}`, {
           headers: { authorization: `Bearer ${token}` }
         });
@@ -60,7 +60,7 @@ export default function CalendarPage() {
     };
 
     void loadCalendarData();
-  }, [selectedYear?.id]);
+  }, [selectedYear?.id, month]);
 
   return (
     <>

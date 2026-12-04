@@ -459,8 +459,8 @@ export default function AdmissionPrintStyles() {
             background: #fff !important;
             margin: 0 !important;
             padding: 0 !important;
-            width: 210mm !important;
-            min-height: 297mm !important;
+            width: 100% !important;
+            min-height: 0 !important;
             overflow: visible !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -519,9 +519,9 @@ export default function AdmissionPrintStyles() {
             print-color-adjust: exact !important;
           }
 
-          /* Hide non-form elements globally during print */
+          /* Hide non-form shell elements during print without hiding template headers */
+          .af-page-root > header,
           nav,
-          header,
           aside,
           .no-print {
             display: none !important;

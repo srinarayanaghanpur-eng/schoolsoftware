@@ -124,7 +124,7 @@ export function PopupProvider({ children }: { children: ReactNode }) {
             role="presentation"
           >
             <div
-              className="w-full max-w-sm rounded-2xl border border-[#e2e6f4] bg-white p-6 text-center shadow-2xl"
+              className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-6 text-center text-card-foreground shadow-2xl"
               onClick={(e) => e.stopPropagation()}
               role="alertdialog"
               aria-modal="true"
@@ -134,23 +134,23 @@ export function PopupProvider({ children }: { children: ReactNode }) {
               <span className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${style.iconBox}`}>
                 {current.kind === "info" ? <AlertTriangle size={26} /> : <Icon size={26} />}
               </span>
-              <h2 id="center-popup-title" className="mt-4 text-lg font-extrabold text-[#1f2136]">
+              <h2 id="center-popup-title" className="mt-4 text-lg font-extrabold text-foreground">
                 {current.title}
               </h2>
               {current.detail && (
-                <p id="center-popup-desc" className="mx-auto mt-2 max-w-xs break-words text-sm font-medium text-[#5f6888]">
+                <p id="center-popup-desc" className="mx-auto mt-2 max-w-xs break-words text-sm font-medium text-muted-foreground">
                   {current.detail}
                 </p>
               )}
               {queue.length > 1 && (
-                <p className="mt-2 text-xs font-bold text-[#8a91b4]">+{queue.length - 1} more</p>
+                <p className="mt-2 text-xs font-bold text-muted-foreground">+{queue.length - 1} more</p>
               )}
               {current.confirm ? (
                 <div className="mt-5 flex gap-2">
                   <button
                     type="button"
                     onClick={dismissCurrent}
-                    className="flex-1 rounded-xl border border-[#e0e3f0] bg-white px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-[#5f6888] transition hover:bg-[#f3f4fb]"
+                    className="btn-secondary flex-1 py-3 text-sm font-extrabold uppercase tracking-wide"
                   >
                     {current.confirm.cancelLabel ?? "Cancel"}
                   </button>

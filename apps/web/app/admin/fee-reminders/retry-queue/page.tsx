@@ -66,7 +66,7 @@ export default function FeeReminderRetryQueuePage() {
     try {
       await adminApiRequest("/api/admin/fee-reminder-queue", {
         method: "PUT",
-        body: JSON.stringify({ id, status: "pending" })
+        body: JSON.stringify({ ids: [id], status: "pending" })
       });
       notify("ok", "Item moved to retry queue.");
       setItems((prev) => prev.filter((i) => i.id !== id));
@@ -98,15 +98,12 @@ export default function FeeReminderRetryQueuePage() {
     if (selected.size === 0) { notify("err", "Select at least one item."); return; }
     setBusy(true);
     try {
-      await Promise.all(
-        items.filter((i) => selected.has(i.id)).map((i) =>
-          adminApiRequest("/api/admin/fee-reminder-queue", {
-            method: "PUT",
-            body: JSON.stringify({ id: i.id, status: "pending" })
-          })
-        )
-      );
-      notify("ok", `${selected.size} item(s) moved to retry queue.`);
+      const targetIds = items.filter((i) => selected.has(i.id)).map((i) => i.id);
+      await adminApiRequest("/api/admin/fee-reminder-queue", {
+        method: "PUT",
+        body: JSON.stringify({ ids: targetIds, status: "pending" })
+      });
+      notify("ok", `${targetIds.length} item(s) moved to retry queue.`);
       setItems((prev) => prev.filter((i) => !selected.has(i.id)));
       setSelected(new Set());
     } catch (e) {

@@ -151,13 +151,16 @@ export default function ActivityLogPage() {
         if (q) params.set("q", q);
         if (type) params.set("type", type);
         if (module) params.set("module", module);
-        if (from) params.set("from", `${from}T00:00:00.000Z`);
-        if (to) params.set("to", `${to}T23:59:59.999Z`);
+        if (from) params.set("from", new Date(`${from}T00:00:00`).toISOString());
+        if (to) params.set("to", new Date(`${to}T23:59:59.999`).toISOString());
         params.set("limit", "100");
         params.set("offset", String(nextOffset));
         const result = await adminApiRequest<ActivityResponse>(`/api/admin/activity-logs?${params.toString()}`);
         setEntries((prev) => (append ? [...prev, ...result.entries] : result.entries));
-        setModules(result.modules ?? []);
+        const cleanModules = (result.modules ?? []).filter(
+          (m) => typeof m === "string" && m.trim().length >= 3 && !/^(mj|muioo|test|foo|bar)$/i.test(m.trim())
+        );
+        setModules(Array.from(new Set(cleanModules)));
         setTotal(result.total);
         setHasMore(result.hasMore);
         setTruncated(result.truncated);
@@ -212,9 +215,13 @@ export default function ActivityLogPage() {
     const url = window.URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `activity-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    const now = new Date();
+    const localDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    anchor.download = `activity-log-${localDay}.csv`;
+    document.body.appendChild(anchor);
     anchor.click();
-    window.URL.revokeObjectURL(url);
+    anchor.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   };
 
   const clearFilters = () => {

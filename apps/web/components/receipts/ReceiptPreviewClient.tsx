@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clipboard, Download, Link2, MessageCircle, Printer, Send } from "lucide-react";
+import QRCode from "qrcode";
+import { ArrowLeft, Clipboard, Columns2, Download, Link2, MessageCircle, Printer, Send } from "lucide-react";
 import { DocumentTemplateRenderer } from "@/components/templates/DocumentTemplateRenderer";
 import type { DigitalFeeReceiptRecord } from "@/lib/receiptService";
 import { adminApiRequest } from "@/lib/adminApiClient";
@@ -67,7 +68,12 @@ export function ReceiptPreviewClient({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [openwaSending, setOpenwaSending] = useState(false);
+  const [openwaSentMsg, setOpenwaSentMsg] = useState<string | null>(null);
   const [receiptUrl, setReceiptUrl] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [layoutMode, setLayoutMode] = useState<"dual" | "single">("dual");
+  const [orientation, setOrientation] = useState<"portrait" | "landscape">("portrait");
   const [hasAutoPrinted, setHasAutoPrinted] = useState(false);
   const [hasAutoDownloaded, setHasAutoDownloaded] = useState(false);
   const [useCustomTemplate, setUseCustomTemplate] = useState(true);
@@ -169,32 +175,95 @@ export function ReceiptPreviewClient({
 
   const copySmsText = async () => {
     if (!message) return;
-    await navigator.clipboard.writeText(message);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Clipboard access was blocked by the browser.");
+    }
   };
 
   const copyReceiptLink = async () => {
     if (!receiptUrl) return;
-    await navigator.clipboard.writeText(receiptUrl);
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(receiptUrl);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setError("Clipboard access was blocked by the browser.");
+    }
   };
+
+  const sendViaOpenWa = async () => {
+    if (!receipt || !mobile || !message || openwaSending) return;
+    setOpenwaSending(true);
+    setError(null);
+    setOpenwaSentMsg(null);
+    try {
+      const res = await adminApiRequest<{ sent: number; failed: number; results: Array<{ ok: boolean; error?: string }> }>(
+        "/api/admin/openwa/send",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            message,
+            recipients: [
+              {
+                name: receipt.studentName,
+                parentName: receipt.parentName,
+                admissionNumber: receipt.admissionNo,
+                className: receipt.className,
+                section: receipt.section,
+                dueAmount: receipt.balanceDue,
+                phone: receipt.mobile,
+                studentId: receipt.studentId
+              }
+            ]
+          })
+        }
+      );
+      if (res.sent > 0) setOpenwaSentMsg("Sent via OpenWA");
+      else setError(res.results?.[0]?.error || "OpenWA could not deliver this message.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "OpenWA gateway is unavailable or not configured.");
+    } finally {
+      setOpenwaSending(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!receipt) {
+      setQrDataUrl("");
+      return;
+    }
+    const payload = receiptUrl || `RECEIPT:${receipt.receiptNo}|ADM:${receipt.admissionNo}|PAID:${receipt.totalPaid}`;
+    let cancelled = false;
+    QRCode.toDataURL(payload, { margin: 1, width: 120 })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [receipt, receiptUrl]);
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f5f7fd]">
-        <div className="text-sm font-semibold text-[#7d86a8]">Loading receipt...</div>
+      <div className="erp-app flex min-h-screen items-center justify-center bg-background text-foreground">
+        <div className="text-sm font-semibold text-muted-foreground">Loading receipt...</div>
       </div>
     );
   }
 
   if (error || !receipt) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f5f7fd] p-4">
+      <div className="erp-app flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
         <div className="card max-w-md p-8 text-center">
-          <p className="text-sm font-semibold text-[#ed515d]">{error || "Receipt not found"}</p>
-          <Link href={backHref} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#3033a1] hover:underline">
+          <p className="text-sm font-semibold text-destructive">{error || "Receipt not found"}</p>
+          <Link href={backHref} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">
             <ArrowLeft size={16} /> {backLabel}
           </Link>
         </div>
@@ -203,20 +272,37 @@ export function ReceiptPreviewClient({
   }
 
   return (
-    <div className={printOnly ? "min-h-screen bg-white print:min-h-0 print:h-auto" : "min-h-screen bg-[#f5f7fd] print:min-h-0 print:h-auto print:bg-white"}>
+    <div className={printOnly ? "erp-app min-h-screen bg-white print:min-h-0 print:h-auto" : "erp-app min-h-screen bg-background text-foreground print:min-h-0 print:h-auto print:bg-white"}>
       {!printOnly && (
-        <div className="no-print mx-auto flex max-w-[960px] flex-wrap items-center justify-between gap-3 px-4 py-5">
-          <Link href={backHref} className="inline-flex items-center gap-2 text-sm font-bold text-[#3033a1] hover:underline">
+        <div className="no-print mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-3 px-4 py-5">
+          <Link href={backHref} className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">
             <ArrowLeft size={16} /> {backLabel}
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             {activeReceiptTemplate && (
-              <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#4e5676] ring-1 ring-[#dfe3f2]">
+              <span className="rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
                 Template: {activeReceiptTemplate.name}
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => setLayoutMode((m) => (m === "dual" ? "single" : "dual"))}
+              className="btn-secondary text-xs"
+              title="Toggle between Office + Student Dual Copy and Single Copy"
+            >
+              <Columns2 size={14} /> {layoutMode === "dual" ? "Dual Copy" : "Single Copy"}
+            </button>
+            {layoutMode === "dual" && (
+              <button
+                type="button"
+                onClick={() => setOrientation((o) => (o === "portrait" ? "landscape" : "portrait"))}
+                className="btn-secondary text-xs"
+              >
+                {orientation === "portrait" ? "Portrait A4" : "Landscape A4"}
+              </button>
+            )}
             {isCustomOverride && activeReceiptTemplate && activeReceiptTemplate.format !== "docx" && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#3033a1] ring-1 ring-[#dfe3f2]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary">
                 <input
                   type="checkbox"
                   checked={useCustomTemplate}
@@ -236,9 +322,20 @@ export function ReceiptPreviewClient({
               </>
             )}
             {showShareActions && whatsappUrl && (
-              <a href={whatsappUrl} target="_blank" rel="noreferrer" className="btn-secondary text-sm">
-                <MessageCircle size={16} /> Send via WhatsApp
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void sendViaOpenWa()}
+                  disabled={openwaSending}
+                  className="btn-secondary text-sm"
+                  title="Send receipt directly using self-hosted OpenWA Gateway"
+                >
+                  <Send size={15} /> {openwaSending ? "Sending…" : openwaSentMsg ?? "Auto-Send OpenWA"}
+                </button>
+                <a href={whatsappUrl} target="_blank" rel="noreferrer" className="btn-secondary text-sm">
+                  <MessageCircle size={16} /> Send via wa.me
+                </a>
+              </>
             )}
             {showShareActions && smsUrl && (
               <a href={smsUrl} className="btn-secondary text-sm">
@@ -286,7 +383,14 @@ export function ReceiptPreviewClient({
           />
         </div>
       ) : (
-        <ReceiptA4Page receipt={receipt} />
+        <div className="overflow-x-auto pb-8 print:overflow-visible print:pb-0">
+          <ReceiptA4Page
+            receipt={receipt}
+            layoutMode={layoutMode}
+            orientation={layoutMode === "single" ? "portrait" : orientation}
+            qrDataUrl={qrDataUrl}
+          />
+        </div>
       )}
       <style jsx global>{`
         @media print {
@@ -298,9 +402,6 @@ export function ReceiptPreviewClient({
             visibility: visible !important;
           }
           #receipt-print-area {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
             width: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
