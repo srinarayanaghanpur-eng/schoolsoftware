@@ -2,6 +2,7 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, invalidateRoleCache, json, requireStrictPermission } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
 import { sendSecurityAlert } from "@/lib/security/securityAlerts";
+import { formatRoleLabel } from "@/lib/telegram/telegramFormatting";
 
 export const dynamic = "force-dynamic";
 
@@ -60,14 +61,19 @@ export async function DELETE(req: Request, { params }: { params: { uid: string }
         role: targetRole
       }
     });
+    const targetLabel =
+      String(existing.displayName || existing.employeeId || existing.email || "").trim() ||
+      "User account";
     await sendSecurityAlert({
       event: "security.user_deleted",
       severity: "high",
       actorId: token.uid,
+      actorName: typeof token.name === "string" ? token.name : undefined,
       actorRole: actorRole || "unknown",
       entityType: "user",
       entityId: targetUid,
-      summary: `User account ${String(existing.displayName || targetUid)} (${targetRole}) was permanently deleted.`
+      req,
+      summary: `${targetLabel} (${formatRoleLabel(targetRole) || "Staff"}) account was permanently deleted.`
     });
 
     return json({ ok: true, uid: targetUid });

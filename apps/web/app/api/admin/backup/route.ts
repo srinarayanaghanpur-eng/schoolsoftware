@@ -57,9 +57,11 @@ export async function GET(req: Request) {
       event: "backup.created",
       severity: "high",
       actorId: decodedToken.uid,
+      actorName: typeof decodedToken.name === "string" ? decodedToken.name : undefined,
       actorRole: String(decodedToken.role || "admin"),
       entityType: "backup",
       entityId: fileName,
+      req,
       summary: `Full Firestore backup (${collectionNames.length} collections) downloaded.`
     });
 

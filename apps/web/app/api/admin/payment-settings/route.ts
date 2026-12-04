@@ -106,9 +106,11 @@ export async function PUT(req: Request) {
       event: "security.payment_upi_changed",
       severity: "high",
       actorId: auth.uid,
+      actorName: typeof auth.name === "string" ? auth.name : undefined,
       actorRole: role,
       entityType: "settings",
       entityId: "payment",
+      req,
       summary: `Payment UPI settings updated (payee: ${parsed.payeeName}).`
     });
 

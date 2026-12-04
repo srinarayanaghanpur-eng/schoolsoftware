@@ -53,9 +53,11 @@ export async function GET(req: Request) {
       event: "security.audit_tampering_detected",
       severity: "critical",
       actorId: token.uid,
+      actorName: typeof token.name === "string" ? token.name : undefined,
       actorRole: String(token.role || "admin"),
       entityType: "audit_logs",
       entityId: tamperedEntries[0].id,
+      req,
       summary: `Audit signature verification detected ${tamperedEntries.length} tampered audit record(s).`,
       details: { tamperedCount: tamperedEntries.length, firstTamperedId: tamperedEntries[0].id }
     });

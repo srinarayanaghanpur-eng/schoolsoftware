@@ -8,7 +8,8 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { formatLabel } from "@sri-narayana/shared";
-import { BarChart3, CheckCircle2, Loader2, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { BarChart3, CheckCircle2, Loader2, Pencil, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { OnlineExamAiImporter } from "@/components/OnlineExamAiImporter";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Question = { id?: string; prompt: string; options: string[]; correctIndex: number; marks: string };
@@ -76,6 +77,7 @@ export default function OnlineExamsPage() {
   const [editId, setEditId] = useState("");
   const [form, setForm] = useState(blankForm(""));
   const [questions, setQuestions] = useState<Question[]>([blankQuestion()]);
+  const [showAiImporter, setShowAiImporter] = useState(false);
   const [classFilter, setClassFilter] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const [resultsExam, setResultsExam] = useState<OnlineExam | null>(null);
@@ -107,6 +109,7 @@ export default function OnlineExamsPage() {
     setEditId("");
     setForm(blankForm(selectedYear?.id ?? ""));
     setQuestions([blankQuestion()]);
+    setShowAiImporter(false);
     setShow(true);
     setError("");
   }
@@ -134,6 +137,7 @@ export default function OnlineExamsPage() {
         marks: String(question.marks ?? 1)
       }))
     );
+    setShowAiImporter(false);
     setShow(true);
     setError("");
   }
@@ -150,6 +154,37 @@ export default function OnlineExamsPage() {
         return { ...question, options };
       })
     );
+  }
+
+  function handleAiImport(imported: Question[], mode: "replace" | "append") {
+    const normalizeImported = (item: Question): Question => ({
+      prompt: item.prompt,
+      options: item.options.length >= 2 ? item.options : [...item.options, "", "", "", ""].slice(0, 4),
+      correctIndex: item.correctIndex,
+      marks: item.marks
+    });
+
+    const nextBatch = imported.map(normalizeImported);
+    if (mode === "replace") {
+      const capped = nextBatch.slice(0, 100);
+      setQuestions(capped);
+      if (nextBatch.length > 100) {
+        notify("Exam maximum is 100 questions; imported the first 100.", "error");
+      } else {
+        notify(`Applied ${capped.length} restructured question(s).`, "success");
+      }
+    } else {
+      const nonBlankExisting = questions.filter((q) => q.prompt.trim() || q.options.some((o) => o.trim()));
+      const combined = [...nonBlankExisting, ...nextBatch];
+      const capped = combined.slice(0, 100);
+      setQuestions(capped);
+      if (combined.length > 100) {
+        notify("Exam maximum is 100 questions; truncated appended list to 100.", "error");
+      } else {
+        notify(`Appended ${nextBatch.length} restructured question(s).`, "success");
+      }
+    }
+    setShowAiImporter(false);
   }
 
   async function submit(event: FormEvent) {
@@ -274,10 +309,31 @@ export default function OnlineExamsPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-extrabold text-[#1f2136]">Questions ({questions.length})</h4>
-                <button type="button" className="rounded-lg bg-[#eef0ff] px-2.5 py-1.5 text-xs font-bold text-[#3033a1] hover:bg-[#e0e3ff]" onClick={() => setQuestions((current) => [...current, blankQuestion()])}><Plus size={14} /> Add question</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3033a1] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#242785]"
+                    onClick={() => setShowAiImporter((prev) => !prev)}
+                  >
+                    <Sparkles size={14} /> {showAiImporter ? "Hide Gemini Importer" : "Import with Gemini AI"}
+                  </button>
+                  <button type="button" className="rounded-lg bg-[#eef0ff] px-2.5 py-1.5 text-xs font-bold text-[#3033a1] hover:bg-[#e0e3ff]" onClick={() => setQuestions((current) => [...current, blankQuestion()])}><Plus size={14} /> Add question</button>
+                </div>
               </div>
+              {showAiImporter && (
+                <OnlineExamAiImporter
+                  className={form.className}
+                  subject={form.subject}
+                  existingQuestionCount={questions.length}
+                  hasOnlyBlankPlaceholder={
+                    questions.length === 1 && !questions[0].prompt.trim() && questions[0].options.every((o) => !o.trim())
+                  }
+                  onImport={handleAiImport}
+                  onClose={() => setShowAiImporter(false)}
+                />
+              )}
               {questions.map((question, index) => (
                 <div key={index} className="rounded-xl border border-[#e0e3f0] bg-[#fafbff] p-4">
                   <div className="mb-2 flex items-center justify-between gap-3">

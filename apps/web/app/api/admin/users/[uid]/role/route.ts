@@ -4,6 +4,7 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { requireStrictPermission, resolveRole, invalidateRoleCache, json } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
 import { sendSecurityAlert } from "@/lib/security/securityAlerts";
+import { formatRoleLabel } from "@/lib/telegram/telegramFormatting";
 
 // PATCH /api/admin/users/[uid]/role — assign a role (requires users.edit).
 // Sets the Firebase custom claim AND the users/{uid} doc so login resolves it.
@@ -63,14 +64,20 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
         oldValues: previousRole ? { role: previousRole } : undefined,
         newValues: { role }
       });
+      const targetData = (userSnap.exists ? userSnap.data() : {}) as Record<string, unknown>;
+      const targetLabel =
+        String(targetData.displayName || user.displayName || targetData.employeeId || "").trim() ||
+        "Staff account";
       await sendSecurityAlert({
         event: "security.role_changed",
         severity: PRIVILEGED_ROLES.has(role) || role === "admin" ? "critical" : "high",
         actorId: token.uid,
+        actorName: typeof token.name === "string" ? token.name : undefined,
         actorRole: actorRole ?? "unknown",
         entityType: "user",
         entityId: params.uid,
-        summary: `Account role changed from ${previousRole || "none"} to ${role}.`
+        req,
+        summary: `Changed ${targetLabel}'s role from ${formatRoleLabel(previousRole) || "None"} to ${formatRoleLabel(role)}.`
       });
     }
 

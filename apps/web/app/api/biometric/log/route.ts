@@ -37,9 +37,11 @@ export async function POST(req: Request) {
         event: "security.biometric_secret_rejected",
         severity: "high",
         actorId: "biometric-device",
+        actorName: "Biometric Device",
         actorRole: "unauthenticated",
         ipAddress: ip,
-        summary: `Rejected biometric webhook call from IP ${ip} due to invalid secret.`
+        req,
+        summary: "Biometric webhook rejected due to an invalid API secret."
       });
       return NextResponse.json({ ok: false, error: "Invalid biometric API secret" }, { status: 401 });
     }

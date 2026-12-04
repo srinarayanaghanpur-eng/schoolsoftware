@@ -70,9 +70,11 @@ export async function POST(request: NextRequest) {
         event: "security.students_bulk_deleted",
         severity: "high",
         actorId: auth.uid,
+        actorName: typeof auth.name === "string" ? auth.name : undefined,
         actorRole,
         entityType: "student",
         entityId: `bulk:${ids.length}`,
+        req: request,
         summary: `Bulk deleted ${ids.length} student record(s).`
       });
     } catch (auditError) {

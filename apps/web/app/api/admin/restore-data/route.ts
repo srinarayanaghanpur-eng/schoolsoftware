@@ -96,9 +96,11 @@ export async function POST(req: Request) {
       event: "security.data_restored",
       severity: "critical",
       actorId: decodedToken.uid,
+      actorName: typeof decodedToken.name === "string" ? decodedToken.name : undefined,
       actorRole: "super_admin",
       entityType: "database",
       entityId: "restore",
+      req,
       summary: "Backup data restore executed.",
       details: { restoredCounts }
     });

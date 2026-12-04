@@ -61,14 +61,19 @@ export async function PATCH(req: Request, { params }: { params: { uid: string } 
         oldValues: { status: previousStatus },
         newValues: { status }
       });
+      const targetLabel =
+        String(existing.displayName || existing.employeeId || existing.email || "").trim() ||
+        "User account";
       await sendSecurityAlert({
         event: status === "inactive" ? "security.user_deactivated" : "security.user_activated",
         severity: status === "inactive" ? "high" : "info",
         actorId: token.uid,
+        actorName: typeof token.name === "string" ? token.name : undefined,
         actorRole: (token.role as string) ?? "unknown",
         entityType: "user",
         entityId: params.uid,
-        summary: `Account ${params.uid} status changed from ${previousStatus} to ${status}.`
+        req,
+        summary: `Account for ${targetLabel} was ${status === "inactive" ? "deactivated" : "activated"} (was ${previousStatus}).`
       });
     }
 

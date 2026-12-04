@@ -1,11 +1,20 @@
 declare module "@google/genai" {
+  export interface GenerateContentPart {
+    text?: string;
+    inlineData?: {
+      mimeType: string;
+      data: string;
+    };
+  }
+
   export interface GenerateContentRequest {
     model: string;
-    contents: string | Array<{ role: string; parts: Array<{ text: string }> }>;
+    contents: string | Array<{ role: string; parts: Array<GenerateContentPart> }>;
     config?: {
       systemInstruction?: { text: string; role?: string };
       temperature?: number;
       maxOutputTokens?: number;
+      responseMimeType?: string;
     };
   }
 

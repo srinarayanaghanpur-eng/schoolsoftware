@@ -125,10 +125,12 @@ export async function POST(req: Request) {
       event: "security.data_erased",
       severity: "critical",
       actorId: decodedToken.uid,
+      actorName: typeof decodedToken.name === "string" ? decodedToken.name : undefined,
       actorRole: "super_admin",
       entityType: "database",
       entityId: backupChecksum,
-      summary: `Database erase executed after backup checksum ${backupChecksum.slice(0, 12)}.`,
+      req,
+      summary: "Entire school database erased using a verified backup.",
       details: { deletedCounts }
     });
     await db.collection("admin_audit_logs").add({
