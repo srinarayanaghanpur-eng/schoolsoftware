@@ -706,7 +706,9 @@ export default function CommunicationsPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Session Status:</span>
                   <span className="inline-flex items-center gap-1 font-bold text-foreground">
-                    {openwaStatus?.sessionStatus === "WORKING" && <CheckCircle2 size={14} className="text-emerald-600" />}
+                    {(openwaStatus?.sessionStatus === "WORKING" || openwaStatus?.sessionStatus === "ready") && (
+                      <CheckCircle2 size={14} className="text-emerald-600" />
+                    )}
                     {openwaStatus?.sessionStatus || "Unknown"}
                   </span>
                 </div>

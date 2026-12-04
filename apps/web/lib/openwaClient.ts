@@ -53,7 +53,10 @@ async function openWaRequest<T = Record<string, unknown>>(
   path: string,
   init?: RequestInit & { timeoutMs?: number }
 ): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
-  const url = `${cfg.baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+  const cleanBase = cfg.baseUrl.replace(/\/api$/i, "");
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const fullPath = cleanPath.startsWith("/api/") ? cleanPath : `/api${cleanPath}`;
+  const url = `${cleanBase}${fullPath}`;
   const headers: Record<string, string> = {
     "content-type": "application/json",
     ...(cfg.apiKey ? { "X-API-Key": cfg.apiKey } : {}),
@@ -91,55 +94,102 @@ async function openWaRequest<T = Record<string, unknown>>(
   }
 }
 
+type OpenWaSessionRecord = {
+  id: string;
+  name?: string;
+  status?: string;
+  state?: string;
+  engine?: string;
+  engineLoaded?: boolean;
+};
+
+async function findOpenWaSession(cfg: OpenWaConfig): Promise<{
+  reachable: boolean;
+  session: OpenWaSessionRecord | null;
+  error?: string;
+}> {
+  const listRes = await openWaRequest<OpenWaSessionRecord[] | { data?: OpenWaSessionRecord[] }>(
+    cfg,
+    "/api/sessions",
+    { method: "GET", timeoutMs: 8000 }
+  );
+  if (!listRes.ok) {
+    return { reachable: listRes.status > 0, session: null, error: listRes.error };
+  }
+  const items = Array.isArray(listRes.data)
+    ? listRes.data
+    : Array.isArray(listRes.data?.data)
+      ? listRes.data.data
+      : [];
+  const target = cfg.sessionId.trim();
+  const matched =
+    items.find((s) => s.id === target || String(s.name || "").toLowerCase() === target.toLowerCase()) ||
+    null;
+  return { reachable: true, session: matched };
+}
+
 export async function getOpenWaStatus(cfg: OpenWaConfig) {
   if (!cfg.baseUrl) {
     return { reachable: false, sessionStatus: "not_configured", qr: null as string | null, error: "Invalid OpenWA URL" };
   }
-  const sessionRes = await openWaRequest<Record<string, unknown>>(
-    cfg,
-    `/sessions/${encodeURIComponent(cfg.sessionId)}`,
-    { method: "GET", timeoutMs: 8000 }
-  );
-  if (!sessionRes.ok) {
-    if (sessionRes.status === 404) {
-      return { reachable: true, sessionStatus: "missing", qr: null as string | null, error: "Session not created yet" };
-    }
-    return { reachable: sessionRes.status > 0, sessionStatus: "unreachable", qr: null as string | null, error: sessionRes.error };
+  const found = await findOpenWaSession(cfg);
+  if (!found.reachable) {
+    return { reachable: false, sessionStatus: "unreachable", qr: null as string | null, error: found.error };
   }
-  const s = sessionRes.data ?? {};
+  if (!found.session) {
+    return { reachable: true, sessionStatus: "missing", qr: null as string | null, error: "Session not created yet" };
+  }
+
+  const s = found.session;
   const sessionStatus = String(s.status || s.state || "unknown");
   let qr: string | null = null;
-  if (/qr|scan|wait/i.test(sessionStatus)) {
+  if (/qr|scan|wait|init/i.test(sessionStatus)) {
     const qrRes = await openWaRequest<Record<string, unknown>>(
       cfg,
-      `/sessions/${encodeURIComponent(cfg.sessionId)}/qr`,
+      `/api/sessions/${encodeURIComponent(s.id)}/qr`,
       { method: "GET", timeoutMs: 8000 }
     );
     if (qrRes.ok && qrRes.data) {
-      const rawQr = (qrRes.data.qr || qrRes.data.qrCode || qrRes.data.dataUrl) as string | undefined;
+      const rawQr = (qrRes.data.qrCode || qrRes.data.qr || qrRes.data.dataUrl) as string | undefined;
       if (rawQr) qr = rawQr;
     }
   }
-  return { reachable: true, sessionStatus, qr, engine: s.engine ? String(s.engine) : undefined };
+  return {
+    reachable: true,
+    sessionStatus,
+    qr,
+    engine: s.engine ? String(s.engine) : "baileys"
+  };
 }
 
 export async function ensureAndStartOpenWaSession(cfg: OpenWaConfig) {
-  const existing = await openWaRequest(cfg, `/sessions/${encodeURIComponent(cfg.sessionId)}`, { method: "GET", timeoutMs: 8000 });
-  if (existing.status === 404) {
-    const created = await openWaRequest(cfg, "/sessions", {
+  const found = await findOpenWaSession(cfg);
+  if (!found.reachable) {
+    return { ok: false, error: found.error || "OpenWA gateway unreachable" };
+  }
+  let sessionId = found.session?.id || "";
+  if (!sessionId) {
+    const cleanName = cfg.sessionId.replace(/[^A-Za-z0-9-]/g, "-");
+    const sessionName = cleanName.length >= 3 ? cleanName.slice(0, 50) : "default";
+    const created = await openWaRequest<OpenWaSessionRecord>(cfg, "/api/sessions", {
       method: "POST",
-      body: JSON.stringify({ id: cfg.sessionId })
+      body: JSON.stringify({ name: sessionName })
     });
-    if (!created.ok && created.status !== 409) {
+    if (!created.ok || !created.data?.id) {
       return { ok: false, error: created.error || "Could not create OpenWA session" };
     }
+    sessionId = created.data.id;
   }
-  const started = await openWaRequest(cfg, `/sessions/${encodeURIComponent(cfg.sessionId)}/start`, {
-    method: "POST",
-    body: JSON.stringify({})
-  });
-  if (!started.ok && started.status !== 409) {
-    return { ok: false, error: started.error || "Could not start OpenWA session" };
+
+  if (!found.session?.engineLoaded && found.session?.status !== "ready") {
+    const started = await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(sessionId)}/start`, {
+      method: "POST",
+      body: JSON.stringify({}),
+      timeoutMs: 30000
+    });
+    if (!started.ok && started.status !== 409) {
+      return { ok: false, error: started.error || "Could not start OpenWA session" };
+    }
   }
   return { ok: true, status: await getOpenWaStatus(cfg) };
 }
@@ -147,7 +197,11 @@ export async function ensureAndStartOpenWaSession(cfg: OpenWaConfig) {
 export async function sendOpenWaTextMessage(cfg: OpenWaConfig, phone: string, text: string) {
   const chatId = toOpenWaChatId(phone);
   if (!chatId) return { ok: false, status: 400, error: "Invalid phone number" };
-  return openWaRequest(cfg, `/sessions/${encodeURIComponent(cfg.sessionId)}/messages/send-text`, {
+  const found = await findOpenWaSession(cfg);
+  if (!found.session?.id) {
+    return { ok: false, status: 404, data: null, error: found.error || "OpenWA session not found. Start session first." };
+  }
+  return openWaRequest(cfg, `/api/sessions/${encodeURIComponent(found.session.id)}/messages/send-text`, {
     method: "POST",
     body: JSON.stringify({ chatId, text }),
     timeoutMs: 20000
@@ -167,7 +221,11 @@ export async function sendOpenWaDocumentMessage(
 ) {
   const chatId = toOpenWaChatId(input.phone);
   if (!chatId) return { ok: false, status: 400, error: "Invalid phone number" };
-  return openWaRequest(cfg, `/sessions/${encodeURIComponent(cfg.sessionId)}/messages/send-document`, {
+  const found = await findOpenWaSession(cfg);
+  if (!found.session?.id) {
+    return { ok: false, status: 404, data: null, error: found.error || "OpenWA session not found. Start session first." };
+  }
+  return openWaRequest(cfg, `/api/sessions/${encodeURIComponent(found.session.id)}/messages/send-document`, {
     method: "POST",
     body: JSON.stringify({
       chatId,
