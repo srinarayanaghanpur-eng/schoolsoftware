@@ -26,7 +26,7 @@ import { openInternalRoute } from "@/lib/desktopBridge";
 import { localIsoDate } from "@/lib/utils/localDate";
 
 type PaymentMethod = "cash" | "upi" | "bank_transfer" | "card" | "cheque";
-type BankAccountOption = { id: string; accountName?: string; bankName?: string; accountType?: string };
+type BankAccountOption = { id: string; name?: string; accountName?: string; bankName?: string; currentBalance?: number };
 type LedgerResponse = {
   student?: Record<string, unknown>;
   payments?: Array<Record<string, unknown>>;
@@ -289,7 +289,8 @@ export default function RapidFeePosPage() {
           amount: totalPaying,
           paymentType: primaryType,
           feeType: primaryType,
-          note: noteParts.join(" | ")
+          note: noteParts.join(" | "),
+          bankAccountId: accountId
         })
       });
 
@@ -305,7 +306,8 @@ export default function RapidFeePosPage() {
         body: JSON.stringify({
           orderId: order.orderId,
           transactionId: txnId,
-          method
+          method,
+          bankAccountId: accountId
         })
       });
 
@@ -608,7 +610,7 @@ export default function RapidFeePosPage() {
                     <option value="">Default Counter</option>
                     {bankAccounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
-                        {acc.accountName || acc.bankName || acc.id}
+                        {acc.name || acc.accountName || acc.bankName || acc.id} (₹{Math.round(Number(acc.currentBalance ?? 0)).toLocaleString("en-IN")})
                       </option>
                     ))}
                   </select>

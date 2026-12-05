@@ -234,13 +234,15 @@ export const paymentOrderSchema = z.object({
   amount: z.coerce.number().positive(),
   paymentType: z.string().trim().optional().default("tuition"),
   feeType: z.string().trim().optional().default("tuition"),
-  note: z.string().trim().optional().default("")
+  note: z.string().trim().optional().default(""),
+  bankAccountId: z.string().trim().optional().default("")
 });
 
 export const paymentConfirmSchema = z.object({
   orderId: z.string().trim().min(1),
   transactionId: z.string().trim().optional().default(""),
-  method: z.string().trim().optional().default("online")
+  method: z.string().trim().optional().default("online"),
+  bankAccountId: z.string().trim().optional().default("")
 });
 
 export const userStudentsLinkSchema = z.object({
@@ -257,7 +259,8 @@ export const expenseCreateSchema = z.object({
   description: z.string().trim().min(1),
   vendor: z.string().trim().optional().default(""),
   paymentMethod: financePaymentMethodSchema.optional().default("cash"),
-  academicYearId: z.string().trim().optional().default("")
+  academicYearId: z.string().trim().optional().default(""),
+  bankAccountId: z.string().trim().optional().default("")
 });
 
 export const debitVoucherStatusSchema = z.enum(["active", "cancelled"]);
@@ -287,7 +290,8 @@ export const incomeCreateSchema = z.object({
   description: z.string().trim().min(1),
   source: z.string().trim().optional().default(""),
   paymentMethod: financePaymentMethodSchema.optional().default("cash"),
-  academicYearId: z.string().trim().optional().default("")
+  academicYearId: z.string().trim().optional().default(""),
+  bankAccountId: z.string().trim().optional().default("")
 });
 
 export const salaryAdvanceCreateSchema = z.object({

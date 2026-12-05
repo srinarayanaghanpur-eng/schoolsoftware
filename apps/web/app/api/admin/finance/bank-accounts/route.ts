@@ -3,6 +3,7 @@ import { bankAccountCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
+import { invalidateFinanceDashboardCache } from "@/lib/financeDashboardCache";
 
 const COLLECTION = "bank_accounts";
 
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
       createdAt: now,
       updatedAt: now
     });
+    invalidateFinanceDashboardCache();
     return json({ ok: true, id: ref.id });
   } catch (error) {
     return json({ ok: false, error: error instanceof Error ? error.message : "Unable to create account" }, { status: 400 });

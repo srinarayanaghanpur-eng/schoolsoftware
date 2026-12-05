@@ -16,7 +16,8 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 function voucherNo(id: string) { return `EXP-${id.slice(0, 8).toUpperCase()}`; }
 const CATEGORIES = ["utilities", "maintenance", "supplies", "vendor", "rent", "other"];
 const METHODS = ["cash", "bank", "upi", "cheque", "card"];
-const blank = { category: "utilities", amount: "", date: new Date().toISOString().slice(0, 10), description: "", vendor: "", paymentMethod: "cash" };
+type BankAccOption = { id: string; name?: string; accountName?: string; bankName?: string; currentBalance?: number };
+const blank = { category: "utilities", amount: "", date: new Date().toISOString().slice(0, 10), description: "", vendor: "", paymentMethod: "cash", bankAccountId: "" };
 
 const statusTone: Record<string, string> = { pending: "bg-[#fff4df] text-[#b8791a]", approved: "bg-[#e6f8ef] text-[#14a762]", rejected: "bg-[#ffebed] text-[#ed515d]" };
 
@@ -29,6 +30,7 @@ export default function ExpensesPage() {
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(blank);
+  const [bankAccounts, setBankAccounts] = useState<BankAccOption[]>([]);
   const [saving, setSaving] = useState(false);
 
   async function load() {
@@ -36,7 +38,12 @@ export default function ExpensesPage() {
     catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    adminApiRequest<{ accounts?: BankAccOption[] }>("/api/admin/finance/bank-accounts")
+      .then((res) => setBankAccounts(res.accounts ?? []))
+      .catch(() => setBankAccounts([]));
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -164,6 +171,16 @@ export default function ExpensesPage() {
             </label>
             <label className="text-sm font-semibold text-[#303247]">Payment method
               <select className="field mt-1" value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>{METHODS.map((m) => <option key={m} value={m}>{formatLabel(m)}</option>)}</select>
+            </label>
+            <label className="text-sm font-semibold text-[#303247]">Deduct From Bank / Cash Account
+              <select className="field mt-1" value={form.bankAccountId} onChange={(e) => setForm({ ...form, bankAccountId: e.target.value })}>
+                <option value="">None (Do not adjust bank account)</option>
+                {bankAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name || acc.accountName || acc.bankName || acc.id} (₹{Math.round(Number(acc.currentBalance ?? 0)).toLocaleString("en-IN")})
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="text-sm font-semibold text-[#303247] sm:col-span-2">Description
               <input className="field mt-1" required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Electricity bill — June" />

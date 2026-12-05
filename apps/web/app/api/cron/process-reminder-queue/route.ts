@@ -9,6 +9,7 @@ import { cleanPhoneNumber, getChannelFromPriority } from "@/lib/reminder/message
 import { sendWhatsAppReminder } from "@/lib/reminder/whatsappProvider";
 import { sendSmsReminder } from "@/lib/reminder/smsProvider";
 import { decryptField } from "@/lib/crypto/fieldCipher";
+import { loadOpenWaConfig, sendOpenWaTextMessage } from "@/lib/openwaClient";
 
 const MAX_PER_RUN = 5;
 
@@ -20,6 +21,21 @@ async function sendOnChannel(
   if (channel === "whatsapp") {
     const cleaned = cleanPhoneNumber(String(item.parentMobile || ""));
     const to = cleaned.length === 10 ? `91${cleaned}` : cleaned;
+    const openwaCfg = await loadOpenWaConfig().catch(() => null);
+    if (openwaCfg?.enabled) {
+      const text =
+        String(item.message || "").trim() ||
+        `Dear ${String(item.parentName || "Parent")}, fee of Rs.${String(item.dueAmount || "0")} is due for ${String(item.studentName || "")} (${String(item.className || "")}). - Sri Narayana High School`;
+      const openwaRes = await sendOpenWaTextMessage(openwaCfg, to, text);
+      if (openwaRes.ok) {
+        return { success: true, providerMessageId: `openwa_${Date.now()}`, errorMessage: "" };
+      }
+      // If OpenWA is enabled and Meta Cloud API is not configured, return the OpenWA error cleanly.
+      const waKey = decryptField(String(settings.whatsappApiKey || ""), "integration-secrets");
+      if (!waKey || !settings.whatsappPhoneNumberId) {
+        return { success: false, providerMessageId: "", errorMessage: openwaRes.error || "OpenWA send failed" };
+      }
+    }
     return sendWhatsAppReminder({
       to,
       templateName: "fee_reminder",

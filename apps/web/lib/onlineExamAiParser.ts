@@ -94,14 +94,14 @@ function stripJsonCodeFence(rawText: string): string {
 export function parseGeminiExamJsonResponse(rawOutput: string, defaultMarks = 1): ParsedExamResult {
   const cleaned = stripJsonCodeFence(rawOutput);
   if (!cleaned) {
-    throw new Error("Gemini returned an empty response. Please try again.");
+    throw new Error("The AI model returned an empty response. Please try again.");
   }
 
   let parsedUnknown: unknown;
   try {
     parsedUnknown = JSON.parse(cleaned);
   } catch {
-    throw new Error("Gemini output was not valid JSON. Try pasting a smaller batch of questions.");
+    throw new Error("The AI model output was not valid JSON. Try pasting a smaller batch of questions.");
   }
 
   const rawList: unknown[] = Array.isArray(parsedUnknown)

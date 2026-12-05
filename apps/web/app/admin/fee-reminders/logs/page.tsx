@@ -33,7 +33,8 @@ export default function FeeReminderLogsPage() {
   const { selectedYear } = useAcademicYears();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
 
@@ -71,6 +72,7 @@ export default function FeeReminderLogsPage() {
       }
       setNextCursor(data.nextCursor);
       setHasMore(data.hasMore);
+      setHasLoaded(true);
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to load logs");
     } finally {
@@ -78,7 +80,13 @@ export default function FeeReminderLogsPage() {
     }
   }
 
-  useEffect(() => { void load(); }, [selectedYear?.id, statusFilter, channelFilter, dateFrom, dateTo, studentSearch, parentMobile]);
+  // Gated behind Search / Load button to save Firestore reads until requested
+  useEffect(() => {
+    setLogs([]);
+    setHasLoaded(false);
+    setNextCursor(null);
+    setHasMore(false);
+  }, [selectedYear?.id]);
 
   function formatDate(value: string) {
     if (!value) return "--";
@@ -138,8 +146,9 @@ export default function FeeReminderLogsPage() {
             <button
               className="btn-primary text-xs"
               onClick={() => void load()}
+              disabled={loading || !selectedYear?.id}
             >
-              <Search size={14} /> Search
+              <Search size={14} /> {hasLoaded ? "Search Logs" : "Load Logs"}
             </button>
             <button
               type="button"

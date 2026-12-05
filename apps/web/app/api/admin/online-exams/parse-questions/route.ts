@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { createAiClient } from "@/lib/ai/geminiClient";
+import {
+  generateFallbackText,
+  getFallbackProvider,
+  isTransientAiError
+} from "@/lib/ai/fallbackClient";
 import { aiLog } from "@/lib/ai/aiLogger";
 import { enforceBodyLimit, json, requireAnyPermission } from "@/lib/apiUtils";
 import {
@@ -149,26 +154,65 @@ export async function POST(req: Request) {
     );
 
     const estimatedIn = estimateTokens(prompt) + (inlineAttachment ? 1000 : 0);
-    const { client, config } = await createAiClient();
 
-    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
-      { text: prompt }
-    ];
-    if (inlineAttachment) {
-      parts.push({ inlineData: inlineAttachment });
+    let providerUsed = "gemini";
+    let outputText = "";
+
+    try {
+      const { client, config } = await createAiClient();
+
+      const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
+        { text: prompt }
+      ];
+      if (inlineAttachment) {
+        parts.push({ inlineData: inlineAttachment });
+      }
+
+      const response = await client.models.generateContent({
+        model: config.model,
+        contents: [{ role: "user", parts }],
+        config: {
+          temperature: 0.1,
+          maxOutputTokens: Math.max(config.maxOutputTokens || 0, 8192),
+          responseMimeType: "application/json"
+        }
+      });
+
+      outputText = response.text || "";
+    } catch (geminiError) {
+      const fallback = getFallbackProvider();
+      const canFallback = Boolean(fallback) && (!inlineAttachment || Boolean(combinedText.trim()));
+
+      if (!isTransientAiError(geminiError) || !canFallback) {
+        if (isTransientAiError(geminiError) && !fallback) {
+          throw new Error(
+            "Gemini is currently overloaded (503) and no fallback AI provider is configured. Add AI_FALLBACK_PROVIDER and AI_FALLBACK_API_KEY, or try again shortly."
+          );
+        }
+        if (isTransientAiError(geminiError) && inlineAttachment && !combinedText.trim()) {
+          throw new Error(
+            "Gemini is currently overloaded (503). Fallback providers cannot read the attached file, so please retry shortly or paste the questions as text."
+          );
+        }
+        throw geminiError;
+      }
+
+      providerUsed = fallback!.name;
+      outputText = await generateFallbackText({
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are an expert academic exam formatter for a school MCQ portal. Return only a single valid JSON object."
+          },
+          { role: "user", content: prompt }
+        ],
+        json: true,
+        temperature: 0.1,
+        maxOutputTokens: 8192
+      });
     }
 
-    const response = await client.models.generateContent({
-      model: config.model,
-      contents: [{ role: "user", parts }],
-      config: {
-        temperature: 0.1,
-        maxOutputTokens: Math.max(config.maxOutputTokens || 0, 8192),
-        responseMimeType: "application/json"
-      }
-    });
-
-    const outputText = response.text || "";
     const structured = parseGeminiExamJsonResponse(outputText, parsed.defaultMarks);
 
     await recordGeminiCall({
@@ -202,13 +246,14 @@ export async function POST(req: Request) {
       inputPreview: parsed.file
         ? `File: ${parsed.file.name} (${parsed.file.mimeType}) + ${combinedText.slice(0, 120)}`
         : combinedText.slice(0, 200),
-      outputPreview: `Parsed ${structured.summary.totalQuestions} question(s), ${structured.summary.needsReviewCount} needing review`,
+      outputPreview: `Parsed ${structured.summary.totalQuestions} question(s), ${structured.summary.needsReviewCount} needing review via ${providerUsed}`,
       status: "success"
     });
 
     return json({
       ok: true,
       ...structured,
+      provider: providerUsed,
       fromCache: false
     });
   } catch (error) {

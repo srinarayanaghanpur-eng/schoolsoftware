@@ -17,7 +17,8 @@ export default function TrialBalancePage() {
   const [totalDebit, setTotalDebit] = useState(0);
   const [totalCredit, setTotalCredit] = useState(0);
   const [diff, setDiff] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -28,11 +29,10 @@ export default function TrialBalancePage() {
       const q = new URLSearchParams(); if (range.from) q.set("from", range.from); if (range.to) q.set("to", range.to);
       const r = await adminApiRequest<{ debitEntries: TBEntry[]; creditEntries: TBEntry[]; totalDebit: number; totalCredit: number; difference: number }>(`/api/admin/finance/trial-balance?${q}`);
       setDebits(r.debitEntries); setCredits(r.creditEntries);
-      setTotalDebit(r.totalDebit); setTotalCredit(r.totalCredit); setDiff(r.difference);
+      setTotalDebit(r.totalDebit); setTotalCredit(r.totalCredit); setDiff(r.difference); setHasLoaded(true);
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
@@ -59,6 +59,8 @@ export default function TrialBalancePage() {
 
         {loading ? (
           <div className="card p-8 text-center text-stone-400">Loading…</div>
+        ) : !hasLoaded ? (
+          <div className="card p-8 text-center text-stone-400">Select date range and click <b>Apply</b> to load Trial Balance.</div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
             <article className="card overflow-x-auto">

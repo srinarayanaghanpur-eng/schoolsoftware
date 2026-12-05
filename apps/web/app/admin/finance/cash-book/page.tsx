@@ -15,7 +15,8 @@ export default function CashBookPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [closing, setClosing] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -25,11 +26,10 @@ export default function CashBookPage() {
     try {
       const q = new URLSearchParams(); if (range.from) q.set("from", range.from); if (range.to) q.set("to", range.to);
       const r = await adminApiRequest<{ entries: Entry[]; closingBalance: number }>(`/api/admin/finance/cash-book?${q}`);
-      setEntries(r.entries); setClosing(r.closingBalance);
+      setEntries(r.entries); setClosing(r.closingBalance); setHasLoaded(true);
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
@@ -61,6 +61,8 @@ export default function CashBookPage() {
         <div className="space-y-3 md:hidden">
           {loading ? (
             <div className="card p-8 text-center text-sm text-stone-400">Loading…</div>
+          ) : !hasLoaded ? (
+            <div className="card p-8 text-center text-sm text-stone-400">Select date range and click <b>Apply</b> to load Cash Book entries.</div>
           ) : entries.length === 0 ? (
             <div className="card p-8 text-center text-sm text-stone-400">No cash transactions</div>
           ) : entries.map((e, i) => (
@@ -86,6 +88,7 @@ export default function CashBookPage() {
             <thead className="bg-stone-50 text-xs uppercase text-stone-500"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Description</th><th className="px-4 py-3">Source</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3 text-right">Balance</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={6} className="px-4 py-8 text-center text-stone-400">Loading…</td></tr>
+              : !hasLoaded ? <tr><td colSpan={6} className="px-4 py-8 text-center text-stone-400">Select date range and click Apply to load Cash Book entries.</td></tr>
               : entries.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-stone-400">No cash transactions</td></tr>
               : entries.map((e, i) => (
                 <tr key={i} className="border-t border-stone-100">

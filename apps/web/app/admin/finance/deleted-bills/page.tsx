@@ -17,7 +17,8 @@ export default function DeletedBillsPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [bills, setBills] = useState<DeletedBill[]>([]);
   const [count, setCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -27,11 +28,10 @@ export default function DeletedBillsPage() {
     try {
       const q = new URLSearchParams(); if (range.from) q.set("from", range.from); if (range.to) q.set("to", range.to);
       const r = await adminApiRequest<{ bills: DeletedBill[]; count: number }>(`/api/admin/finance/deleted-bills?${q}`);
-      setBills(r.bills); setCount(r.count);
+      setBills(r.bills); setCount(r.count); setHasLoaded(true);
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
@@ -57,6 +57,7 @@ export default function DeletedBillsPage() {
             <thead className="bg-stone-50 text-xs uppercase text-stone-500"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Description</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Reason</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={5} className="px-4 py-8 text-center text-stone-400">Loading…</td></tr>
+              : !hasLoaded ? <tr><td colSpan={5} className="px-4 py-8 text-center text-stone-400">Select date range and click Apply to load deleted or cancelled bills.</td></tr>
               : bills.length === 0 ? <tr><td colSpan={5} className="px-4 py-8 text-center text-stone-400">No deleted or cancelled bills</td></tr>
               : bills.map((b, i) => (
                 <tr key={i} className="border-t border-stone-100">

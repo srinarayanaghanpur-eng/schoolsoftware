@@ -28,7 +28,8 @@ export default function CollectionsPage() {
   const [to, setTo] = useState(fmt(today));
   const [days, setDays] = useState<DailyRow[]>([]);
   const [closingStatus, setClosingStatus] = useState<ClosingStatus>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [closingDate, setClosingDate] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -37,6 +38,7 @@ export default function CollectionsPage() {
     try {
       const r = await adminApiRequest<{ days: DailyRow[] }>(`/api/admin/finance/daily?from=${f}&to=${t}`);
       setDays(r.days);
+      setHasLoaded(true);
       try {
         const closeSnap = await adminApiRequest<{ closings: { date: string }[] }>(`/api/admin/finance/daily/closing?from=${f}&to=${t}`);
         const status: ClosingStatus = {};
@@ -49,8 +51,6 @@ export default function CollectionsPage() {
       setError(e instanceof AdminApiError ? e.message : "Failed to load");
     } finally { setLoading(false); }
   };
-
-  useEffect(() => { fetchData(from, to); }, []);
 
   async function toggleClose(date: string) {
     const isClosed = Boolean(closingStatus[date]);
@@ -122,6 +122,8 @@ export default function CollectionsPage() {
         <div className="space-y-3 md:hidden">
           {loading ? (
             <div className="card p-8 text-center text-sm text-stone-400">Loading…</div>
+          ) : !hasLoaded ? (
+            <div className="card p-8 text-center text-sm text-stone-400">Select date range and click <b>Apply</b> to load daily collections.</div>
           ) : days.length === 0 ? (
             <div className="card p-8 text-center text-sm text-stone-400">No transactions for this period.</div>
           ) : days.map((d) => {

@@ -73,8 +73,8 @@ export default function FeeAuditPage() {
   }, [selectedYear?.id]);
 
   useEffect(() => {
-    void runAudit();
-  }, [runAudit]);
+    setStats(null);
+  }, [selectedYear?.id]);
 
   const repairIssue = async (issue: AuditIssue) => {
     if (!selectedYear?.id) return;
@@ -175,7 +175,7 @@ export default function FeeAuditPage() {
               disabled={loading || !selectedYear?.id}
               className="btn-secondary inline-flex items-center gap-1.5 text-xs"
             >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Rescan
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> {stats ? "Rescan" : "Run Integrity Scan"}
             </button>
             {canCreate && issues.some((i) => i.kind !== "receipt_amount_mismatch") && (
               <button
@@ -231,6 +231,14 @@ export default function FeeAuditPage() {
         <div className="card overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-sm text-muted-foreground">Scanning fee records…</div>
+          ) : !stats ? (
+            <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
+              <ShieldCheck size={28} className="text-primary" />
+              <p className="text-base font-extrabold text-foreground">Ready to Scan Fee Ledgers</p>
+              <p className="text-xs text-muted-foreground">
+                Click <b>Run Integrity Scan</b> above to check payments, receipts, and student summaries without consuming automatic reads on page open.
+              </p>
+            </div>
           ) : issues.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
               <CheckCircle2 size={28} className="text-emerald-600" />

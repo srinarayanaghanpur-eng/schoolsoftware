@@ -40,7 +40,8 @@ export default function DefaultersPage() {
   const { dynamicHasPermission } = { dynamicHasPermission: useAdminSession().hasPermission };
   const { selectedYear } = useAcademicYears();
   const [data, setData] = useState<Defaulter[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -59,6 +60,7 @@ export default function DefaultersPage() {
       if (cls) params.set("class", cls);
       const r = await adminApiRequest<{ data: Defaulter[] }>(`/api/admin/finance/defaulters?${params}`);
       setData(r.data || []);
+      setHasLoaded(true);
       setPage(0);
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to load");
@@ -68,9 +70,9 @@ export default function DefaultersPage() {
   };
 
   useEffect(() => {
-    void fetchData(classFilter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classFilter, selectedYear?.id]);
+    setData([]);
+    setHasLoaded(false);
+  }, [selectedYear?.id]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -209,6 +211,14 @@ export default function DefaultersPage() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            disabled={loading || !selectedYear?.id}
+            onClick={() => void fetchData(classFilter)}
+            className="btn-primary text-xs"
+          >
+            {loading ? "Loading…" : hasLoaded ? "Reload Defaulters" : "Load Defaulters"}
+          </button>
           <span className="text-sm font-medium text-muted-foreground">
             {filtered.length} student{filtered.length !== 1 ? "s" : ""}
           </span>
@@ -216,6 +226,10 @@ export default function DefaultersPage() {
 
         {loading ? (
           <div className="card p-8 text-center text-sm font-medium text-muted-foreground">Loading…</div>
+        ) : !hasLoaded ? (
+          <div className="card p-8 text-center text-sm font-medium text-muted-foreground">
+            Choose optional class filter above and click <b>Load Defaulters</b> to query pending student balances.
+          </div>
         ) : (
           <ResponsiveTable
             columns={columns}

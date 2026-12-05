@@ -293,12 +293,10 @@ export const adminNavigationGroups: NavigationGroup[] = [
       { href: "/admin/finance", label: "Finance Overview", icon: BarChart3, module: "fees" },
       { href: "/admin/payments", label: "Collect Fee", icon: ReceiptIndianRupee, module: "fees" },
       { href: "/admin/payments/rapid", label: "Rapid Fee POS", icon: Zap, module: "fees" },
-      { href: "/admin/finance/dues", label: "Dues & Due Slips", icon: FileStack, module: "fees" },
+      { href: "/admin/finance/dues", label: "Dues, Slips & Reminders", icon: FileStack, module: "fees" },
       { href: "/admin/fee-challans", label: "Challans", icon: ReceiptIndianRupee, module: "fees" },
       { href: "/admin/finance/invoices", label: "Invoices", icon: FileText, module: "fees" },
       { href: "/admin/fee-concessions", label: "Concessions", icon: ShieldCheck, module: "fees" },
-      { href: "/admin/fee-reminders", label: "Auto Reminders (Rules)", icon: Bell, module: "fee_reminders" },
-      { href: "/admin/finance/reminders", label: "Manual Due Reminders", icon: MessageSquare, module: "fees" },
       { href: "/admin/finance/expenses", label: "Expenses", icon: Wallet, module: "fees" },
       { href: "/admin/finance/banking", label: "Bank Book & Accounts", icon: Building2, module: "fees" },
       { href: "/admin/fee-structures", label: "Fee Structures", icon: Layers, module: "fees" },
@@ -347,7 +345,7 @@ export const adminNavigationGroups: NavigationGroup[] = [
     items: [
       { href: "/admin/notices", label: "Notices & Circulars", icon: Megaphone, module: "communication" },
       { href: "/admin/messages", label: "Parent Messages", icon: MessageSquare, module: "communication" },
-      { href: "/admin/communications", label: "Bulk SMS & WhatsApp", icon: Smartphone, module: "communication" },
+      { href: "/admin/communications", label: "Messaging & Gateway Config", icon: Smartphone, module: "communication" },
       { href: "/admin/notifications", label: "Requests & Logs", icon: Bell, module: "communication" }
     ]
   },

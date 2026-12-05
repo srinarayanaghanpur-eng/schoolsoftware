@@ -3,6 +3,7 @@ import { incomeCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
+import { invalidateFinanceDashboardCache } from "@/lib/financeDashboardCache";
 
 const COLLECTION = "incomes";
 
@@ -30,16 +31,50 @@ export async function POST(req: Request) {
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
   try {
     const parsed = incomeCreateSchema.parse(await req.json());
-    const now = FieldValue.serverTimestamp();
-    const ref = await adminDb().collection(COLLECTION).add({
-      ...parsed,
-      transactionType: "income",
-      voucherType: "receipt",
-      createdBy: token.uid,
-      createdAt: now,
-      updatedAt: now
+    const db = adminDb();
+    const incomeId = await db.runTransaction(async (transaction) => {
+      const now = FieldValue.serverTimestamp();
+      const bankAccountId = String(parsed.bankAccountId || "").trim();
+      const bankRef = bankAccountId ? db.collection("bank_accounts").doc(bankAccountId) : null;
+      const bankSnap = bankRef ? await transaction.get(bankRef) : null;
+      if (bankRef && !bankSnap?.exists) {
+        throw new Error("Selected bank account was not found");
+      }
+
+      const incomeRef = db.collection(COLLECTION).doc();
+      transaction.set(incomeRef, {
+        ...parsed,
+        transactionType: "income",
+        voucherType: "receipt",
+        createdBy: token.uid,
+        createdAt: now,
+        updatedAt: now
+      });
+
+      if (bankRef && bankSnap) {
+        const currentBalance = Number(bankSnap.data()?.currentBalance ?? 0);
+        transaction.update(bankRef, {
+          currentBalance: currentBalance + parsed.amount,
+          updatedAt: now
+        });
+        const bankTxnRef = db.collection("bank_transactions").doc();
+        transaction.set(bankTxnRef, {
+          accountId: bankAccountId,
+          accountName: String(bankSnap.data()?.name || bankSnap.data()?.bankName || ""),
+          type: "deposit",
+          amount: parsed.amount,
+          date: parsed.date,
+          description: `Other Income · ${parsed.description}`,
+          incomeId: incomeRef.id,
+          source: "income",
+          createdBy: token.uid,
+          createdAt: now
+        });
+      }
+      return incomeRef.id;
     });
-    return json({ ok: true, id: ref.id });
+    invalidateFinanceDashboardCache();
+    return json({ ok: true, id: incomeId });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to record income";
     return json({ ok: false, error: message }, { status: 400 });

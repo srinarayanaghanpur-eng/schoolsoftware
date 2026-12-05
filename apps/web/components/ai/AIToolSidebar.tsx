@@ -18,7 +18,7 @@ interface Props {
 export function AIToolSidebar({ tools, activeTool, onSelect }: Props) {
   return (
     <>
-      <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-border bg-card p-3 md:block">
+      <aside className="hidden w-60 shrink-0 overflow-y-auto overscroll-contain border-r border-border bg-card p-3 md:block">
         <nav className="space-y-0.5">
           {tools.map((tool) => {
             const Icon = tool.icon;

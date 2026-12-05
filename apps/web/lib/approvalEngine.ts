@@ -177,7 +177,7 @@ export async function reviewApprovalRequest(params: ReviewApprovalParams): Promi
 
   // Apply the real side-effect once a request is decided — only reached by
   // the single transaction winner.
-  await applyApprovalEffect(reviewed, params.status);
+  await applyApprovalEffect(reviewed, params.status, params.reviewedBy);
 }
 
 function text(value: unknown) {
@@ -296,7 +296,11 @@ async function applyNewUserEffect(requestId: string, status: ApprovalStatus): Pr
  * Performs the concrete action tied to an approval request after it is decided.
  * Only handles request types whose effect isn't already applied elsewhere.
  */
-async function applyApprovalEffect(request: ApprovalRequest, status: ApprovalStatus): Promise<void> {
+async function applyApprovalEffect(
+  request: ApprovalRequest,
+  status: ApprovalStatus,
+  reviewerUid: string
+): Promise<void> {
   const db = adminDb();
 
   switch (request.requestType) {
@@ -363,6 +367,37 @@ async function applyApprovalEffect(request: ApprovalRequest, status: ApprovalSta
             },
             { merge: true }
           );
+          const bankAccountId = String(payment.bankAccountId || "").trim();
+          if (bankAccountId) {
+            const bankRef = db.collection("bank_accounts").doc(bankAccountId);
+            const bankSnap = await bankRef.get().catch(() => null);
+            if (bankSnap?.exists) {
+              await db.runTransaction(async (tx) => {
+                const fresh = await tx.get(bankRef);
+                if (!fresh.exists) return;
+                const bal = Number(fresh.data()?.currentBalance ?? 0);
+                tx.update(bankRef, {
+                  currentBalance: bal - cancelledAmount,
+                  updatedAt: FieldValue.serverTimestamp()
+                });
+                const revRef = db.collection("bank_transactions").doc();
+                tx.set(revRef, {
+                  accountId: bankAccountId,
+                  accountName: String(fresh.data()?.name || fresh.data()?.bankName || ""),
+                  type: "withdrawal",
+                  amount: cancelledAmount,
+                  date: new Date().toISOString().slice(0, 10),
+                  description: `Cancelled Receipt ${String(payment.receiptNumber || paymentId)}`,
+                  paymentId,
+                  source: "receipt_cancel",
+                  createdBy: reviewerUid,
+                  createdAt: FieldValue.serverTimestamp()
+                });
+              });
+            }
+          }
+          const { invalidateFinanceDashboardCache } = await import("@/lib/financeDashboardCache");
+          invalidateFinanceDashboardCache();
         }
         // Recompute the student's fee state from remaining completed payments.
         // This restores totalFeesPaid, totalFeesDue, feeStatus AND the

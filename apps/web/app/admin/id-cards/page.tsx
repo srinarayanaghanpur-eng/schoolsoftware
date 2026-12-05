@@ -129,6 +129,8 @@ export default function IdCardsPage() {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [hasLoadedStudents, setHasLoadedStudents] = useState(false);
+  const [hasLoadedStaff, setHasLoadedStaff] = useState(false);
   const [printRequest, setPrintRequest] = useState<{ people: CardPerson[]; token: number; mode?: "print" | "pdf" } | null>(null);
   const [useCustomTemplate, setUseCustomTemplate] = useState(true);
   const { template: activeIdCardTemplate, isCustomOverride } = useActiveTemplate("id_card");
@@ -173,6 +175,7 @@ export default function IdCardsPage() {
         cursor = res.nextCursor;
       }
       setStudents(collected);
+      setHasLoadedStudents(true);
     } catch (e) { toast.error("Failed to load students", e instanceof AdminApiError ? e.message : undefined); }
     finally { setLoading(false); }
   }
@@ -194,12 +197,16 @@ export default function IdCardsPage() {
           photoUrl: pick(row.photoUrl, pick(row.photoURL, ""))
         })).filter((row) => row.id);
       setStaff([...flatten(res.teachers, "Teacher"), ...flatten(res.drivers, "Driver"), ...flatten(res.office, "Office"), ...flatten(res.other, "Staff")]);
+      setHasLoadedStaff(true);
     } catch (e) { toast.error("Failed to load staff", e instanceof AdminApiError ? e.message : undefined); }
     finally { setLoading(false); }
   }
 
-  useEffect(() => { if (tab === "students" && canViewStudents) void loadStudents(); }, [tab, className, section, canViewStudents, selectedYear?.id]);
-  useEffect(() => { if (tab === "staff" && canViewStaff) void loadStaff(); }, [tab, canViewStaff]);
+  useEffect(() => {
+    setStudents([]);
+    setSelected(new Set());
+    setHasLoadedStudents(false);
+  }, [className, section, selectedYear?.id]);
 
   useEffect(() => {
     if (!printRequest) return;
@@ -369,7 +376,14 @@ export default function IdCardsPage() {
         </div>
 
         <div className="no-print card flex flex-wrap items-center gap-3 p-4">
-          <button className="btn-secondary" onClick={() => { setSelected(new Set()); setSearch(""); void (tab === "students" ? loadStudents() : loadStaff()); }}><RefreshCw size={15} /> Reload</button>
+          <button
+            className="btn-primary"
+            disabled={loading || (tab === "students" ? !canViewStudents : !canViewStaff)}
+            onClick={() => { setSelected(new Set()); setSearch(""); void (tab === "students" ? loadStudents() : loadStaff()); }}
+          >
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            {(tab === "students" ? hasLoadedStudents : hasLoadedStaff) ? "Reload" : `Load ${tab === "students" ? "Students" : "Staff"}`}
+          </button>
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" checked={allSelected} onChange={toggleAll} /> Select all shown
           </label>
@@ -393,7 +407,9 @@ export default function IdCardsPage() {
         <div className="no-print grid gap-5 xl:grid-cols-[320px_1fr]">
           <article className="card max-h-[540px] overflow-y-auto">
             <div className="sticky top-0 border-b border-stone-100 bg-white px-4 py-3"><h2 className="font-bold text-[#1f2136]">{tab === "students" ? "Students" : "Staff"} <span className="text-xs font-normal text-stone-500">({current.length})</span></h2></div>
-            {loading ? <p className="p-4 text-sm text-stone-500">Loading…</p> : current.length === 0 ? <p className="p-4 text-sm text-stone-400">No records found.</p> : (
+            {loading ? <p className="p-4 text-sm text-stone-500">Loading…</p>
+            : !(tab === "students" ? hasLoadedStudents : hasLoadedStaff) ? <p className="p-4 text-sm text-stone-500">Select optional class/section filters and click <b>Load {tab === "students" ? "Students" : "Staff"}</b> to generate cards.</p>
+            : current.length === 0 ? <p className="p-4 text-sm text-stone-400">No records found.</p> : (
               <ul className="divide-y divide-stone-100">
                 {tab === "students" ? visibleStudents.map((s) => (
                   <li key={s.id} className="flex items-center gap-1 pr-2">

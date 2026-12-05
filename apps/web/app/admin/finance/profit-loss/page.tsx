@@ -15,7 +15,7 @@ function inr(n: number) { return `₹${(n || 0).toLocaleString("en-IN")}`; }
 export default function ProfitLossPage() {
   const { role, hasPermission: dynamicHasPermission } = useAdminSession();
   const [data, setData] = useState<PLData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -29,7 +29,6 @@ export default function ProfitLossPage() {
     } catch (e) { setError(e instanceof AdminApiError ? e.message : "Failed to load"); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
 
   if (!dynamicHasPermission( "fees.view")) return <section className="p-7"><div className="card p-5 font-semibold text-[#ed515d]">Access denied.</div></section>;
 
@@ -49,7 +48,9 @@ export default function ProfitLossPage() {
 
         {loading ? (
           <div className="card p-8 text-center text-stone-400">Loading…</div>
-        ) : !data ? null : (
+        ) : !data ? (
+          <div className="card p-8 text-center text-stone-400">Select date range and click <b>Apply</b> to calculate Profit &amp; Loss.</div>
+        ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="card p-5">

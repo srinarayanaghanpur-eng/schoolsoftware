@@ -22,7 +22,8 @@ export default function FeeReminderRetryQueuePage() {
   const { selectedYear } = useAcademicYears();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -52,6 +53,7 @@ export default function FeeReminderRetryQueuePage() {
       }
       setNextCursor(data.nextCursor);
       setHasMore(data.hasMore);
+      setHasLoaded(true);
     } catch (e) {
       setError(e instanceof AdminApiError ? e.message : "Failed to load queue");
     } finally {
@@ -59,7 +61,12 @@ export default function FeeReminderRetryQueuePage() {
     }
   }
 
-  useEffect(() => { void load(); }, [selectedYear?.id]);
+  useEffect(() => {
+    setItems([]);
+    setHasLoaded(false);
+    setNextCursor(null);
+    setHasMore(false);
+  }, [selectedYear?.id]);
 
   async function retryItem(id: string) {
     setBusy(true);
@@ -144,7 +151,20 @@ export default function FeeReminderRetryQueuePage() {
 
   return (
     <>
-      <PageHeader title="Failed Reminder Retry Queue" description="Review and retry failed fee reminders." />
+      <PageHeader
+        title="Failed Reminder Retry Queue"
+        description="Review and retry failed fee reminders."
+        action={
+          <button
+            type="button"
+            className="btn-primary text-xs"
+            onClick={() => void load()}
+            disabled={loading || !selectedYear?.id}
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> {hasLoaded ? "Refresh Queue" : "Load Failed Queue"}
+          </button>
+        }
+      />
       <section className="space-y-4 p-4 md:p-7">
         {error && <div className="card border-l-4 border-l-[#ed515d] p-4 text-sm font-semibold text-[#ed515d]">{error}</div>}
         {toast && (

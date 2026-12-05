@@ -811,7 +811,8 @@ function CollectFeeCounter({
     payeeName: DEFAULT_UPI_PAYEE_NAME
   });
 
-  // Method-specific details
+  const [bankAccounts, setBankAccounts] = useState<Array<{ id: string; name?: string; accountName?: string; bankName?: string; currentBalance?: number }>>([]);
+  const [bankAccountId, setBankAccountId] = useState("");
   const [bankName, setBankName] = useState("");
   const [bankRef, setBankRef] = useState("");
   const [chequeNumber, setChequeNumber] = useState("");
@@ -936,6 +937,20 @@ function CollectFeeCounter({
     }, dirQuery ? 250 : 0);
     return () => window.clearTimeout(t);
   }, [studentId, academicYearId, dirDuesOnly, dirClass, dirSection, dirQuery, loadDirectory]);
+
+  useEffect(() => {
+    adminApiRequest<{ accounts?: Array<{ id: string; name?: string; accountName?: string; bankName?: string; currentBalance?: number }> }>(
+      "/api/admin/finance/bank-accounts"
+    )
+      .then((res) => {
+        const list = res.accounts ?? [];
+        setBankAccounts(list);
+        if (list.length > 0 && !bankAccountId) {
+          setBankAccountId(list[0]!.id);
+        }
+      })
+      .catch(() => setBankAccounts([]));
+  }, [bankAccountId]);
 
   useEffect(() => {
     adminApiRequest<{ ok: boolean; settings: { upiId?: string; payeeName?: string } | null }>(
@@ -1201,7 +1216,8 @@ function CollectFeeCounter({
             amount: totalPaying,
             paymentType: primaryType,
             feeType: primaryType,
-            note: buildMethodNote()
+            note: buildMethodNote(),
+            bankAccountId
           })
         }
       );
@@ -1216,7 +1232,8 @@ function CollectFeeCounter({
         body: JSON.stringify({
           orderId: order.orderId,
           transactionId: buildTransactionId(),
-          method
+          method,
+          bankAccountId
         })
       });
 
@@ -1900,6 +1917,21 @@ function CollectFeeCounter({
                     </button>
                   ))}
                 </div>
+                <label className="block text-xs font-semibold text-muted-foreground">
+                  Deposit Into Bank / Cash Account
+                  <select
+                    className="field mt-1"
+                    value={bankAccountId}
+                    onChange={(e) => setBankAccountId(e.target.value)}
+                  >
+                    <option value="">Counter Only (Do not credit bank account)</option>
+                    {bankAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name || acc.accountName || acc.bankName || acc.id} (₹{Math.round(Number(acc.currentBalance ?? 0)).toLocaleString("en-IN")})
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="block text-xs font-semibold text-muted-foreground">
                   Receipt Note (Optional)
                   <input

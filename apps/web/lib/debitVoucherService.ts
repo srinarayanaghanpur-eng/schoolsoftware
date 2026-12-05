@@ -7,6 +7,7 @@ import {
   type FinancePaymentMethod
 } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { invalidateFinanceDashboardCache } from "@/lib/financeDashboardCache";
 
 const DEBIT_VOUCHERS_COLLECTION = "debitVouchers";
 const EXPENSES_COLLECTION = "expenses";
@@ -278,7 +279,7 @@ export async function createDebitVoucherFromExpense(
     }
 
     const expenseRef = db.collection(EXPENSES_COLLECTION).doc();
-    const needsBankLedger = parsed.paymentMode !== "cash" && Boolean(parsed.bankAccountId);
+    const needsBankLedger = Boolean(parsed.bankAccountId);
     const bankAccountRef = needsBankLedger ? db.collection(BANK_ACCOUNTS_COLLECTION).doc(parsed.bankAccountId) : null;
     const bankAccountSnap = bankAccountRef ? await transaction.get(bankAccountRef) : null;
     if (bankAccountRef && !bankAccountSnap?.exists) {
@@ -370,6 +371,9 @@ export async function createDebitVoucherFromExpense(
       amountInWords,
       bankTransactionId: bankTxnRef?.id ?? ""
     };
+  }).then((res) => {
+    invalidateFinanceDashboardCache();
+    return res;
   });
 }
 

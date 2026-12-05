@@ -6,14 +6,9 @@ import { roleHasPermission } from "@/lib/rbacAdmin";
 import { docDateKey, inRange } from "@/lib/financeUtils";
 import { aggregateCollectionByMethod, aggregateDuesByClass, aggregateExpenseBreakdown, isCompletedStatus } from "@/lib/financeAggregation";
 import { logFirestoreAggregateRead, logFirestoreRead } from "@/lib/firestoreReadLogger";
+import { getCachedFinanceDashboard, setCachedFinanceDashboard } from "@/lib/financeDashboardCache";
 
 export const dynamic = "force-dynamic";
-
-// In-memory response cache: identical range requests within the TTL reuse the
-// previous result instead of re-running ~10 Firestore queries per page visit.
-// This is the single biggest quota saver for the finance dashboard.
-const CACHE_TTL_MS = 60_000;
-const responseCache = new Map<string, { at: number; payload: unknown }>();
 
 type MoneyEntry = {
   date: string;
@@ -96,14 +91,16 @@ export async function GET(req: Request) {
 
   const { from, to } = parseRange(req.url);
 
-  // Serve from cache unless the caller explicitly refreshes (?refresh=1,
-  // used by the dashboard's refresh button) or the entry expired.
+  // Serve from cache unless the caller explicitly refreshes (?refresh=1)
+  // or a write invalidated the shared cache.
   const { searchParams } = new URL(req.url);
   const cacheKey = `${from}_${to}`;
   const forceRefresh = searchParams.get("refresh") === "1";
-  const cached = responseCache.get(cacheKey);
-  if (!forceRefresh && cached && Date.now() - cached.at < CACHE_TTL_MS) {
-    return json(cached.payload as Record<string, unknown>);
+  if (!forceRefresh) {
+    const cachedPayload = getCachedFinanceDashboard(cacheKey);
+    if (cachedPayload) {
+      return json(cachedPayload as Record<string, unknown>);
+    }
   }
 
   const db = adminDb();
@@ -122,7 +119,7 @@ export async function GET(req: Request) {
     ? db.collection("studentFeeSummaries").where("academicYearId", "==", activeYearId)
     : db.collection("studentFeeSummaries");
 
-  const [feeTotalsSnap, studentsPendingSnap, todayPaymentsSnap, paymentsSnap, incomesSnap, expensesSnap, salarySnap, advancesSnap, duesSummariesSnap, classesSnap] = await Promise.all([
+  const [feeTotalsSnap, studentsPendingSnap, todayPaymentsSnap, paymentsSnap, incomesSnap, expensesSnap, salarySnap, advancesSnap, duesSummariesSnap, classesSnap, bankAccountsSnap, bankTxnsSnap] = await Promise.all([
     scopedSummaries.aggregate({
       totalFeeAmount: AggregateField.sum("totalFee"),
       outstandingDues: AggregateField.sum("dueAmount")
@@ -146,7 +143,9 @@ export async function GET(req: Request) {
     // Dues by class: reuse the per-student summary docs (one query, no
     // per-student reads). select() keeps the payload small.
     scopedSummaries.select("studentId", "className", "classId", "dueAmount", "totalFee", "totalConcession", "totalPaid", "feeStatus", "deleted", "active").limit(2000).get().catch(() => null),
-    db.collection("classes").select("className", "name").limit(200).get().catch(() => null)
+    db.collection("classes").select("className", "name").limit(200).get().catch(() => null),
+    db.collection("bank_accounts").limit(100).get().catch(() => null),
+    db.collection("bank_transactions").orderBy("createdAt", "desc").limit(200).get().catch(() => null)
   ]);
 
   const EMPTY_DOCS: FirebaseFirestore.QueryDocumentSnapshot[] = [];
@@ -299,6 +298,43 @@ export async function GET(req: Request) {
     });
   });
 
+  const bankAccounts = (bankAccountsSnap?.docs ?? EMPTY_DOCS).map((doc) => {
+    const b = doc.data();
+    return {
+      id: doc.id,
+      name: String(b.name || b.accountName || b.bankName || doc.id),
+      bankName: String(b.bankName || ""),
+      currentBalance: Number(b.currentBalance ?? 0)
+    };
+  });
+  const bankTotalBalance = bankAccounts.reduce((sum, a) => sum + (Number.isFinite(a.currentBalance) ? a.currentBalance : 0), 0);
+
+  // Include standalone bank deposits/withdrawals (not already tied to a payment/expense/income)
+  // so direct bank entries (e.g. cash deposit into bank) reflect in ledger activity.
+  (bankTxnsSnap?.docs ?? EMPTY_DOCS).forEach((doc) => {
+    const b = doc.data();
+    if (b.paymentId || b.expenseId || b.incomeId || b.type === "transfer") return;
+    const date = docDateKey(b);
+    if (!inRange(date, from, to)) return;
+    const value = amount(b.amount);
+    const isDeposit = String(b.type || "") === "deposit";
+    if (isDeposit) {
+      otherIncome += value;
+      addWeek(byWeek, date, "income", value, from, to);
+    } else {
+      expenseTotal += value;
+      addWeek(byWeek, date, "expense", value, from, to);
+    }
+    transactions.push({
+      date,
+      type: isDeposit ? "Income" : "Expense",
+      description: String(b.description || (isDeposit ? "Bank Deposit" : "Bank Withdrawal")),
+      category: `Bank · ${String(b.accountName || "Account")}`,
+      amount: value,
+      status: String(b.type || "recorded")
+    });
+  });
+
   const incomeTotal = feeIncome + otherIncome;
   const collectionTarget = Math.max(totalFeeAmount, feeIncome + outstandingDues);
   const collectedPercent = collectionTarget > 0 ? Math.round((feeIncome / collectionTarget) * 100) : 0;
@@ -343,10 +379,13 @@ export async function GET(req: Request) {
     collectionByMethod,
     duesByClass,
     expenseBreakdown,
+    bankAccounts,
     kpis: {
       totalIncome: incomeTotal,
       totalExpense: expenseTotal,
       netBalance: incomeTotal - expenseTotal,
+      bankTotalBalance,
+      bankAccountCount: bankAccounts.length,
       outstandingDues,
       studentsPending,
       todayCollected,
@@ -373,12 +412,7 @@ export async function GET(req: Request) {
     transactions: transactions.sort(sortEntriesDesc)
   };
 
-  responseCache.set(cacheKey, { at: Date.now(), payload });
-  // Keep the cache tiny — only a handful of ranges are ever requested.
-  if (responseCache.size > 20) {
-    const oldest = [...responseCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-    if (oldest) responseCache.delete(oldest[0]);
-  }
+  setCachedFinanceDashboard(cacheKey, payload);
 
   return json(payload);
 }

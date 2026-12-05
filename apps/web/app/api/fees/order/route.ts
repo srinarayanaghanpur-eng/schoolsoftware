@@ -41,6 +41,7 @@ export async function POST(req: Request) {
       paymentType: parsed.paymentType,
       feeType: parsed.paymentType,
       note: parsed.note,
+      bankAccountId: parsed.bankAccountId || "",
       status: "created",
       provider: "manual",
       providerOrderId,

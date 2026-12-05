@@ -122,7 +122,8 @@ export default function ActivityLogPage() {
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [truncated, setTruncated] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [purging, setPurging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qInput, setQInput] = useState("");
@@ -165,6 +166,7 @@ export default function ActivityLogPage() {
         setHasMore(result.hasMore);
         setTruncated(result.truncated);
         setOffset(nextOffset);
+        setHasLoaded(true);
       } catch (err) {
         setError(err instanceof AdminApiError ? err.message : "Unable to load the activity log.");
       } finally {
@@ -175,8 +177,9 @@ export default function ActivityLogPage() {
   );
 
   useEffect(() => {
-    void loadPage(0, false);
-  }, [loadPage]);
+    setEntries([]);
+    setHasLoaded(false);
+  }, [canView, from, module, q, to, type]);
 
   if (!canView) return <AccessNotice />;
 
@@ -313,13 +316,23 @@ export default function ActivityLogPage() {
                 Clear
               </button>
             )}
+            <button
+              type="button"
+              className="btn-primary text-xs"
+              disabled={loading}
+              onClick={() => void loadPage(0, false)}
+            >
+              {loading ? "Loading…" : hasLoaded ? "Reload Logs" : "Load Activity Logs"}
+            </button>
           </div>
           <p className="text-xs font-semibold text-muted-foreground">
             {loading && !entries.length
               ? "Loading activity..."
-              : `${total} matching event${total === 1 ? "" : "s"} in the last 3 days${
-                  truncated ? " — showing the most recent 800 entries per source" : ""
-                }`}
+              : !hasLoaded
+                ? "Set filters above and click Load Activity Logs to query recent audit entries."
+                : `${total} matching event${total === 1 ? "" : "s"} in the last 3 days${
+                    truncated ? " — showing the most recent 800 entries per source" : ""
+                  }`}
           </p>
         </div>
 

@@ -350,7 +350,7 @@ export default function AiAgentPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain">
       {/* Header + Live Sync Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 md:px-7">
         <div>
@@ -421,13 +421,13 @@ export default function AiAgentPage() {
       )}
 
       {/* Body */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <AIToolSidebar tools={availableTools} activeTool={activeTool} onSelect={handleToolSelect} />
 
         {/* Center workspace */}
-        <div className="flex flex-1 flex-col overflow-hidden bg-background">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
           {activeTool === "dues" ? (
-            <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/60 px-4 py-3 md:px-6">
                 <div>
                   <h2 className="text-base font-extrabold text-foreground">Live Fee Dues Summary</h2>
@@ -445,7 +445,7 @@ export default function AiAgentPage() {
                   {duesLoading ? "Syncing..." : "Refresh Dues Summary"}
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 md:p-6">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6">
                 <div className="mx-auto max-w-5xl">
                   <DuesSummaryPanel
                     data={duesData}
@@ -457,7 +457,7 @@ export default function AiAgentPage() {
               </div>
             </div>
           ) : (
-            <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {activeTool === "fee_reminder" && (
                 <div className="border-b border-border bg-card/60 px-4 py-3 md:px-6">
                   <div className="mx-auto max-w-4xl space-y-2">
@@ -533,7 +533,7 @@ export default function AiAgentPage() {
 
         {/* Right context panel - desktop only */}
         {showRightPanel && (
-          <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-border bg-card p-4 lg:block">
+          <aside className="hidden w-72 shrink-0 overflow-y-auto overscroll-contain border-l border-border bg-card p-4 lg:block">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Live ERP Sync</h3>
               <button type="button" onClick={() => setShowRightPanel(false)} className="text-muted-foreground hover:text-foreground">

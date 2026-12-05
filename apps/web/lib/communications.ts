@@ -169,3 +169,82 @@ export function renderCommunicationTemplate(
   }
   return rendered;
 }
+
+export const MESSAGE_PRESET_TEMPLATES = [
+  {
+    id: "fee_reminder",
+    label: "Fee Due Reminder",
+    body: "Dear [parent_name],\nGreetings from [school_name]. This is a gentle reminder that the pending fee for [student_name] (Class [class]-[section]) is [due_amount] as on [date].\nKindly clear the balance at the school office or parent portal at your earliest convenience. Thank you."
+  },
+  {
+    id: "overdue_urgent",
+    label: "Urgent Overdue",
+    body: "Dear [parent_name],\nUrgent Fee Notice: Fee balance of [due_amount] for [student_name] (Adm No: [admission_no], Class [class]-[section]) is overdue as of [date]. Kindly pay at the earliest to avoid late charges.\n— [school_name]"
+  },
+  {
+    id: "general_notice",
+    label: "School Circular / Holiday",
+    body: "Dear [parent_name],\nCircular for [student_name] (Class [class]-[section]) dated [date]:\nPlease note that classes will follow the updated schedule announced by the school office.\n— [school_name]"
+  },
+  {
+    id: "ptm_invite",
+    label: "PTM Invitation",
+    body: "Dear [parent_name],\nYou are cordially invited to the Parent-Teacher Meeting for [student_name] (Class [class]-[section]). Your presence is valuable to review academic progress.\n— [school_name]"
+  }
+] as const;
+
+export type SiblingMergeInput = {
+  studentId: string;
+  studentName: string;
+  parentName?: string;
+  admissionNumber?: string;
+  className?: string;
+  section?: string;
+  dueAmount?: number;
+  phone: string;
+};
+
+export function groupRecipientsByParentPhone<T extends SiblingMergeInput>(rows: T[]): T[] {
+  const byPhone = new Map<
+    string,
+    {
+      base: T;
+      names: string[];
+      admissions: string[];
+      classes: string[];
+      totalDue: number;
+    }
+  >();
+
+  for (const row of rows) {
+    const key = toWhatsAppNumber(row.phone) || normalizePhone(row.phone);
+    if (!key) continue;
+    const due = Math.max(0, Number(row.dueAmount ?? 0));
+    const cls = [row.className, row.section].filter(Boolean).join("-");
+    const childDesc = cls ? `${row.studentName} (${cls})` : row.studentName;
+    const existing = byPhone.get(key);
+    if (!existing) {
+      byPhone.set(key, {
+        base: { ...row },
+        names: [childDesc],
+        admissions: row.admissionNumber ? [row.admissionNumber] : [],
+        classes: cls ? [cls] : [],
+        totalDue: due
+      });
+    } else {
+      existing.names.push(childDesc);
+      if (row.admissionNumber) existing.admissions.push(row.admissionNumber);
+      if (cls && !existing.classes.includes(cls)) existing.classes.push(cls);
+      existing.totalDue += due;
+    }
+  }
+
+  return Array.from(byPhone.values()).map((g) => ({
+    ...g.base,
+    studentName: g.names.length > 1 ? g.names.join(" & ") : g.base.studentName,
+    admissionNumber: g.admissions.join(", "),
+    className: g.names.length > 1 ? g.classes.join(", ") : g.base.className,
+    section: g.names.length > 1 ? "" : g.base.section,
+    dueAmount: g.totalDue
+  }));
+}

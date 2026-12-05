@@ -62,6 +62,8 @@ type FinanceDashboardPayload = {
     totalIncome: number;
     totalExpense: number;
     netBalance: number;
+    bankTotalBalance?: number;
+    bankAccountCount?: number;
     outstandingDues: number;
     studentsPending: number;
     todayCollected: number;
@@ -69,6 +71,7 @@ type FinanceDashboardPayload = {
     monthCollected?: number;
     pendingTransfers?: number;
   };
+  bankAccounts?: Array<{ id: string; name: string; bankName?: string; currentBalance: number }>;
   feeCollection: Array<{ label: string; value: number; percent?: number; color: string }>;
   collectionTarget: number;
   bars: Array<{ name: string; incomeLakhs: number; expenseLakhs: number }>;
@@ -332,9 +335,9 @@ export default function FinanceDashboardPage() {
     },
     {
       icon: <Landmark size={20} className="text-violet-600 dark:text-violet-400" />,
-      label: "Pending Transfers",
-      value: String(kpis?.pendingTransfers ?? 0),
-      subtext: "Bank transfers to verify",
+      label: "Bank Balances",
+      value: formatINR(kpis?.bankTotalBalance ?? 0),
+      subtext: `${kpis?.bankAccountCount ?? 0} linked bank account(s)`,
       bgClass: "bg-violet-50/50",
       borderClass: "border-violet-200/80"
     }
@@ -365,7 +368,12 @@ export default function FinanceDashboardPage() {
     {
       label: "Due Reminders",
       icon: <Send size={16} />,
-      onClick: () => router.push("/admin/finance/reminders")
+      onClick: () => router.push("/admin/finance/dues")
+    },
+    {
+      label: "Bank Book",
+      icon: <Landmark size={16} />,
+      onClick: () => router.push("/admin/finance/banking")
     },
     {
       label: `All ${FINANCE_MODULE_DIRECTORY.length} Modules`,

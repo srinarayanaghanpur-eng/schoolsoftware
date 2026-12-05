@@ -9,6 +9,7 @@ import { getSchoolId } from "@/lib/schoolScope";
 import { buildReceiptRecord, generateReceiptNumber, resolveAcademicYearLabel } from "@/lib/receiptService";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { resolveFeeState } from "@/lib/feeModel";
+import { invalidateFinanceDashboardCache } from "@/lib/financeDashboardCache";
 
 // POST /api/fees/confirm — staff-only finalization of a collected fee payment.
 export async function POST(req: Request) {
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
       const orderSnap = await transaction.get(orderRef);
       if (!orderSnap.exists) throw new Error("Order not found");
 
-      const order = orderSnap.data() as { studentId: string; amount: number; paymentType: string; feeType?: string; status: string; note?: string; paymentId?: string; receiptId?: string; receiptNumber?: string; createdBy?: string };
+      const order = orderSnap.data() as { studentId: string; amount: number; paymentType: string; feeType?: string; status: string; note?: string; bankAccountId?: string; paymentId?: string; receiptId?: string; receiptNumber?: string; createdBy?: string };
       orderStudentId = order.studentId;
       if (order.status === "paid") {
         existingPaymentId = String(order.paymentId ?? "");
@@ -88,6 +89,13 @@ export async function POST(req: Request) {
       const classId = String(student.classId || student.class || "");
       const sectionId = String(student.sectionId || student.section || "");
       const academicYear = await resolveAcademicYearLabel(db, academicYearId, String(student.academicYear || ""), transaction);
+      const selectedBankAccountId = String(parsed.bankAccountId || order.bankAccountId || "").trim();
+      const bankAccountRef = selectedBankAccountId ? db.collection("bank_accounts").doc(selectedBankAccountId) : null;
+      const bankAccountSnap = bankAccountRef ? await transaction.get(bankAccountRef) : null;
+      const validBankAccount = Boolean(bankAccountRef && bankAccountSnap?.exists);
+      const bankAccountName = validBankAccount
+        ? String(bankAccountSnap?.data()?.name || bankAccountSnap?.data()?.bankName || selectedBankAccountId)
+        : "";
       receiptNumber = await generateReceiptNumber(db, academicYear, transaction);
 
       const paymentData = {
@@ -107,6 +115,8 @@ export async function POST(req: Request) {
         paymentType: order.paymentType,
         feeType: order.feeType || order.paymentType || "tuition",
         paymentMethod: parsed.method || "cash",
+        bankAccountId: validBankAccount ? selectedBankAccountId : "",
+        bankAccountName,
         transactionId: parsed.transactionId || orderSnap.id,
         receiptId: receiptRef.id,
         receiptNumber,
@@ -175,7 +185,32 @@ export async function POST(req: Request) {
         totalReceipts: FieldValue.increment(1),
         updatedAt: now
       }, { merge: true });
+      if (validBankAccount && bankAccountRef && bankAccountSnap) {
+        const currentBal = Number(bankAccountSnap.data()?.currentBalance ?? 0);
+        transaction.update(bankAccountRef, {
+          currentBalance: currentBal + amountPaid,
+          updatedAt: now
+        });
+        const bankTxnRef = db.collection("bank_transactions").doc();
+        const dateKey = `${year}-${month}-${String(now.getDate()).padStart(2, "0")}`;
+        transaction.set(bankTxnRef, {
+          accountId: selectedBankAccountId,
+          accountName: bankAccountName,
+          type: "deposit",
+          amount: amountPaid,
+          date: dateKey,
+          description: `Fee Receipt ${receiptNumber} - ${String(student.studentName || "")}`,
+          paymentId: paymentRef.id,
+          receiptNumber,
+          source: "fee_payment",
+          schoolId,
+          createdBy: token.uid,
+          createdAt: now
+        });
+      }
     });
+
+    invalidateFinanceDashboardCache();
 
     if (orderStudentId) {
       recalculateStudentFeeSummary(orderStudentId).catch((err) => {

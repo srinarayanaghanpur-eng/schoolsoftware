@@ -529,7 +529,7 @@ function AccordionGroupNav({
                 <p className="text-sm font-extrabold text-foreground">{group.label}</p>
               </div>
               <div
-                className="flyout-scroll mt-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1"
+                className="flyout-scroll mt-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1"
                 style={{ maxHeight: `${flyoutCoords.maxBodyHeight}px` }}
               >
                 {group.items.map((item) => {
@@ -1070,10 +1070,12 @@ function OfflineBanner() {
 function HeaderContentFrame({
   pathname,
   contentRef,
+  lockOuterScroll = false,
   children
 }: {
   pathname: string;
   contentRef: React.RefObject<HTMLDivElement | null>;
+  lockOuterScroll?: boolean;
   children: React.ReactNode;
 }) {
   const { activeSchoolId, activeBranchId } = useOptionalActiveSchool();
@@ -1083,7 +1085,12 @@ function HeaderContentFrame({
       id="main-content"
       ref={contentRef}
       tabIndex={-1}
-      className="page-enter min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[76px] outline-none md:pb-0 print:overflow-visible print:pb-0 print:opacity-100"
+      className={clsx(
+        "page-enter min-w-0 flex-1 outline-none print:overflow-visible print:pb-0 print:opacity-100",
+        lockOuterScroll
+          ? "flex min-h-0 flex-col overflow-hidden pb-0"
+          : "overflow-y-auto overflow-x-hidden pb-[76px] md:pb-0"
+      )}
     >
       {children}
     </div>
@@ -1316,11 +1323,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => setMobileNavOpen(false), [pathname]);
   useEffect(() => {
     if (!mobileNavOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
     const frame = window.requestAnimationFrame(() => {
       mobileNavRef.current?.querySelector<HTMLElement>("button, a[href]")?.focus();
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
   }, [mobileNavOpen]);
+
+  const lockOuterPageScroll = pathname === "/admin/ai-agent" || pathname.startsWith("/admin/ai-agent/");
 
   const [isDesktop, setIsDesktop] = useState(false);
   const [sidebarCompact, setSidebarCompact] = useState(false);
@@ -1668,7 +1685,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <AdminSessionProvider value={sessionValue}>
       <AcademicYearProvider>
         <ActiveSchoolProvider>
-    <div className="erp-app min-h-screen bg-background text-foreground md:flex print:block print:bg-white">
+    <div
+      className={clsx(
+        "erp-app bg-background text-foreground md:flex print:block print:bg-white",
+        lockOuterPageScroll ? "flex h-dvh flex-col overflow-hidden md:flex-row" : "min-h-screen"
+      )}
+    >
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <OfflineBanner />
       {/* Mobile backdrop */}
@@ -1753,7 +1775,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="mobile-navigation"
           ref={mobileNavRef}
           aria-label="Main navigation"
-          className="nav-scroll min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 md:hidden"
+          className="nav-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-4 md:hidden"
         >
           {isPortalRole ? (
             mainNav.length === 0 ? (
@@ -1784,7 +1806,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Desktop & Web md+ unified accordion sidebar / compact icon rail */}
-        <nav aria-label="Module navigation" className="nav-scroll hidden min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2.5 py-3 md:block">
+        <nav aria-label="Module navigation" className="nav-scroll hidden min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-2.5 py-3 md:block">
           {isPortalRole ? (
             mainNav.map((item) => (
               <NavEntry key={item.href} item={item} pathname={pathname} rail={!navWide} />
@@ -1833,7 +1855,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         key={pathname}
-        className="flex min-w-0 flex-1 flex-col print:ml-0 print:block"
+        className={clsx(
+          "flex min-w-0 flex-1 flex-col print:ml-0 print:block",
+          lockOuterPageScroll && "min-h-0 overflow-hidden"
+        )}
       >
         {isDesktop && (
           <div className="sticky top-0 z-30 flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/95 px-3 text-xs font-bold text-foreground backdrop-blur print:hidden">
@@ -2139,11 +2164,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <HeaderContentFrame pathname={pathname} contentRef={contentRef}>
+        <HeaderContentFrame pathname={pathname} contentRef={contentRef} lockOuterScroll={lockOuterPageScroll}>
           <ErrorBoundary resetKey={pathname}>
             {sessionLoading || signingOut ? <AppLoader message={signingOut ? "Signing out…" : "Preparing your workspace…"} /> : featureDisabled ? <AccessDeniedState module={currentModule} disabledByAdmin homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : routeDenied ? <AccessDeniedState module={currentModule} homeHref={isPortalRole ? "/portal" : role === "accountant" ? "/admin/finance" : "/admin/dashboard"} /> : <>{children}</>}
           </ErrorBoundary>
-          {isPortalRole && !sessionLoading && !signingOut && (
+          {isPortalRole && !sessionLoading && !signingOut && !lockOuterPageScroll && (
             <footer className="mt-6 border-t border-border bg-card/60 px-4 py-6 text-center md:px-7">
               <p className="text-sm font-extrabold tracking-tight text-foreground">{SCHOOL_CONTACT.name}</p>
               <div className="mt-2 flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground sm:flex-row sm:gap-4">
@@ -2157,7 +2182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="mt-3 text-xs font-medium text-muted-foreground">© 2026 Sri Narayana High School · Powered by NarayanaOS</p>
             </footer>
           )}
-          {!isPortalRole && !sessionLoading && !signingOut && (
+          {!isPortalRole && !sessionLoading && !signingOut && !lockOuterPageScroll && (
             <footer className="mt-6 border-t border-border px-4 py-4 text-center md:px-7 print:hidden">
               {isDesktop ? (
                 <p className="mb-1.5 text-[11px] font-bold text-muted-foreground">
