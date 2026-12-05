@@ -8,7 +8,7 @@ import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { formatLabel } from "@sri-narayana/shared";
-import { BarChart3, CheckCircle2, Loader2, Pencil, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { BarChart3, CheckCircle2, Loader2, Pencil, Plus, Send, Trash2, Wand2, X } from "lucide-react";
 import { OnlineExamAiImporter } from "@/components/OnlineExamAiImporter";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -317,7 +317,7 @@ export default function OnlineExamsPage() {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#3033a1] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#242785]"
                     onClick={() => setShowAiImporter((prev) => !prev)}
                   >
-                    <Sparkles size={14} /> {showAiImporter ? "Hide Gemini Importer" : "Import with Gemini AI"}
+                    <Wand2 size={14} /> {showAiImporter ? "Hide Smart Importer" : "Smart Import Questions"}
                   </button>
                   <button type="button" className="rounded-lg bg-[#eef0ff] px-2.5 py-1.5 text-xs font-bold text-[#3033a1] hover:bg-[#e0e3ff]" onClick={() => setQuestions((current) => [...current, blankQuestion()])}><Plus size={14} /> Add question</button>
                 </div>

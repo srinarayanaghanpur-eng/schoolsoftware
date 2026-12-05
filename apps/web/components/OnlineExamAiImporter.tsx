@@ -3,6 +3,7 @@
 import { useState, type ChangeEvent } from "react";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import type { ParsedExamQuestion, ParsedExamSummary } from "@/lib/onlineExamAiParser";
+import { parseOnlineExamInput } from "@/lib/onlineExamSmartParser";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X
 } from "lucide-react";
 
@@ -99,12 +101,12 @@ export function OnlineExamAiImporter({
   const [attachedFile, setAttachedFile] = useState<AttachedBinaryFile | null>(null);
   const [sourceNote, setSourceNote] = useState("");
   const [defaultMarks, setDefaultMarks] = useState("1");
-  const [autoSolveMissing, setAutoSolveMissing] = useState(true);
+  const [autoSolveMissing, setAutoSolveMissing] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState("");
   const [reviewList, setReviewList] = useState<ReviewQuestion[] | null>(null);
   const [summary, setSummary] = useState<ParsedExamSummary | null>(null);
-  const [fromCache, setFromCache] = useState(false);
+  const [parseOrigin, setParseOrigin] = useState<"local" | "gemini" | "cache">("local");
   const [filterMode, setFilterMode] = useState<"all" | "needs_check">("all");
 
   async function handleFileSelect(event: ChangeEvent<HTMLInputElement>) {
@@ -158,7 +160,7 @@ export function OnlineExamAiImporter({
           dataBase64,
           sizeBytes: file.size
         });
-        setSourceNote(`Attached ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`);
+        setSourceNote(`Attached ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB) — uses Gemini AI`);
         return;
       }
 
@@ -167,6 +169,28 @@ export function OnlineExamAiImporter({
       );
     } catch (err) {
       setParseError(err instanceof Error ? err.message : "Failed to read the uploaded file.");
+    }
+  }
+
+  function runLocalSmartParse() {
+    if (!rawText.trim()) {
+      setParseError(
+        attachedFile
+          ? "Scanned PDF/Image files require Gemini AI below, or copy-paste the text directly for instant local parsing."
+          : "Paste questions/answers or upload a TXT, CSV, Excel, or JSON file first."
+      );
+      return;
+    }
+
+    setParseError("");
+    try {
+      const parsed = parseOnlineExamInput(rawText, Number(defaultMarks) || 1);
+      setReviewList(parsed.questions.map((q) => ({ ...q, included: true })));
+      setSummary(parsed.summary);
+      setParseOrigin("local");
+      setFilterMode("all");
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : "Could not restructure the pasted questions.");
     }
   }
 
@@ -211,14 +235,17 @@ export function OnlineExamAiImporter({
         }))
       );
       setSummary(response.summary ?? null);
-      setFromCache(Boolean(response.fromCache));
+      setParseOrigin(response.fromCache ? "cache" : "gemini");
       setFilterMode("all");
     } catch (err) {
-      setParseError(
+      const msg =
         err instanceof AdminApiError || err instanceof Error
           ? err.message
-          : "Gemini AI could not parse these questions."
-      );
+          : "Gemini AI could not parse these questions.";
+      const extraHint = rawText.trim()
+        ? " You can click \"Restructure Instantly (No AI)\" to parse immediately without Gemini."
+        : "";
+      setParseError(`${msg}${extraHint}`);
     } finally {
       setParsing(false);
     }
@@ -283,14 +310,14 @@ export function OnlineExamAiImporter({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#3033a1] text-white">
-            <Sparkles size={16} />
+            <Wand2 size={16} />
           </span>
           <div>
             <h4 className="text-sm font-extrabold text-[#1f2136] dark:text-foreground">
-              Gemini AI Question Restructure &amp; Answer Check
+              Smart Question Restructure &amp; Answer Check
             </h4>
             <p className="text-xs font-medium text-[#5d6690] dark:text-muted-foreground">
-              Upload a question paper / spreadsheet or paste questions, options &amp; answer key. Review and check before saving.
+              Paste questions/options/answers or upload Excel, CSV, TXT, or JSON for instant local restructuring &amp; checking (no AI downtime).
             </p>
           </div>
         </div>
@@ -298,7 +325,7 @@ export function OnlineExamAiImporter({
           type="button"
           className="rounded-lg p-1.5 text-[#7d86a8] hover:bg-white/80 dark:hover:bg-muted"
           onClick={onClose}
-          title="Close Gemini Importer"
+          title="Close Question Importer"
         >
           <X size={16} />
         </button>
@@ -315,7 +342,7 @@ export function OnlineExamAiImporter({
           <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[#8c95d6] bg-white px-3.5 py-2 text-xs font-bold text-[#3033a1] hover:bg-[#eef0ff] dark:bg-card dark:text-indigo-300">
               <Upload size={14} />
-              Upload Question File (PDF, Image, Excel, CSV, TXT)
+              Upload File (Excel, CSV, TXT, JSON, PDF, Image)
               <input
                 type="file"
                 className="hidden"
@@ -351,7 +378,7 @@ export function OnlineExamAiImporter({
             value={rawText}
             onChange={(event) => setRawText(event.target.value)}
             placeholder={
-              "Paste all questions, options, and answers here in any format. Example:\n1. What is the SI unit of force?\nA) Joule  B) Newton  C) Watt  D) Pascal\nAnswer: B\n\n(You can also put an Answer Key list at the bottom like: 1-B, 2-C, 3-A)"
+              "Paste all questions, options, and answers here. Supports:\n• Multi-line or single-line options:  1. SI unit of force?  A) Joule  B) Newton  C) Watt  D) Pascal  Ans: B\n• Separate Answer Key at the bottom:  Answer Key: 1-B, 2-C, 3-A\n• Inline correct markers:  *B) Newton  or  B) Newton (Correct)\n• CSV / Excel columns:  Question, Option A, Option B, Option C, Option D, Answer, Marks"
             }
           />
 
@@ -368,25 +395,54 @@ export function OnlineExamAiImporter({
                   onChange={(event) => setDefaultMarks(event.target.value)}
                 />
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#303247] dark:text-foreground">
-                <input
-                  type="checkbox"
-                  checked={autoSolveMissing}
-                  onChange={(event) => setAutoSolveMissing(event.target.checked)}
-                />
-                Verify answers &amp; suggest missing answers for review
-              </label>
+              {attachedFile && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#303247] dark:text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={autoSolveMissing}
+                    onChange={(event) => setAutoSolveMissing(event.target.checked)}
+                  />
+                  Suggest missing answers (Gemini AI)
+                </label>
+              )}
             </div>
 
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={parsing || (!rawText.trim() && !attachedFile)}
-              onClick={() => void runGeminiParse()}
-            >
-              {parsing ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-              {parsing ? "Restructuring with Gemini..." : "Restructure & Check with Gemini"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {rawText.trim() && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={parsing}
+                  onClick={runLocalSmartParse}
+                >
+                  <Wand2 size={15} />
+                  Restructure Instantly (No AI)
+                </button>
+              )}
+              {(attachedFile || !rawText.trim()) && (
+                <button
+                  type="button"
+                  className={attachedFile ? "btn-primary" : "btn-secondary"}
+                  disabled={parsing || (!rawText.trim() && !attachedFile)}
+                  onClick={() => void runGeminiParse()}
+                >
+                  {parsing ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  {parsing ? "Parsing with Gemini..." : "Parse PDF / Image with Gemini"}
+                </button>
+              )}
+              {rawText.trim() && !attachedFile && (
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  disabled={parsing}
+                  onClick={() => void runGeminiParse()}
+                  title="Optional: use Gemini AI if formatting is irregular"
+                >
+                  {parsing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                  {parsing ? "Asking Gemini..." : "Use Gemini AI (Optional)"}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -405,11 +461,13 @@ export function OnlineExamAiImporter({
                     <AlertTriangle size={13} /> Needs Check: {needsCheckCount}
                   </span>
                 )}
-                {fromCache && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">
-                    Cached (0 Gemini tokens)
-                  </span>
-                )}
+                <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">
+                  {parseOrigin === "local"
+                    ? "Parsed Locally (Instant)"
+                    : parseOrigin === "cache"
+                      ? "Cached (0 Gemini tokens)"
+                      : "Parsed via Gemini AI"}
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -540,7 +598,7 @@ export function OnlineExamAiImporter({
 
                     {item.reviewNote && (
                       <p className="mt-2 text-[11px] font-medium text-[#5d6690] dark:text-muted-foreground">
-                        AI Check: {item.reviewNote}
+                        Check Note: {item.reviewNote}
                       </p>
                     )}
                   </div>
