@@ -5,6 +5,7 @@
  */
 import React, { useMemo, useState } from "react";
 import { Linking, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import {
   Card, DSText, Hero, Icon, PillButton, ProgressBar,
   ScreenHeader, SectionCard, StatTile, TonalTile, useToast
@@ -40,6 +41,7 @@ export default function TeacherAttendanceRoute() {
 
 function TeacherAttendance() {
   const { t } = useTheme();
+  const router = useRouter();
   const toast = useToast();
   const { profile } = useMobileSession();
   const { teacher, records, loading, refresh } = useTeacherAttendanceData();
@@ -364,6 +366,14 @@ function TeacherAttendance() {
             </Text>
           </View>
         )}
+        <PillButton
+          label="Mark with Face Attendance"
+          block
+          icon="face"
+          bg={t.tint}
+          fg={t.blue}
+          onPress={() => router.push("/teacher/face" as never)}
+        />
       </View>
 
       {!bypass ? (

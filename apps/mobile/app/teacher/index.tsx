@@ -29,6 +29,7 @@ import {
 
 const QUICK_ACTIONS = [
   { key: "attendance", icon: "how-to-reg" as const, label: "Self Attend.", href: "/teacher/attendance", tone: "success" as const },
+  { key: "face", icon: "face" as const, label: "Face Attend.", href: "/teacher/face", tone: "info" as const },
   { key: "rollcall", icon: "fact-check" as const, label: "Student Roll", href: "/teacher/student-attendance", tone: "info" as const },
   { key: "academics", icon: "menu-book" as const, label: "Academics", href: "/teacher/academics", tone: "warning" as const },
   { key: "leaves", icon: "event-busy" as const, label: "Apply Leave", href: "/teacher/leaves", tone: "error" as const },
