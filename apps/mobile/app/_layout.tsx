@@ -4,7 +4,7 @@
  * provider, and the router stack. No visual shell here: workspace layouts
  * (e.g. app/parent/_layout.tsx) own their own chrome.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { Platform, StatusBar, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
@@ -47,20 +47,14 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 function AppBootstrap({ fontsReady }: { fontsReady: boolean }) {
   const { t, dark, hydrated } = useTheme();
   const ready = fontsReady && hydrated;
-  const [minElapsed, setMinElapsed] = useState(false);
 
   useEffect(() => {
-    const showTimer = setTimeout(() => {
+    if (ready) {
       void SplashScreen.hideAsync().catch(() => undefined);
-    }, 80);
-    const minTimer = setTimeout(() => setMinElapsed(true), 250);
-    return () => {
-      clearTimeout(showTimer);
-      clearTimeout(minTimer);
-    };
-  }, []);
+    }
+  }, [ready]);
 
-  if (!ready || !minElapsed) {
+  if (!ready) {
     return (
       <View
         style={[

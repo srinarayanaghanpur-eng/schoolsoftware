@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
-  Avatar, Badge, BottomSheet, Card, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow,
+  Avatar, Badge, BottomSheet, Card, ConfirmDialog, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow,
   SkeletonPage, PageTitle, PillButton, PressableScale, ProgressRow, SectionCard, TextField, TonalTile, useToast,
   type IconName
 } from "@/design-system/components";
@@ -49,6 +49,7 @@ export function ApprovalsScreen() {
   const {
     changes, loading: changesLoading, error: changesError, refresh: refreshChanges
   } = useChangeRequests(filter.toLowerCase());
+  const [confirmDeleteChange, setConfirmDeleteChange] = useState<(typeof changes)[number] | null>(null);
 
   const visible = useMemo(
     () => requests.filter((request) => (request.status ?? "pending") === filter.toLowerCase()),
@@ -105,6 +106,7 @@ export function ApprovalsScreen() {
       : `No ${filter.toLowerCase()} requests.`;
 
   return (
+    <>
     <FlatList
       data={showLeave ? visible : changes}
       keyExtractor={(item) => item.id}
@@ -180,7 +182,14 @@ export function ApprovalsScreen() {
                     icon="check"
                     bg={t.blue}
                     fg="#FFFFFF"
-                    onPress={() => { if (!busyChangeId) { if (change.action === "delete" && !confirm(`Delete ${change.entity ?? "entity"} (id: ${change.entityId ?? "unknown"})`)) return; void decideChange(change.id, "approved"); } }}
+                    onPress={() => {
+                      if (busyChangeId) return;
+                      if (change.action === "delete") {
+                        setConfirmDeleteChange(change);
+                        return;
+                      }
+                      void decideChange(change.id, "approved");
+                    }}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -224,5 +233,20 @@ export function ApprovalsScreen() {
       windowSize={7}
       removeClippedSubviews={true}
     />
+    <ConfirmDialog
+      visible={confirmDeleteChange != null}
+      title="Approve delete?"
+      message={`Delete ${confirmDeleteChange?.entity ?? "entity"} (${confirmDeleteChange?.entityId ?? "unknown"})?`}
+      confirmLabel="Delete"
+      busy={Boolean(busyChangeId)}
+      icon="delete-outline"
+      onCancel={() => setConfirmDeleteChange(null)}
+      onConfirm={() => {
+        const target = confirmDeleteChange;
+        setConfirmDeleteChange(null);
+        if (target) void decideChange(target.id, "approved");
+      }}
+    />
+    </>
   );
 }

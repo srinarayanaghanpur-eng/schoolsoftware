@@ -2,7 +2,7 @@
  * Admin workspace hooks — TTL-cached fetches over features/admin/api.
  * Mirrors the parent workspace pattern so read cost stays bounded.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { mobileCache } from "@/lib/cache/mobileCache";
 import { deduped } from "@/lib/fetchDedupe";
 import { asDateString, asText } from "@/lib/text";
@@ -15,36 +15,48 @@ import {
 
 type AsyncState<T> = { data: T | null; loading: boolean; error: string | null };
 
-function useCachedFetch<T>(cacheKey: string, fetcher: () => Promise<T>, ttlMinutes: number) {
-  const [state, setState] = useState<AsyncState<T>>({ data: null, loading: true, error: null });
+function useCachedFetch<T>(cacheKey: string, fetcher: () => Promise<T>, ttlMinutes: number, enabled = true) {
+  const [state, setState] = useState<AsyncState<T>>({ data: null, loading: enabled, error: null });
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
+  const runRef = useRef(0);
 
   const load = useCallback(
     async (force = false) => {
+      if (!enabled) {
+        setState((s) => (s.loading ? { ...s, loading: false } : s));
+        return;
+      }
+      const runId = ++runRef.current;
+      let hasStale = false;
       setState((s) => ({ ...s, loading: s.data === null, error: null }));
       try {
         if (!force) {
-          const cached = await mobileCache.get<T>(cacheKey);
-          if (cached) {
-            setState({ data: cached, loading: false, error: null });
-            return;
+          const cached = await mobileCache.getStale<T>(cacheKey);
+          if (runId !== runRef.current) return;
+          if (cached?.data !== undefined) {
+            hasStale = true;
+            setState({ data: cached.data, loading: false, error: null });
+            if (!cached.expired) return;
           }
         }
         const fresh = await deduped(`admin-hook:${cacheKey}`, async () => {
-          const data = await fetcher();
+          const data = await fetcherRef.current();
           void mobileCache.set(cacheKey, data, ttlMinutes).catch(() => undefined);
           return data;
         });
+        if (runId !== runRef.current) return;
         setState({ data: fresh, loading: false, error: null });
       } catch (err) {
+        if (runId !== runRef.current) return;
         setState((s) => ({
           ...s,
           loading: false,
-          error: err instanceof Error ? err.message : "Unable to load data."
+          error: hasStale || s.data !== null ? null : (err instanceof Error ? err.message : "Unable to load data.")
         }));
       }
     },
-    // fetcher is stable per call site; cacheKey identifies the resource
-    [cacheKey, ttlMinutes] // eslint-disable-line react-hooks/exhaustive-deps
+    [cacheKey, ttlMinutes, enabled]
   );
 
   const refresh = useCallback(() => load(true), [load]);
@@ -65,6 +77,8 @@ export function useDashboardStats() {
   return { stats: data, loading, error, refresh };
 }
 
+type CachedPage<T> = { items: T[]; nextCursor: string | null; hasMore: boolean };
+
 export function useRecentPayments() {
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -81,7 +95,12 @@ export function useRecentPayments() {
       setPayments(page.payments);
       setCursor(page.nextCursor);
       setHasMore(page.hasMore);
-      void mobileCache.set("admin-recent-payments-v2", page.payments, 3).catch(() => undefined);
+      const cachedPage: CachedPage<AdminPayment> = {
+        items: page.payments,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore
+      };
+      void mobileCache.set("admin-recent-payments-v3", cachedPage, 3).catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load payments.");
     } finally {
@@ -110,11 +129,34 @@ export function useRecentPayments() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const cached = await mobileCache.get<AdminPayment[]>("admin-recent-payments-v2");
+      const cached = await mobileCache.getStale<CachedPage<AdminPayment> | AdminPayment[]>("admin-recent-payments-v3");
       if (cancelled) return;
       if (cached) {
-        setPayments(cached);
+        const val = cached.data;
+        if (Array.isArray(val)) {
+          setPayments(val);
+        } else {
+          setPayments(val.items);
+          setCursor(val.nextCursor);
+          setHasMore(val.hasMore);
+        }
         setLoading(false);
+        if (cached.expired) {
+          fetchRecentPayments()
+            .then((page) => {
+              if (cancelled) return;
+              setPayments(page.payments);
+              setCursor(page.nextCursor);
+              setHasMore(page.hasMore);
+              const nextCached: CachedPage<AdminPayment> = {
+                items: page.payments,
+                nextCursor: page.nextCursor,
+                hasMore: page.hasMore
+              };
+              void mobileCache.set("admin-recent-payments-v3", nextCached, 3).catch(() => undefined);
+            })
+            .catch(() => undefined);
+        }
         return;
       }
       try {
@@ -219,7 +261,12 @@ export function useExpenses() {
       setExpenses(page.expenses);
       setCursor(page.nextCursor);
       setHasMore(page.hasMore);
-      void mobileCache.set("admin-expenses", page.expenses, 5).catch(() => undefined);
+      const cachedPage: CachedPage<Expense> = {
+        items: page.expenses,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore
+      };
+      void mobileCache.set("admin-expenses-v2", cachedPage, 5).catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load expenses.");
     } finally {
@@ -248,11 +295,34 @@ export function useExpenses() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const cached = await mobileCache.get<Expense[]>("admin-expenses");
+      const cached = await mobileCache.getStale<CachedPage<Expense> | Expense[]>("admin-expenses-v2");
       if (cancelled) return;
       if (cached) {
-        setExpenses(cached);
+        const val = cached.data;
+        if (Array.isArray(val)) {
+          setExpenses(val);
+        } else {
+          setExpenses(val.items);
+          setCursor(val.nextCursor);
+          setHasMore(val.hasMore);
+        }
         setLoading(false);
+        if (cached.expired) {
+          fetchExpenses(30)
+            .then((page) => {
+              if (cancelled) return;
+              setExpenses(page.expenses);
+              setCursor(page.nextCursor);
+              setHasMore(page.hasMore);
+              const nextCached: CachedPage<Expense> = {
+                items: page.expenses,
+                nextCursor: page.nextCursor,
+                hasMore: page.hasMore
+              };
+              void mobileCache.set("admin-expenses-v2", nextCached, 5).catch(() => undefined);
+            })
+            .catch(() => undefined);
+        }
         return;
       }
       try {
@@ -288,11 +358,12 @@ export function useExams() {
   return { exams: data ?? [], loading, error, refresh };
 }
 
-export function useTodayAttendance() {
+export function useTodayAttendance(enabled = true) {
   const { data, loading, error, refresh } = useCachedFetch<TodayAttendanceSummary>(
     "admin-today-attendance-v2",
     fetchTodayAttendance,
-    3
+    3,
+    enabled
   );
   return {
     present: data?.present ?? 0,

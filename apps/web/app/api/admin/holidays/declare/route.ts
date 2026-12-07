@@ -4,6 +4,12 @@ import { holidayAppliesToBranch, isHolidayActive, type AppUser, type Holiday } f
 import { adminDb } from "@/lib/firebaseAdmin";
 import { verifyBearerToken } from "@/lib/firebaseAdmin";
 import { resolveRole, json } from "@/lib/apiUtils";
+import {
+  getAllParentUids,
+  getAllStaffAlertUids,
+  notifyManagementUpdate,
+  sendPushToUsers
+} from "@/lib/push/sendPush";
 
 async function requireSuperAdmin(req: Request): Promise<DecodedIdToken | null> {
   const decodedToken = await verifyBearerToken(req);
@@ -113,6 +119,34 @@ export async function POST(req: Request) {
     await batch.commit();
 
     const skipped = dates.filter((date) => alreadyDeclared.has(date));
+    const dateRangeLabel =
+      newDates.length === 1 ? newDates[0] : `${newDates[0]} to ${newDates[newDates.length - 1]}`;
+    const bodyText = `${reason} (${dateRangeLabel})`;
+    const [parentUids, staffUids] = await Promise.all([getAllParentUids(), getAllStaffAlertUids()]);
+    await Promise.all([
+      sendPushToUsers(parentUids, {
+        title: "Holiday Declared",
+        body: bodyText,
+        category: "notices",
+        soundType: "alert",
+        route: "/parent/calendar"
+      }),
+      sendPushToUsers(staffUids, {
+        title: "Holiday Declared",
+        body: bodyText,
+        category: "notices",
+        soundType: "alert",
+        route: "/teacher"
+      }),
+      notifyManagementUpdate({
+        title: "Holiday Declared",
+        body: bodyText,
+        category: "notices",
+        soundType: "alert",
+        routeSuffix: "/holidays"
+      })
+    ]);
+
     const message =
       newDates.length === 1 && skipped.length === 0
         ? "Holiday declared successfully."
@@ -154,6 +188,32 @@ export async function PATCH(req: Request) {
       cancelledByUserId: decodedToken.uid,
       cancelledAt: FieldValue.serverTimestamp()
     }, { merge: true });
+
+    const cancelBody = `${holiday.reason || holiday.title || "Holiday"} (${holiday.date || ""}) has been cancelled.`;
+    const [parentUids, staffUids] = await Promise.all([getAllParentUids(), getAllStaffAlertUids()]);
+    await Promise.all([
+      sendPushToUsers(parentUids, {
+        title: "Holiday Cancelled",
+        body: cancelBody,
+        category: "notices",
+        soundType: "alert",
+        route: "/parent/calendar"
+      }),
+      sendPushToUsers(staffUids, {
+        title: "Holiday Cancelled",
+        body: cancelBody,
+        category: "notices",
+        soundType: "alert",
+        route: "/teacher"
+      }),
+      notifyManagementUpdate({
+        title: "Holiday Cancelled",
+        body: cancelBody,
+        category: "notices",
+        soundType: "alert",
+        routeSuffix: "/holidays"
+      })
+    ]);
 
     return json({ ok: true, message: "Holiday cancelled successfully." });
   } catch (error) {

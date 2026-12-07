@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { json, requireAdminOrPrincipal, resolveRole } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
-import { sendPushToUsers } from "@/lib/push/sendPush";
+import { notifyManagementUpdate, sendPushToUsers } from "@/lib/push/sendPush";
 import { getSchoolId } from "@/lib/schoolScope";
 
 const COLLECTION = "tasks";
@@ -126,9 +126,11 @@ export async function GET(req: Request) {
     return json({ ok: true, tasks });
   }
 
-  // Teacher scope: must own the tasks.
+  // Teacher scope: must be an active teacher owning the tasks.
   const user = reviewer ?? await verifyBearerToken(req);
   if (!user) return json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  const callerRole = role ?? (await resolveRole(user));
+  if (callerRole !== "teacher") return json({ ok: false, error: "Access denied" }, { status: 403 });
   const owned = await tasksForTeacher(user.uid, user.teacherId);
   if (!owned) return json({ ok: false, error: "Teacher profile not linked" }, { status: 403 });
   const tasks = owned
@@ -215,10 +217,11 @@ export async function POST(req: Request) {
       updatedAt: now
     });
 
-    // Notify the teacher — fire-and-forget.
+    // Notify the teacher — awaited within sendPushToUsers's bounded budget.
     if (teacherUid) {
-      void sendPushToUsers([teacherUid], {
+      await sendPushToUsers([teacherUid], {
         category: "tasks",
+        soundType: "alert",
         title: "New task assigned",
         body: title,
         route: "/teacher/tasks"
@@ -272,6 +275,28 @@ export async function PATCH(req: Request) {
       }
     }
     await ref.update({ status, updatedAt: FieldValue.serverTimestamp() });
+
+    const taskTitle = cleanText(task.title, 140) || "Task";
+    const taskTeacherUid = cleanText(task.teacherUid, 128);
+    if (status === "done") {
+      const teacherLabel = cleanText(task.teacherName, 80) || "Teacher";
+      await notifyManagementUpdate({
+        title: "Task Completed",
+        body: `${teacherLabel} marked "${taskTitle}" done.`,
+        category: "tasks",
+        soundType: "update",
+        routeSuffix: "/tasks"
+      });
+    } else if (taskTeacherUid && (status === "assigned" || status === "cancelled")) {
+      await sendPushToUsers([taskTeacherUid], {
+        title: status === "cancelled" ? "Task Cancelled" : "Task Reopened",
+        body: taskTitle,
+        category: "tasks",
+        soundType: "alert",
+        route: "/teacher/tasks"
+      });
+    }
+
     return json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to update task";

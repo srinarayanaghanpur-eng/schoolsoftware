@@ -6,9 +6,11 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import {
   Animated,
   Easing,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +20,7 @@ import {
   type ViewStyle
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { elevation, motion, radius, space, type } from "./tokens";
 import { fonts, useTheme } from "../lib/Theme";
 import FunLoader from "./FunLoader";
@@ -51,8 +54,7 @@ export function DSText({
 }: React.ComponentProps<typeof Text> & { variant?: keyof typeof type; tint?: string }) {
   const { t } = useTheme();
   const base = type[variant];
-  const { color: _omitted, ...scale } = base;
-  const weight = (scale as { fontWeight?: string | number }).fontWeight;
+  const { color: _omitted, fontWeight, ...scale } = base as typeof base & { fontWeight?: string | number };
   const defaultColor =
     variant === "label" || variant === "caption"
       ? t.mute
@@ -60,7 +62,7 @@ export function DSText({
         ? t.faint
         : t.ink;
   return (
-    <Text {...rest} style={[{ ...scale, fontFamily: fontForWeight(weight), color: defaultColor }, tint ? { color: tint } : null, style]}>
+    <Text {...rest} style={[{ ...scale, fontFamily: fontForWeight(fontWeight), color: defaultColor }, tint ? { color: tint } : null, style]}>
       {children}
     </Text>
   );
@@ -160,7 +162,7 @@ export function PillButton({
       style={[styles.pillButton, block && styles.pillButtonBlock, { backgroundColor: resolvedBg }]}
     >
       {icon ? <Icon name={icon} size={17} tint={resolvedFg} /> : null}
-      <Text style={[styles.pillButtonText, { color: resolvedFg }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.pillButtonText, { color: resolvedFg }]}>{label}</Text>
     </PressableScale>
   );
 }
@@ -182,7 +184,7 @@ export function Avatar({
   const resolvedFg = fg ?? "#FFFFFF";
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: resolvedBg, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ color: resolvedFg, fontSize: size * 0.32, fontWeight: "600" }}>{label}</Text>
+      <Text style={{ color: resolvedFg, fontSize: size * 0.32, fontFamily: fonts.semiBold }}>{label}</Text>
     </View>
   );
 }
@@ -457,13 +459,14 @@ export function ProgressRow({
   );
 }
 
-/* ---------------------------------------------------------------- Bottom sheet */
+/* ---------------------------------------------------------------- Sheet / Modal Dialog */
 export function BottomSheet({
   visible,
   title,
   onClose,
   children,
   primaryLabel,
+  primaryDisabled = false,
   onPrimary
 }: {
   visible: boolean;
@@ -471,27 +474,51 @@ export function BottomSheet({
   onClose: () => void;
   children?: React.ReactNode;
   primaryLabel?: string;
+  primaryDisabled?: boolean;
   onPrimary?: () => void;
 }) {
   const { t } = useTheme();
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.sheetScrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { backgroundColor: t.card }]}>
-        <View style={[styles.sheetGrabber, { backgroundColor: t.line }]} />
-        <View style={styles.sheetHeader}>
-          <DSText variant="title" style={{ flex: 1 }}>{title}</DSText>
-          <PressableScale onPress={onClose} accessibilityLabel="Close">
-            <Icon name="close" size={22} tint={t.mute} />
-          </PressableScale>
-        </View>
-        {children}
-        {primaryLabel ? (
-          <View style={{ marginTop: space.md }}>
-            <PillButton label={primaryLabel} onPress={onPrimary ?? onClose} />
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.dialogScrim}
+      >
+        <Pressable style={styles.dialogBackdrop} onPress={onClose} accessibilityLabel="Close" />
+        <View
+          style={[
+            styles.centeredSheet,
+            elevation.card,
+            {
+              backgroundColor: t.card,
+              borderColor: t.line,
+              marginBottom: Math.max(space.md, insets.bottom)
+            }
+          ]}
+          accessibilityViewIsModal
+        >
+          <View style={styles.sheetHeader}>
+            <DSText variant="title" style={{ flex: 1 }}>{title}</DSText>
+            <PressableScale onPress={onClose} accessibilityLabel="Close">
+              <Icon name="close" size={22} tint={t.mute} />
+            </PressableScale>
           </View>
-        ) : null}
-      </View>
+          <ScrollView
+            style={styles.centeredSheetScroll}
+            contentContainerStyle={styles.centeredSheetBody}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
+          {primaryLabel ? (
+            <View style={{ marginTop: space.xs }}>
+              <PillButton label={primaryLabel} block disabled={primaryDisabled} onPress={onPrimary ?? onClose} />
+            </View>
+          ) : null}
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -502,6 +529,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = "Confirm",
+  busyLabel = "Please wait…",
   cancelLabel = "Cancel",
   busy = false,
   destructive = true,
@@ -513,6 +541,7 @@ export function ConfirmDialog({
   title: string;
   message: string;
   confirmLabel?: string;
+  busyLabel?: string;
   cancelLabel?: string;
   busy?: boolean;
   destructive?: boolean;
@@ -546,7 +575,7 @@ export function ConfirmDialog({
             </View>
             <View style={styles.dialogAction}>
               <PillButton
-                label={busy ? "Signing out…" : confirmLabel}
+                label={busy ? busyLabel : confirmLabel}
                 block
                 bg={accent}
                 fg="#FFFFFF"
@@ -774,9 +803,9 @@ const styles = StyleSheet.create({
     gap: space.sm
   },
   pillButtonBlock: { alignSelf: "stretch" },
-  pillButtonText: { fontSize: 13, fontWeight: "600" },
+  pillButtonText: { fontSize: 13, fontFamily: fonts.semiBold },
   badge: { borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3, alignSelf: "flex-start" },
-  badgeText: { fontSize: 11.5, fontWeight: "700" },
+  badgeText: { fontSize: 11.5, fontFamily: fonts.bold },
   unread: {
     minWidth: 18,
     height: 18,
@@ -785,7 +814,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 5
   },
-  unreadText: { fontSize: 10.5, fontWeight: "700" },
+  unreadText: { fontSize: 10.5, fontFamily: fonts.bold },
   listRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 2 },
   stateWrap: { alignItems: "center", justifyContent: "center", paddingVertical: space.xxl },
   toast: {
@@ -832,7 +861,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm + 2,
     borderWidth: 1
   },
-  chipText: { fontSize: 13, fontWeight: "600" },
+  chipText: { fontSize: 13, fontFamily: fonts.semiBold },
 
   progressTrack: {
     height: 6,
@@ -841,20 +870,17 @@ const styles = StyleSheet.create({
   },
   progressFill: { height: 6, borderRadius: radius.pill },
 
-  sheetScrim: { flex: 1, backgroundColor: "rgba(26,27,34,0.45)" },
-  sheet: {
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+  centeredSheet: {
+    width: "100%",
+    maxWidth: 400,
+    maxHeight: "86%",
+    borderWidth: 1,
+    borderRadius: radius.xl,
     padding: space.xl,
-    paddingBottom: space.xxl,
     gap: space.md
   },
-  sheetGrabber: {
-    alignSelf: "center",
-    width: 34,
-    height: 4,
-    borderRadius: radius.pill
-  },
+  centeredSheetScroll: { flexGrow: 0 },
+  centeredSheetBody: { gap: space.sm },
   sheetHeader: { flexDirection: "row", alignItems: "center", gap: space.md },
   dialogScrim: {
     flex: 1,

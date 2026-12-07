@@ -57,8 +57,8 @@ export function BarChart({ data, height = 92 }: { data: BarDatum[]; height?: num
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <View style={[styles.bars, { height }]}>
-      {data.map((datum) => (
-        <View key={datum.label} style={styles.barCol}>
+      {data.map((datum, index) => (
+        <View key={`${datum.label}-${index}`} style={styles.barCol}>
           <View
               style={[
                 styles.bar,
@@ -124,7 +124,7 @@ export function MonthCalendar({
           </DSText>
         ))}
         {cells.map((cell, index) => {
-          if (!cell) return <View key={`blank-${index}`} />;
+          if (!cell) return <View key={`blank-${index}`} style={styles.calCell} />;
           const mark = marks[cell.day];
           const styled = markStyle(mark);
           const isToday = today === cell.day;

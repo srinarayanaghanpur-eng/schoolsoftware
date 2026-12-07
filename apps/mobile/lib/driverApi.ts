@@ -1,5 +1,7 @@
+import type { AutoBusTrackingSettings } from "@sri-narayana/shared";
 import { auth } from "./firebase";
 import { API_BASE_URL, API_REQUESTS_AVAILABLE, apiFetch, readJson, responseError } from "./api";
+import { deduped } from "./fetchDedupe";
 
 export type DriverTripMode = "first_day" | "daily" | "combined";
 export type DriverDirection = "pickup" | "drop";
@@ -20,6 +22,14 @@ export type DriverAssignment = {
   mode: DriverTripMode;
   baselineDate?: string;
   stops: { index: number; name: string }[];
+  schoolCampus?: {
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+    timezone: string;
+  };
+  autoTracking?: AutoBusTrackingSettings;
+  isHolidayToday?: boolean;
 };
 
 export type DriverTrip = {
@@ -60,13 +70,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function getDriverAssignment(): Promise<DriverAssignment> {
-  const result = await request<{ ok: boolean; assignment: DriverAssignment }>("/api/driver/assignment");
-  return result.assignment;
+  return deduped("GET /api/driver/assignment", async () => {
+    const result = await request<{ ok: boolean; assignment: DriverAssignment }>("/api/driver/assignment");
+    return result.assignment;
+  });
 }
 
 export async function getDriverTrips(limit = 20): Promise<DriverTrip[]> {
-  const result = await request<{ ok: boolean; trips: DriverTrip[] }>(`/api/driver/trips?limit=${limit}`);
-  return result.trips ?? [];
+  return deduped(`GET /api/driver/trips?limit=${limit}`, async () => {
+    const result = await request<{ ok: boolean; trips: DriverTrip[] }>(`/api/driver/trips?limit=${limit}`);
+    return result.trips ?? [];
+  });
 }
 
 export type DriverTripStopRecord = {
@@ -79,13 +93,17 @@ export type DriverTripStopRecord = {
 
 /** Latest active duty for this driver, if the app was closed or restarted. */
 export async function getActiveDriverTrip(): Promise<DriverTrip | null> {
-  const result = await request<{ ok: boolean; trips: DriverTrip[] }>("/api/driver/trips?active=1");
-  return result.trips?.[0] ?? null;
+  return deduped("GET /api/driver/trips?active=1", async () => {
+    const result = await request<{ ok: boolean; trips: DriverTrip[] }>("/api/driver/trips?active=1");
+    return result.trips?.[0] ?? null;
+  });
 }
 
 export async function getDriverTripDetail(tripId: string): Promise<{ trip: DriverTrip; stops: DriverTripStopRecord[] }> {
-  const result = await request<{ ok: boolean; trip: DriverTrip; stops: DriverTripStopRecord[] }>(`/api/driver/trips/${tripId}`);
-  return { trip: result.trip, stops: result.stops ?? [] };
+  return deduped(`GET /api/driver/trips/${tripId}`, async () => {
+    const result = await request<{ ok: boolean; trip: DriverTrip; stops: DriverTripStopRecord[] }>(`/api/driver/trips/${tripId}`);
+    return { trip: result.trip, stops: result.stops ?? [] };
+  });
 }
 
 export async function startDriverTrip(direction: DriverDirection): Promise<DriverTrip> {
@@ -125,11 +143,120 @@ export type DriverLocationPing = {
   speed?: number | null;
   heading?: number | null;
   tripId?: string | null;
+  isMockLocation?: boolean;
+  autoStart?: boolean;
+  source?: string;
 };
 
-/** Share the latest bus position with the school admin while a trip is active. */
-export async function sendDriverLocation(ping: DriverLocationPing): Promise<void> {
+export type DriverLocationAck = {
+  updatedAtMs?: number;
+  tripId?: string;
+  direction?: string;
+  autoStarted?: boolean;
+  autoCompleted?: boolean;
+};
+
+export type DriverFuelLog = {
+  id: string;
+  date: string;
+  liters: number;
+  costPerLiter: number;
+  totalCost?: number;
+  odometerReading?: number;
+  station?: string;
+  notes?: string;
+};
+
+export type DriverDailyKmLog = {
+  id: string;
+  date: string;
+  startOdometer: number;
+  endOdometer: number;
+  kmRun?: number;
+  notes?: string;
+};
+
+export type DriverLeaveItem = {
+  id: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  adminNote?: string;
+  requestedAt?: string;
+};
+
+export type DriverNoticeItem = {
+  id: string;
+  title: string;
+  body: string;
+  category?: string;
+  createdAt?: string;
+};
+
+export type DriverLogsPayload = {
+  vehicle: { id: string; regNo: string; model?: string };
+  driver: { id: string; name: string };
+  fuelLogs: DriverFuelLog[];
+  dailyKmLogs: DriverDailyKmLog[];
+  leaves: DriverLeaveItem[];
+  notices: DriverNoticeItem[];
+};
+
+export async function getDriverLogs(): Promise<DriverLogsPayload> {
+  return request<DriverLogsPayload>("/api/driver/logs");
+}
+
+export async function submitDriverFuelLog(input: {
+  date: string;
+  liters: number;
+  costPerLiter: number;
+  odometerReading?: number;
+  station?: string;
+  notes?: string;
+}): Promise<{ id: string; totalCost: number; message?: string }> {
+  return request("/api/driver/logs", {
+    method: "POST",
+    body: JSON.stringify({ kind: "fuel", ...input })
+  });
+}
+
+export async function submitDriverKmLog(input: {
+  date: string;
+  startOdometer: number;
+  endOdometer: number;
+  notes?: string;
+}): Promise<{ id: string; kmRun: number; message?: string }> {
+  return request("/api/driver/logs", {
+    method: "POST",
+    body: JSON.stringify({ kind: "km", ...input })
+  });
+}
+
+export async function submitDriverLeave(input: {
+  startDate: string;
+  endDate: string;
+  reason: string;
+}): Promise<{ requestId: string; message?: string }> {
+  return request("/api/driver/logs", {
+    method: "POST",
+    body: JSON.stringify({ kind: "leave", ...input })
+  });
+}
+
+/** Report device GPS/permission off state so Super Admin sees the exact blocker. */
+export async function reportDriverGpsStatus(
+  gpsStatus: "gps_off" | "permission_denied" | "ready"
+): Promise<void> {
   await request("/api/driver/location", {
+    method: "POST",
+    body: JSON.stringify({ statusOnly: true, gpsStatus })
+  }).catch(() => undefined);
+}
+
+/** Share the latest bus position with the school admin while a trip is active (or auto-start). */
+export async function sendDriverLocation(ping: DriverLocationPing): Promise<DriverLocationAck> {
+  return request<DriverLocationAck>("/api/driver/location", {
     method: "POST",
     body: JSON.stringify({
       latitude: ping.latitude,
@@ -137,7 +264,10 @@ export async function sendDriverLocation(ping: DriverLocationPing): Promise<void
       accuracy: ping.accuracy ?? null,
       speed: ping.speed ?? null,
       heading: ping.heading ?? null,
-      tripId: ping.tripId ?? null
+      tripId: ping.tripId ?? null,
+      autoStart: ping.autoStart === true,
+      ...(ping.source ? { source: ping.source } : {}),
+      ...(typeof ping.isMockLocation === "boolean" ? { isMockLocation: ping.isMockLocation } : {})
     })
   });
 }

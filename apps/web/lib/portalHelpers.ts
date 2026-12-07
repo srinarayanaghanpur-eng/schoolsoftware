@@ -1,7 +1,8 @@
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { resolveRole } from "@/lib/apiUtils";
 import { getStudentsForParent } from "@/lib/parentStudentLink";
-import { hasPermission, type Role } from "@sri-narayana/shared";
+import { roleHasPermission } from "@/lib/rbacAdmin";
+import type { Role } from "@sri-narayana/shared";
 import type { DecodedIdToken } from "firebase-admin/auth";
 
 export type PortalAccess =
@@ -17,7 +18,7 @@ export async function authorizePortalRequest(req: Request): Promise<PortalAccess
   const token = await verifyBearerToken(req);
   if (!token) return { ok: false, status: 401 };
   const role = await resolveRole(token);
-  if (!role || !hasPermission(role, "portal.view")) return { ok: false, status: 403 };
+  if (!role || !(await roleHasPermission(role, "portal.view"))) return { ok: false, status: 403 };
   return { ok: true, token, role };
 }
 
@@ -66,10 +67,11 @@ export async function getPortalLinkedStudents(token: DecodedIdToken) {
   const links = await getStudentsForParent(token.uid);
   const ids = links.map((l) => l.studentId);
   if (ids.length === 0) return [];
-  // Safety limit — cap at 50 to prevent unbounded N+1 Firestore reads.
+  // Safety limit — cap at 50 and batch-read via getAll instead of N+1 queries.
   const MAX_STUDENTS = 50;
-  const limitedIds = ids.slice(0, MAX_STUDENTS);
-  const snaps = await Promise.all(limitedIds.map((id) => adminDb().collection("students").doc(id).get()));
+  const db = adminDb();
+  const refs = ids.slice(0, MAX_STUDENTS).map((id) => db.collection("students").doc(id));
+  const snaps = refs.length > 0 ? await db.getAll(...refs) : [];
   return snaps
     .filter((s) => s.exists)
     .map((s) => {

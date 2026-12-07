@@ -57,10 +57,10 @@ export function statusTone(status?: string): { label: string; tone: AttendanceTo
 
 /** Month-to-date rollup used by Home, History and Profile. */
 export function useAttendanceSummary(records: AttendanceRecord[]) {
-  const monthKey = new Date().toISOString().slice(0, 7);
+  const todayKey = localDateKey();
+  const monthKey = todayKey.slice(0, 7);
   return useMemo(() => {
     const monthRecords = records.filter((r) => r.date.slice(0, 7) === monthKey);
-    const todayKey = new Date().toISOString().slice(0, 10);
     const today = records.find((r) => r.date === todayKey) ?? null;
     const present = monthRecords.filter((r) => r.status === "present" || r.status === "late").length;
     const late = monthRecords.filter((r) => r.status === "late").length;
@@ -82,5 +82,5 @@ export function useAttendanceSummary(records: AttendanceRecord[]) {
       halfDay,
       shortHours
     };
-  }, [records]);
+  }, [monthKey, records, todayKey]);
 }

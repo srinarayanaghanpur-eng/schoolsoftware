@@ -12,27 +12,31 @@ import {
   readJson,
   responseError
 } from "@/lib/api";
+import { mobileCache } from "@/lib/cache/mobileCache";
+import { deduped } from "@/lib/fetchDedupe";
 
 async function adminGet<T>(path: string): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in again.");
   if (!API_REQUESTS_AVAILABLE) throw new Error("API URL not configured. Please set EXPO_PUBLIC_WEB_API_URL.");
-  const token = await user.getIdToken();
-  const response = await apiFetch(
-    `${API_BASE_URL}${path}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-    { retry: true }
-  );
-  if (!response.ok) throw await responseError(response);
-  const result = await readJson<{
-    ok?: boolean;
-    success?: boolean;
-    error?: string;
-  } & Record<string, unknown>>(response);
-  if (result.ok === false || result.success === false) {
-    throw new ApiRequestError(result.error ?? "Request failed. Please try again.", "server");
-  }
-  return result as T;
+  return deduped(`GET ${path}`, async () => {
+    const token = await user.getIdToken();
+    const response = await apiFetch(
+      `${API_BASE_URL}${path}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      { retry: true }
+    );
+    if (!response.ok) throw await responseError(response);
+    const result = await readJson<{
+      ok?: boolean;
+      success?: boolean;
+      error?: string;
+    } & Record<string, unknown>>(response);
+    if (result.ok === false || result.success === false) {
+      throw new ApiRequestError(result.error ?? "Request failed. Please try again.", "server");
+    }
+    return result as T;
+  });
 }
 
 async function adminPost<T>(path: string, body: unknown): Promise<T> {
@@ -499,15 +503,20 @@ export type ExamInput = {
 
 export async function createExam(input: ExamInput) {
   const result = await adminPost<{ id: string }>("/api/admin/exams", input);
+  void mobileCache.delete("admin-exams").catch(() => undefined);
   return result.id;
 }
 
 export async function updateExam(examId: string, input: Partial<ExamInput>) {
-  return adminPatch<{ ok: boolean }>(`/api/admin/exams/${encodeURIComponent(examId)}`, input);
+  const result = await adminPatch<{ ok: boolean }>(`/api/admin/exams/${encodeURIComponent(examId)}`, input);
+  void mobileCache.delete("admin-exams").catch(() => undefined);
+  return result;
 }
 
 export async function deleteExam(examId: string) {
-  return adminDelete<{ ok: boolean }>(`/api/admin/exams/${encodeURIComponent(examId)}`);
+  const result = await adminDelete<{ ok: boolean }>(`/api/admin/exams/${encodeURIComponent(examId)}`);
+  void mobileCache.delete("admin-exams").catch(() => undefined);
+  return result;
 }
 
 export type NoticeInput = {
@@ -521,15 +530,20 @@ export type NoticeInput = {
 
 export async function createNotice(input: NoticeInput) {
   const result = await adminPost<{ id: string }>("/api/admin/notices", input);
+  void mobileCache.delete("admin-notices-v2").catch(() => undefined);
   return result.id;
 }
 
 export async function updateNotice(noticeId: string, input: Partial<NoticeInput>) {
-  return adminPatch<{ ok: boolean }>(`/api/admin/notices/${encodeURIComponent(noticeId)}`, input);
+  const result = await adminPatch<{ ok: boolean }>(`/api/admin/notices/${encodeURIComponent(noticeId)}`, input);
+  void mobileCache.delete("admin-notices-v2").catch(() => undefined);
+  return result;
 }
 
 export async function deleteNotice(noticeId: string) {
-  return adminDelete<{ ok: boolean }>(`/api/admin/notices/${encodeURIComponent(noticeId)}`);
+  const result = await adminDelete<{ ok: boolean }>(`/api/admin/notices/${encodeURIComponent(noticeId)}`);
+  void mobileCache.delete("admin-notices-v2").catch(() => undefined);
+  return result;
 }
 
 export async function fetchLeaveRequests() {
@@ -542,7 +556,10 @@ export async function reviewLeaveRequest(
   status: "approved" | "rejected",
   adminNote = ""
 ) {
-  return adminPatch("/api/admin/leave-requests", { requestId, status, adminNote });
+  const result = await adminPatch("/api/admin/leave-requests", { requestId, status, adminNote });
+  void mobileCache.delete("admin-leave-requests").catch(() => undefined);
+  void mobileCache.delete("admin-dashboard-stats").catch(() => undefined);
+  return result;
 }
 
 export async function fetchNotices() {
@@ -643,13 +660,15 @@ export async function fetchVouchersByCategory(category: string, limit = 3) {
 /** Academic years are public (year labels only) — no auth token needed. */
 export async function fetchAcademicYears() {
   if (!API_REQUESTS_AVAILABLE) throw new Error("API URL not configured. Please set EXPO_PUBLIC_WEB_API_URL.");
-  const response = await apiFetch(`${API_BASE_URL}/api/academic-years/public`, {}, { retry: true });
-  if (!response.ok) throw await responseError(response, "Unable to load academic years.");
-  const result = await readJson<{ ok?: boolean; years?: AcademicYear[]; error?: string }>(response);
-  if (result.ok === false) {
-    throw new ApiRequestError(result.error ?? "Unable to load academic years.", "server");
-  }
-  return result.years ?? [];
+  return deduped("GET /api/academic-years/public", async () => {
+    const response = await apiFetch(`${API_BASE_URL}/api/academic-years/public`, {}, { retry: true });
+    if (!response.ok) throw await responseError(response, "Unable to load academic years.");
+    const result = await readJson<{ ok?: boolean; years?: AcademicYear[]; error?: string }>(response);
+    if (result.ok === false) {
+      throw new ApiRequestError(result.error ?? "Unable to load academic years.", "server");
+    }
+    return result.years ?? [];
+  });
 }
 
 export async function fetchPostedHomework(params: { subject?: string; academicYearId?: string } = {}) {
@@ -695,10 +714,17 @@ export async function fetchChangeRequests(status = "pending") {
 }
 
 export async function decideChangeRequest(id: string, decision: "approved" | "rejected") {
-  return adminPost<{ request: ChangeRequest }>(
+  const result = await adminPost<{ request: ChangeRequest }>(
     `/api/admin/change-requests/${encodeURIComponent(id)}/decide`,
     { decision }
   );
+  void Promise.allSettled([
+    mobileCache.delete("admin-change-requests-pending"),
+    mobileCache.delete("admin-change-requests-approved"),
+    mobileCache.delete("admin-change-requests-rejected"),
+    mobileCache.delete("admin-dashboard-stats")
+  ]);
+  return result;
 }
 
 export type StaffTask = {
@@ -720,11 +746,21 @@ export async function fetchTasks(teacherId = "") {
 
 export async function assignTask(input: { teacherId: string; title: string; description?: string; dueDate?: string }) {
   const result = await adminPost<{ id: string }>("/api/admin/tasks", input);
+  void Promise.allSettled([
+    mobileCache.delete("admin-tasks-all"),
+    mobileCache.delete(`admin-tasks-${input.teacherId}`)
+  ]);
   return result.id;
 }
 
 export async function updateTaskStatus(taskId: string, status: "done" | "cancelled" | "assigned") {
-  return adminPatch<{ ok: boolean }>("/api/admin/tasks", { taskId, status });
+  const result = await adminPatch<{ ok: boolean }>("/api/admin/tasks", { taskId, status });
+  // Clear cached task lists so both teacher and admin tabs revalidate cleanly.
+  const keys = await mobileCache.getAllKeys().catch(() => []);
+  await Promise.allSettled(
+    keys.filter((k) => k.startsWith("admin-tasks-")).map((k) => mobileCache.delete(k))
+  );
+  return result;
 }
 
 export type TodayAttendanceSummary = {
@@ -745,4 +781,172 @@ export async function fetchTodayAttendance(): Promise<TodayAttendanceSummary> {
     absent: Number(result.absent ?? 0),
     total: Number(result.total ?? 0)
   };
+}
+
+export type AdminHolidayItem = {
+  id: string;
+  title: string;
+  date: string;
+  type: string;
+  reason?: string;
+  declaredByName?: string;
+  isActive?: boolean;
+};
+
+export async function fetchAdminHolidays(): Promise<AdminHolidayItem[]> {
+  const res = await adminGet<{ holidays?: AdminHolidayItem[] }>("/api/admin/holidays");
+  return res.holidays ?? [];
+}
+
+export async function createSingleHoliday(input: {
+  title: string;
+  date: string;
+  type: "public" | "school" | "exam" | "other";
+}) {
+  return adminPost<{ ok: boolean }>("/api/admin/holidays", input);
+}
+
+export async function declareHolidayRange(input: {
+  fromDate: string;
+  toDate?: string;
+  reason: string;
+}) {
+  return adminPost<{ ok: boolean; message?: string }>("/api/admin/holidays/declare", {
+    ...input,
+    appliesToAllBranches: true
+  });
+}
+
+export async function cancelDeclaredHoliday(holidayId: string) {
+  return adminPatch<{ ok: boolean }>("/api/admin/holidays/declare", { holidayId });
+}
+
+export async function deleteAdminHoliday(id: string) {
+  return adminDelete<{ ok: boolean }>(`/api/admin/holidays/${encodeURIComponent(id)}`);
+}
+
+export type AdminOnlineExam = {
+  id: string;
+  title: string;
+  className: string;
+  subject: string;
+  status: "draft" | "published" | "closed" | string;
+  startAt?: string;
+  endAt?: string;
+  durationMinutes?: number;
+  questionCount?: number;
+  totalMarks?: number;
+  window?: string;
+};
+
+export async function fetchAdminOnlineExams(): Promise<AdminOnlineExam[]> {
+  const res = await adminGet<{ exams?: AdminOnlineExam[] }>("/api/admin/online-exams?pageSize=40");
+  return res.exams ?? [];
+}
+
+export async function setOnlineExamStatus(id: string, status: "draft" | "published" | "closed") {
+  return adminPatch<{ ok: boolean }>(`/api/admin/online-exams/${encodeURIComponent(id)}`, { status });
+}
+
+export type AdminLiveBusLocation = {
+  id: string;
+  driverId: string;
+  driverName?: string;
+  vehicleId?: string;
+  vehicleRegNo?: string;
+  routeId?: string;
+  routeName?: string;
+  latitude: number;
+  longitude: number;
+  speed?: number | null;
+  lastSeenMs?: number | null;
+  online: boolean;
+};
+
+export type AdminTransportTripSummary = {
+  id: string;
+  date?: string;
+  direction?: string;
+  status?: string;
+  driverName?: string;
+  totalBoarded?: number;
+  totalAlighted?: number;
+  stops?: Array<{ stopName?: string; boarded?: number; alighted?: number }>;
+};
+
+export async function fetchAdminTransportSummary(date: string): Promise<{
+  locations: AdminLiveBusLocation[];
+  trips: AdminTransportTripSummary[];
+}> {
+  const [locRes, tripsRes] = await Promise.all([
+    adminGet<{ locations?: AdminLiveBusLocation[] }>("/api/admin/transport/live-locations"),
+    adminGet<{ trips?: AdminTransportTripSummary[] }>(`/api/admin/transport/trips?date=${encodeURIComponent(date)}`)
+  ]);
+  return {
+    locations: locRes.locations ?? [],
+    trips: tripsRes.trips ?? []
+  };
+}
+
+export type AdminBusGpsStatus = {
+  driverId: string;
+  driverUid: string;
+  driverName: string;
+  phone: string;
+  vehicleRegNo: string;
+  routeName: string;
+  gpsState: "live" | "gps_off" | "permission_denied" | "offline" | string;
+  direction: string;
+  autoStarted: boolean;
+  lastSeenMs: number | null;
+  wakeRequestedAtMs: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  speedKmh: number | null;
+};
+
+export type AdminAutoBusTrackingConfig = {
+  enabled: boolean;
+  morningStart: string;
+  morningEnd: string;
+  dropStart: string;
+  dropEnd: string;
+  minSpeedKmh: number;
+  idleStopMinutes: number;
+};
+
+export async function fetchAdminGpsControl(): Promise<{
+  autoTracking: AdminAutoBusTrackingConfig;
+  buses: AdminBusGpsStatus[];
+}> {
+  const res = await adminGet<{
+    autoTracking?: AdminAutoBusTrackingConfig;
+    buses?: AdminBusGpsStatus[];
+  }>("/api/admin/transport/gps-control");
+  return {
+    autoTracking: res.autoTracking ?? {
+      enabled: true,
+      morningStart: "06:30",
+      morningEnd: "09:30",
+      dropStart: "15:30",
+      dropEnd: "18:30",
+      minSpeedKmh: 12,
+      idleStopMinutes: 15
+    },
+    buses: res.buses ?? []
+  };
+}
+
+export async function updateAdminAutoBusTracking(config: AdminAutoBusTrackingConfig) {
+  return adminPatch<{ ok: boolean; autoTracking: AdminAutoBusTrackingConfig }>(
+    "/api/admin/transport/gps-control",
+    config
+  );
+}
+
+export async function wakeAdminBusGps(driverId?: string) {
+  return adminPost<{ ok: boolean; wokenCount: number; message?: string }>(
+    "/api/admin/transport/gps-control",
+    driverId ? { driverId } : {}
+  );
 }

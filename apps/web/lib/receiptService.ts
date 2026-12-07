@@ -373,15 +373,23 @@ export async function getPublicReceiptByShareToken(shareToken: string): Promise<
 export async function getOrCreateReceiptShareToken(receiptId: string): Promise<{ token: string; expiresAt: Date } | null> {
   const receipt = await getReceiptById(receiptId);
   if (!receipt || receipt.status === "cancelled") return null;
-  if (await isReceiptPaymentCancelled(receipt)) return null;
 
   const db = adminDb();
   const ref = db.collection("receipts").doc(receipt.id);
+  const paymentRef = receipt.paymentId ? db.collection("payments").doc(receipt.paymentId) : null;
 
   return db.runTransaction(async (transaction) => {
-    const snap = await transaction.get(ref);
+    const [snap, paySnap] = await Promise.all([
+      transaction.get(ref),
+      paymentRef ? transaction.get(paymentRef) : Promise.resolve(null)
+    ]);
     if (!snap.exists) return null;
     const data = snap.data() as FirestoreRecord;
+    if (String(data.status ?? "issued") === "cancelled") return null;
+    if (paySnap?.exists && String((paySnap.data() as FirestoreRecord)?.status ?? "") === "cancelled") {
+      return null;
+    }
+
     const existingToken = data.shareToken;
     const existingExpiry = timestampToMillis(data.shareTokenExpiresAt);
     if (isReceiptShareToken(existingToken) && existingExpiry > Date.now()) {
@@ -413,7 +421,7 @@ export async function createReceiptFromPayment(paymentId: string, token?: Partia
 
   const db = adminDb();
   const receiptRef = db.collection("receipts").doc();
-  let createdId = receiptRef.id;
+  let resolvedReceiptId = receiptRef.id;
 
   await db.runTransaction(async (transaction) => {
     const paymentRef = db.collection("payments").doc(paymentId);
@@ -421,6 +429,14 @@ export async function createReceiptFromPayment(paymentId: string, token?: Partia
     if (!paymentSnap.exists) throw new Error("Payment not found");
     const payment = paymentSnap.data() as FirestoreRecord;
     if (String(payment.status ?? "") === "cancelled") throw new Error("Payment was cancelled — receipt unavailable");
+    // Atomic idempotency guard: if a concurrent request already attached a
+    // receipt to this payment, reuse it instead of consuming a counter number.
+    const existingReceiptId = String(payment.receiptId || "").trim();
+    if (existingReceiptId) {
+      resolvedReceiptId = existingReceiptId;
+      return;
+    }
+
     const studentRef = db.collection("students").doc(String(payment.studentId || ""));
     const studentSnap = await transaction.get(studentRef);
     if (!studentSnap.exists) throw new Error("Student not found");
@@ -444,7 +460,7 @@ export async function createReceiptFromPayment(paymentId: string, token?: Partia
     transaction.set(paymentRef, { receiptId: receiptRef.id, receiptNumber: receiptNo, updatedAt: now }, { merge: true });
   });
 
-  const created = await getReceiptById(createdId);
+  const created = await getReceiptById(resolvedReceiptId);
   if (!created) throw new Error("Receipt was not created");
   return created;
 }

@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
-  Avatar, Badge, BottomSheet, Card, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow,
+  Avatar, Badge, BottomSheet, Card, ConfirmDialog, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow,
   SkeletonPage, PageTitle, PillButton, PressableScale, ProgressRow, SectionCard, TextField, TonalTile, useToast,
   type IconName
 } from "@/design-system/components";
@@ -41,8 +41,10 @@ export function ManagementProfileScreen() {
   const router = useRouter();
   const toast = useToast();
   const session = useMobileSession();
-  const { stats } = useDashboardStats();
-  const attendance = useTodayAttendance();
+  const workspace = workspaceForRole(session.profile?.role);
+  const base = dashboardPathForRole(session.profile?.role);
+  const { stats, loading: statsLoading, refresh: refreshStats } = useDashboardStats();
+  const attendance = useTodayAttendance(workspace !== "accountant");
 
   const name = session.profile?.displayName ?? "Administrator";
   /**
@@ -50,8 +52,6 @@ export function ManagementProfileScreen() {
    * /accountant/staff, a principal has no /principal/fees. Building the menu
    * from the workspace kind keeps every link reachable.
    */
-  const workspace = workspaceForRole(session.profile?.role);
-  const base = dashboardPathForRole(session.profile?.role);
   const manageLinks: { icon: IconName; title: string; href: string }[] =
     workspace === "accountant"
       ? [
@@ -81,21 +81,36 @@ export function ManagementProfileScreen() {
   };
 
   const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
     try {
       await session.logout();
       router.replace("/login" as never);
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "Logout failed. Please try again.");
+    } finally {
+      setLoggingOut(false);
     }
   };
 
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const confirmLogout = () => setConfirmOpen(true);
 
   return (
     <ScrollView
       contentContainerStyle={styles.page}
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={statsLoading || attendance.loading}
+          onRefresh={() => {
+            refreshStats();
+            if (workspace !== "accountant") attendance.refresh();
+          }}
+          tintColor={t.blue}
+        />
+      }
     >
       <View style={styles.identityRow}>
         <Avatar label={initials(name)} size={64} bg={t.blue} />
@@ -126,12 +141,14 @@ export function ManagementProfileScreen() {
         </PressableScale>
         <Card style={styles.moneyCard}>
           <TonalTile bg={t.tint} size={34}>
-            <Icon name="groups" size={18} tint={t.blue} />
+            <Icon name={workspace === "accountant" ? "schedule" : "groups"} size={18} tint={t.blue} />
           </TonalTile>
           <DSText variant="display" style={styles.moneyValue} numberOfLines={1}>
-            {attendance.total}
+            {workspace === "accountant" ? (stats?.studentsWithOutstandingFees ?? 0) : attendance.total}
           </DSText>
-          <DSText variant="overline" style={styles.moneyLabel} numberOfLines={1}>STAFF</DSText>
+          <DSText variant="overline" style={styles.moneyLabel} numberOfLines={1}>
+            {workspace === "accountant" ? "WITH DUES" : "STAFF"}
+          </DSText>
         </Card>
         <Card style={styles.moneyCard}>
           <TonalTile bg={t.okBg} size={34}>
@@ -207,27 +224,19 @@ export function ManagementProfileScreen() {
 
       <PillButton label="Logout from this device" block bg={t.bad} fg="#FFFFFF" icon="logout" onPress={confirmLogout} />
 
-      <BottomSheet
+      <ConfirmDialog
         visible={confirmOpen}
         title="Log out?"
-        onClose={() => setConfirmOpen(false)}
-      >
-        <DSText variant="label">You are getting logged out from this device.</DSText>
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-          <View style={{ flex: 1 }}>
-            <PillButton label="Stay" block onPress={() => setConfirmOpen(false)} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <PillButton
-              label="Log out"
-              block
-              bg={t.bad}
-              fg="#FFFFFF"
-              onPress={() => { setConfirmOpen(false); void logout(); }}
-            />
-          </View>
-        </View>
-      </BottomSheet>
+        message="You are getting logged out from this device."
+        confirmLabel="Log out"
+        busyLabel="Signing out…"
+        busy={loggingOut}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void logout();
+        }}
+      />
     </ScrollView>
   );
 }

@@ -125,7 +125,7 @@ function AccountantHome() {
             <DSText variant="caption" tint="rgba(255,255,255,0.8)">
               COLLECTED THIS MONTH
             </DSText>
-            <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney}>
+            <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney} numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(stats?.monthlyCollection)}
             </DSText>
           </View>

@@ -29,7 +29,9 @@ export async function initFaceModelRuntime(): Promise<{
   return { tf, model };
 }
 
-export async function createFaceDetector(onFace: (detection: Detection | null) => void): Promise<FaceDetection> {
+export async function createFaceDetector(
+  onFace: (detection: Detection | null, allDetections?: Detection[]) => void
+): Promise<FaceDetection> {
   const { FaceDetection: FaceDetector } = await import("@mediapipe/face_detection");
   const detector = new FaceDetector({
     locateFile: (file) => `/mediapipe/face_detection/${file}`
@@ -40,27 +42,20 @@ export async function createFaceDetector(onFace: (detection: Detection | null) =
     minDetectionConfidence: 0.6
   });
   detector.onResults((results) => {
-    onFace(results.detections[0] ?? null);
+    const detections = results.detections ?? [];
+    onFace(detections[0] ?? null, detections);
   });
   await detector.initialize();
   return detector;
 }
 
-export async function extractFaceEmbeddingFromVideo(params: {
+export function extractEmbeddingFromDetection(params: {
   video: HTMLVideoElement;
-  detector: FaceDetection;
+  detection: Detection;
   model: TFLiteModel;
   tf: typeof import("@tensorflow/tfjs-core");
-  getLatestDetection: () => Detection | null;
-}): Promise<{ embedding: number[]; quality: number }> {
-  const { video, detector, model, tf, getLatestDetection } = params;
-  await detector.send({ image: video });
-  await new Promise((resolve) => window.setTimeout(resolve, 120));
-  const detection = getLatestDetection();
-  if (!detection) {
-    throw new Error("No face detected. Move closer, face the camera, and use good light.");
-  }
-
+}): { embedding: number[]; quality: number } {
+  const { video, detection, model, tf } = params;
   const videoWidth = video.videoWidth;
   const videoHeight = video.videoHeight;
   if (!videoWidth || !videoHeight) {
@@ -96,4 +91,21 @@ export async function extractFaceEmbeddingFromVideo(params: {
   }
   const quality = Math.max(0, Math.min(1, (side / Math.min(videoWidth, videoHeight)) * 1.8));
   return { embedding, quality };
+}
+
+export async function extractFaceEmbeddingFromVideo(params: {
+  video: HTMLVideoElement;
+  detector: FaceDetection;
+  model: TFLiteModel;
+  tf: typeof import("@tensorflow/tfjs-core");
+  getLatestDetection: () => Detection | null;
+}): Promise<{ embedding: number[]; quality: number }> {
+  const { video, detector, model, tf, getLatestDetection } = params;
+  await detector.send({ image: video });
+  await new Promise((resolve) => window.setTimeout(resolve, 120));
+  const detection = getLatestDetection();
+  if (!detection) {
+    throw new Error("No face detected. Move closer, face the camera, and use good light.");
+  }
+  return extractEmbeddingFromDetection({ video, detection, model, tf });
 }

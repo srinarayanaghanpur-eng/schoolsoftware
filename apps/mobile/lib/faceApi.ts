@@ -7,6 +7,7 @@ import {
   readJson,
   responseError
 } from "@/lib/api";
+import { deduped } from "@/lib/fetchDedupe";
 import type { FaceAttendanceSettings } from "@sri-narayana/shared";
 
 export type FaceGalleryCandidate = {
@@ -50,7 +51,9 @@ async function authHeaders() {
 
 export async function getFaceAttendanceSettings(): Promise<FaceAttendanceSettings> {
   assertAvailable();
-  return getFaceAttendanceSettingsFrom(`${API_BASE_URL}/api/settings/face-attendance`);
+  return deduped("GET /api/settings/face-attendance", () =>
+    getFaceAttendanceSettingsFrom(`${API_BASE_URL}/api/settings/face-attendance`)
+  );
 }
 
 async function getFaceAttendanceSettingsFrom(url: string): Promise<FaceAttendanceSettings> {
@@ -89,25 +92,27 @@ export async function registerFaceDevice(input: {
 
 export async function getFaceGallery(deviceId: string): Promise<FaceGallery> {
   assertAvailable();
-  const response = await apiFetch(
-    `${API_BASE_URL}/api/attendance/face/gallery?deviceId=${encodeURIComponent(deviceId)}`,
-    { headers: await authHeaders() },
-    { retry: true }
-  );
-  if (!response.ok) {
-    throw await responseError(response, "Unable to load face profiles");
-  }
-  const result = await readJson<FaceGallery & { ok?: boolean }>(response);
-  return {
-    enabled: result.enabled !== false,
-    deviceStatus: result.deviceStatus ?? "pending",
-    shared: result.shared === true,
-    matchThreshold:
-      typeof result.matchThreshold === "number" ? result.matchThreshold : 0.6,
-    requireLiveness: result.requireLiveness !== false,
-    modelVersion: result.modelVersion ?? "mobilefacenet-192-v1",
-    candidates: Array.isArray(result.candidates) ? result.candidates : []
-  };
+  return deduped(`GET /api/attendance/face/gallery:${deviceId}`, async () => {
+    const response = await apiFetch(
+      `${API_BASE_URL}/api/attendance/face/gallery?deviceId=${encodeURIComponent(deviceId)}`,
+      { headers: await authHeaders() },
+      { retry: true }
+    );
+    if (!response.ok) {
+      throw await responseError(response, "Unable to load face profiles");
+    }
+    const result = await readJson<FaceGallery & { ok?: boolean }>(response);
+    return {
+      enabled: result.enabled !== false,
+      deviceStatus: result.deviceStatus ?? "pending",
+      shared: result.shared === true,
+      matchThreshold:
+        typeof result.matchThreshold === "number" ? result.matchThreshold : 0.6,
+      requireLiveness: result.requireLiveness !== false,
+      modelVersion: result.modelVersion ?? "mobilefacenet-192-v1",
+      candidates: Array.isArray(result.candidates) ? result.candidates : []
+    };
+  });
 }
 
 export async function postFaceAttendance(

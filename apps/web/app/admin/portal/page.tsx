@@ -6,7 +6,8 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { DEFAULT_PORTAL_CONFIG, normalizePortalConfig, type PortalConfig } from "@/lib/portalConfig";
 import { PORTALS_UPDATED_EVENT } from "@/lib/usePortalConfig";
-import { Loader2, RotateCcw, Save, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { DEFAULT_SETTINGS, type SalaryRules } from "@sri-narayana/shared";
+import { Banknote, Loader2, Lock, RotateCcw, Save, ScanFace, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type SwitchOption<G extends keyof PortalConfig> = {
@@ -40,22 +41,61 @@ const TEACHER_TAB_SWITCHES: SwitchOption<"teacherTabs">[] = [
   { key: "homework", label: "Homework", description: "Create and review class homework." },
   { key: "assignments", label: "My Classes", description: "Assigned subjects and class lists." },
   { key: "attendance", label: "Attendance", description: "Teacher attendance check-in and history." },
-  { key: "lessonPlans", label: "Lesson Plans", description: "Daily lesson plan tracking." },
-  { key: "salary", label: "Salary Slips", description: "Monthly salary summary in teacher portal." }
+  { key: "lessonPlans", label: "Lesson Plans", description: "Daily lesson plan tracking." }
+];
+
+const ATTENDANCE_SOURCE_SWITCHES: SwitchOption<"attendanceSources">[] = [
+  {
+    key: "esslBiometric",
+    label: "eSSL Biometric Device Sync",
+    description: "Receive fingerprint/face machine punches via /api/biometric/log."
+  },
+  {
+    key: "faceAttendance",
+    label: "Face Biometric Kiosk & Mobile Face",
+    description: "Synced master switch for Web Auto Face Kiosk & Mobile Face check-in. Can stay ON alongside eSSL."
+  },
+  {
+    key: "gpsCheckIn",
+    label: "Mobile GPS & Selfie Check-In",
+    description: "Allow teacher/staff attendance via campus geofence on mobile & web."
+  }
+];
+
+const PAYROLL_PAGE_SWITCHES: SwitchOption<"payrollPages">[] = [
+  {
+    key: "salaryGeneration",
+    label: "Monthly Salary Generation",
+    description: "Allow generating and recalculating monthly payroll reports."
+  },
+  {
+    key: "salaryAdvances",
+    label: "Salary Advances Page / Tab",
+    description: "Show or hide the Advances tab and advance deduction recovery."
+  },
+  {
+    key: "salaryApprovals",
+    label: "Payroll Access Approvals Tab",
+    description: "Show accountant payroll unlock request approvals tab."
+  },
+  {
+    key: "salarySlipsPrint",
+    label: "Salary Slips & Print Tab",
+    description: "Show or hide printable A4 salary slips across the payroll page."
+  }
 ];
 
 const MODULE_SWITCHES: SwitchOption<"modules">[] = [
   { key: "students", label: "Students & Admissions", description: "Student directory, admissions, records, and ID cards." },
   { key: "parents", label: "Parents Directory", description: "Parent accounts and student linkage." },
   { key: "staff", label: "Staff Directory", description: "Teachers and staff profiles." },
-  { key: "attendance", label: "Staff Attendance & Biometric", description: "Daily attendance, face attendance, and biometric logs." },
+  { key: "attendance", label: "Staff Attendance Module", description: "Master attendance calendar, logs, and leave tracking." },
   { key: "academics", label: "Academics & Timetable", description: "Subjects, timetable, calendar, and holidays." },
   { key: "exams", label: "Exams, Marks & Homework", description: "Exams, report cards, and homework management." },
   { key: "onlineExams", label: "Online Exams", description: "Online test builder and results." },
   { key: "promotions", label: "Student Promotions", description: "Year-end class promotion workflow." },
   { key: "fees", label: "Fees & Finance", description: "Fee collection, structures, challans, expenses, and ledger." },
   { key: "feeReminders", label: "Fee Reminders", description: "Automated fee reminder queue and logs." },
-  { key: "payroll", label: "Salary & Payroll", description: "Monthly salary calculation and payouts." },
   { key: "transport", label: "Transport & Live Bus Map", description: "Vehicles, routes, drivers, trips, fuel, and live map." },
   { key: "busFinance", label: "Bus Finance & EMI", description: "Bus loans, EMIs, and vehicle finance reports." },
   { key: "communications", label: "Notices, Messages & SMS/WhatsApp", description: "Notices, parent messages, notifications, and bulk sender." },
@@ -114,18 +154,27 @@ export default function PortalPage() {
   const { role, hasPermission } = useAdminSession();
   const popup = usePopup();
   const canEdit = role === "super_admin" || hasPermission("settings.edit");
+  const isSettingsManager = role === "settings_manager";
 
   const [config, setConfig] = useState<PortalConfig>(DEFAULT_PORTAL_CONFIG);
+  const [salaryRules, setSalaryRules] = useState<SalaryRules>({ ...DEFAULT_SETTINGS.salaryRules });
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingPayroll, setSavingPayroll] = useState(false);
 
   useEffect(() => {
-    adminApiRequest<{ ok: boolean; config: PortalConfig }>("/api/settings/portals", undefined, { fresh: true })
-      .then((res) => {
+    Promise.all([
+      adminApiRequest<{ ok: boolean; config: PortalConfig }>("/api/settings/portals", undefined, { fresh: true }),
+      adminApiRequest<{ ok: boolean; salaryRules: SalaryRules }>("/api/settings/payroll", undefined, { fresh: true }).catch(() => null)
+    ])
+      .then(([res, payRes]) => {
         if (res?.config) {
           setConfig(normalizePortalConfig(res.config));
           setLoadFailed(false);
+        }
+        if (payRes?.salaryRules) {
+          setSalaryRules({ ...DEFAULT_SETTINGS.salaryRules, ...payRes.salaryRules });
         }
       })
       .catch(() => {
@@ -134,6 +183,28 @@ export default function PortalPage() {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const savePayrollSection = async () => {
+    if (!isSettingsManager || loadFailed) return;
+    setSavingPayroll(true);
+    try {
+      await adminApiRequest("/api/settings/payroll", {
+        method: "PATCH",
+        body: JSON.stringify({
+          salaryRules,
+          payrollModuleEnabled: config.modules.payroll,
+          teacherSalaryTabEnabled: config.teacherTabs.salary,
+          payrollPages: config.payrollPages
+        })
+      });
+      window.dispatchEvent(new Event(PORTALS_UPDATED_EVENT));
+      popup.success("Payroll settings saved", "Calculation rules and payroll page switches are synced across the ERP.");
+    } catch (error) {
+      popup.error("Payroll save failed", error instanceof AdminApiError ? error.message : "Could not save payroll settings.");
+    } finally {
+      setSavingPayroll(false);
+    }
+  };
 
   const toggle = <G extends keyof PortalConfig>(group: G, key: keyof PortalConfig[G]) => {
     if (!canEdit) return;
@@ -251,6 +322,154 @@ export default function PortalPage() {
                     onToggle={() => toggle("portals", item.key)}
                   />
                 ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ScanFace size={18} className="text-primary" />
+                  <h2 className="text-base font-extrabold text-foreground">Attendance &amp; Biometric Modes (Single Synced Source)</h2>
+                </div>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  Both eSSL Biometric &amp; Face Attendance can remain ON together
+                </span>
+              </div>
+              <div className="grid gap-3 md:grid-cols-3">
+                {ATTENDANCE_SOURCE_SWITCHES.map((item) => (
+                  <ToggleSwitch
+                    key={String(item.key)}
+                    checked={config.attendanceSources[item.key]}
+                    disabled={!canEdit || saving || !config.modules.attendance}
+                    label={item.label}
+                    description={item.description}
+                    onToggle={() => toggle("attendanceSources", item.key)}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div id="payroll-switches" className="space-y-4 rounded-2xl border border-border bg-muted/20 p-4 md:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    {isSettingsManager ? <Banknote size={18} /> : <Lock size={18} />}
+                  </span>
+                  <div>
+                    <h2 className="text-base font-extrabold text-foreground">
+                      Payroll Pages &amp; Rules (Settings Manager Exclusive)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {isSettingsManager
+                        ? "Toggle payroll pages, Option A/B formula, unmarked-day policy, and zero-present CL rule. Changes sync immediately to Payroll & Teacher Slips."
+                        : "Locked to Settings Manager role only. Other roles can view current active settings here."}
+                    </p>
+                  </div>
+                </div>
+                {isSettingsManager && (
+                  <button
+                    type="button"
+                    className="btn-primary inline-flex items-center gap-2 text-xs"
+                    disabled={savingPayroll || loading}
+                    onClick={() => void savePayrollSection()}
+                  >
+                    {savingPayroll ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                    {savingPayroll ? "Saving Payroll..." : "Save Payroll Switches"}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <ToggleSwitch
+                  checked={config.modules.payroll}
+                  disabled={!isSettingsManager || savingPayroll}
+                  label="Admin Salary & Payroll Module"
+                  description="Master switch for /admin/salary across the back office."
+                  onToggle={() => toggle("modules", "payroll")}
+                />
+                <ToggleSwitch
+                  checked={config.teacherTabs.salary}
+                  disabled={!isSettingsManager || savingPayroll || !config.modules.payroll}
+                  label="Teacher Portal Salary Slips Tab"
+                  description="Show monthly salary breakdown in teacher web & mobile portals."
+                  onToggle={() => toggle("teacherTabs", "salary")}
+                />
+                {PAYROLL_PAGE_SWITCHES.map((item) => (
+                  <ToggleSwitch
+                    key={String(item.key)}
+                    checked={config.payrollPages[item.key]}
+                    disabled={!isSettingsManager || savingPayroll || !config.modules.payroll}
+                    label={item.label}
+                    description={item.description}
+                    onToggle={() => toggle("payrollPages", item.key)}
+                  />
+                ))}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <ToggleSwitch
+                  checked={(salaryRules.payrollCalculationMode ?? "standard_monthly") === "standard_monthly"}
+                  disabled={!isSettingsManager || savingPayroll}
+                  label="Option A: Standard Monthly Formula"
+                  description="ON = Base Salary − Deductions + Bonus (recommended). OFF = Elapsed Till-Date prorated pay."
+                  onToggle={() =>
+                    setSalaryRules((cur) => ({
+                      ...cur,
+                      payrollCalculationMode:
+                        (cur.payrollCalculationMode ?? "standard_monthly") === "standard_monthly"
+                          ? "elapsed_till_date"
+                          : "standard_monthly"
+                    }))
+                  }
+                />
+                <ToggleSwitch
+                  checked={salaryRules.deductOnlyMarkedAbsent !== false}
+                  disabled={!isSettingsManager || savingPayroll}
+                  label="Separate Unmarked Days from Absent"
+                  description="ON = Only explicitly marked Absent (A) deducts salary; unmarked days do not reduce pay."
+                  onToggle={() =>
+                    setSalaryRules((cur) => ({
+                      ...cur,
+                      deductOnlyMarkedAbsent: cur.deductOnlyMarkedAbsent === false
+                    }))
+                  }
+                />
+                <ToggleSwitch
+                  checked={salaryRules.blockPaidClWhenZeroPresent !== false}
+                  disabled={!isSettingsManager || savingPayroll}
+                  label="Block Paid CL When Present = 0"
+                  description="ON by default: Approved CL converts to unpaid if staff worked 0 days this month."
+                  onToggle={() =>
+                    setSalaryRules((cur) => ({
+                      ...cur,
+                      blockPaidClWhenZeroPresent: cur.blockPaidClWhenZeroPresent === false
+                    }))
+                  }
+                />
+                <ToggleSwitch
+                  checked={salaryRules.sandwichLeaveRule === true}
+                  disabled={!isSettingsManager || savingPayroll}
+                  label="Sandwich Leave Deduction Rule"
+                  description="When ON, CL adjacent to marked absent working days counts as unpaid."
+                  onToggle={() =>
+                    setSalaryRules((cur) => ({
+                      ...cur,
+                      sandwichLeaveRule: !cur.sandwichLeaveRule
+                    }))
+                  }
+                />
+                <ToggleSwitch
+                  checked={salaryRules.lateDeductionEnabled !== false}
+                  disabled={!isSettingsManager || savingPayroll}
+                  label="Late Check-In Salary Deduction"
+                  description="When ON, every 3 late check-ins deduct 1 day at daily rate."
+                  onToggle={() =>
+                    setSalaryRules((cur) => ({
+                      ...cur,
+                      lateDeductionEnabled: cur.lateDeductionEnabled === false
+                    }))
+                  }
+                />
               </div>
             </div>
 

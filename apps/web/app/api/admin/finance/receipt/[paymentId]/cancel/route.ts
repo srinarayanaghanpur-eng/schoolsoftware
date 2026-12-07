@@ -3,6 +3,7 @@ import { requirePermission, resolveRole, json } from "@/lib/apiUtils";
 import { createApprovalRequest } from "@/lib/approvalEngine";
 import { writeAuditLog } from "@/lib/auditLog";
 import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 // POST /api/admin/finance/receipt/[paymentId]/cancel
 // Creates an approval request to cancel a receipt.
@@ -102,6 +103,14 @@ export async function POST(req: Request, { params }: { params: { paymentId: stri
       newValues: { status: "cancellation_requested", cancellationReason: reason.trim() },
       reason: reason.trim(),
       approvalId,
+    });
+
+    await notifyManagementUpdate({
+      title: "Receipt cancellation requested",
+      body: approvalTitle,
+      category: "approval",
+      soundType: "update",
+      routeSuffix: "/approvals"
     });
 
     return json({

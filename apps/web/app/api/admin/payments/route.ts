@@ -8,6 +8,7 @@ import { buildReceiptRecord, generateReceiptNumber, resolveAcademicYearLabel } f
 import { validatePaymentAllowed, recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { resolveFeeState } from "@/lib/feeModel";
 import { markSummaryDirty } from "@/lib/markSummaryDirty";
+import { firstNameOf, getParentUidsForStudents, notifyManagementUpdate, sendPushToUsers } from "@/lib/push/sendPush";
 
 /**
  * GET /api/admin/payments
@@ -368,6 +369,29 @@ export async function POST(request: NextRequest) {
     }
 
     await markSummaryDirty("payment:create");
+
+    const studentFirst = firstNameOf(paymentData.studentName) || "Student";
+    const formattedAmount = Number(paymentData.amountPaid).toLocaleString("en-IN");
+    await Promise.all([
+      notifyManagementUpdate({
+        title: "Fee payment recorded",
+        body: `${studentFirst} · ₹${formattedAmount} (${String(paymentData.paymentMethod || "cash")})`,
+        category: "fees",
+        soundType: "update",
+        routeSuffix: `/receipt/${paymentRef.id}`
+      }),
+      getParentUidsForStudents([studentId]).then((parentUids) =>
+        parentUids.length > 0
+          ? sendPushToUsers(parentUids, {
+              title: "Fee payment received",
+              body: `₹${formattedAmount} paid for ${studentFirst} (Receipt ${receiptNumber}).`,
+              category: "fees",
+              soundType: "update",
+              route: "/parent/fees"
+            })
+          : undefined
+      ).catch(() => undefined)
+    ]);
 
     return json(
       {

@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { enforceBodyLimit, errorMessage, json, requirePermission, serializeDoc } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { getSchoolId } from "@/lib/schoolScope";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "fee_challans";
 
@@ -72,6 +73,13 @@ export async function POST(req: Request) {
       createdBy: auth.uid,
       createdAt: now,
       updatedAt: now
+    });
+    await notifyManagementUpdate({
+      title: "Fee Challan Issued",
+      body: `${parsed.studentName} · ${challanNumber} (₹${Number(total).toLocaleString("en-IN")})`,
+      category: "fees",
+      soundType: "update",
+      routeSuffix: "/finance"
     });
     return json({ ok: true, id: ref.id, challanNumber, total });
   } catch (error) {

@@ -10,6 +10,7 @@ import { buildReceiptRecord, generateReceiptNumber, resolveAcademicYearLabel } f
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { resolveFeeState } from "@/lib/feeModel";
 import { invalidateFinanceDashboardCache } from "@/lib/financeDashboardCache";
+import { firstNameOf, getParentUidsForStudents, notifyManagementUpdate, sendPushToUsers } from "@/lib/push/sendPush";
 
 // POST /api/fees/confirm — staff-only finalization of a collected fee payment.
 export async function POST(req: Request) {
@@ -221,6 +222,30 @@ export async function POST(req: Request) {
     if (existingPaymentId !== null) {
       return NextResponse.json({ ok: true, duplicate: true, paymentId, receiptId, receiptNumber, amount: amountPaid });
     }
+
+    const formattedAmount = Number(amountPaid).toLocaleString("en-IN");
+    await Promise.all([
+      notifyManagementUpdate({
+        title: "Fee payment recorded",
+        body: `₹${formattedAmount} collected (Receipt ${receiptNumber})`,
+        category: "fees",
+        soundType: "update",
+        routeSuffix: `/receipt/${paymentRef.id}`
+      }),
+      orderStudentId
+        ? getParentUidsForStudents([orderStudentId]).then((parentUids) =>
+            parentUids.length > 0
+              ? sendPushToUsers(parentUids, {
+                  title: "Fee payment received",
+                  body: `₹${formattedAmount} paid (Receipt ${receiptNumber}).`,
+                  category: "fees",
+                  soundType: "update",
+                  route: "/parent/fees"
+                })
+              : undefined
+          ).catch(() => undefined)
+        : Promise.resolve()
+    ]);
 
     return NextResponse.json({ ok: true, paymentId: paymentRef.id, receiptId: receiptRef.id, receiptNumber, amount: amountPaid });
   } catch (error) {

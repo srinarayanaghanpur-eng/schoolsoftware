@@ -13,6 +13,8 @@ import { space } from "@/design-system/tokens";
 import { useTheme } from "@/lib/Theme";
 import { useTeacherAttendanceData } from "@/lib/useTeacherAttendanceData";
 import { TeacherShell } from "@/features/teacher/shell";
+import { localDateKey } from "@/features/teacher/hooks";
+import { formatSafeDate } from "@/lib/text";
 
 export default function TeacherInboxRoute() {
   return (
@@ -28,14 +30,14 @@ function TeacherInbox() {
 
   /** Management-declared holidays are the school's announcements to staff. */
   const announcements = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey();
     return holidays
       .filter((h) => h.date >= today && h.type === "management_declared")
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [holidays]);
 
   const upcoming = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey();
     return holidays
       .filter((h) => h.date >= today && h.type !== "management_declared")
       .sort((a, b) => a.date.localeCompare(b.date))
@@ -43,7 +45,7 @@ function TeacherInbox() {
   }, [holidays]);
 
   if (loading && holidays.length === 0) return <SkeletonPage />;
-  if (error && holidays.length === 0) return <ErrorState message={error} />;
+  if (error && holidays.length === 0) return <ErrorState message={error} onRetry={refresh} />;
 
   // Virtualized: announcements grow over the year and must not all mount.
   // The short NOTICES & EVENTS strip (max 5) stays as-is in the footer.
@@ -55,7 +57,7 @@ function TeacherInbox() {
         <ListRow
           leading={<Avatar label="SO" size={44} bg={t.tint} fg={t.blue} />}
           title={item.title}
-          subtitle={`School office · ${new Date(item.date).toLocaleDateString("en-IN", {
+          subtitle={`School office · ${formatSafeDate(item.date, {
             day: "numeric",
             month: "short"
           })}`}
@@ -86,7 +88,7 @@ function TeacherInbox() {
                   </TonalTile>
                 }
                 title={item.title}
-                subtitle={new Date(item.date).toLocaleDateString("en-IN", {
+                subtitle={formatSafeDate(item.date, {
                   weekday: "long",
                   day: "numeric",
                   month: "long"

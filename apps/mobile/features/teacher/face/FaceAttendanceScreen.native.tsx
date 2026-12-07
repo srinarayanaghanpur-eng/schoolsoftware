@@ -76,8 +76,13 @@ export function FaceAttendanceScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modelReady, setModelReady] = useState(false);
+  const [autoMode, setAutoMode] = useState(true);
+  const [kioskMode, setKioskMode] = useState<"auto" | "checkin" | "checkout">("auto");
   const livenessRef = useRef<LivenessTracker>(INITIAL_LIVENESS);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoScanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cooldownMap = useRef<Map<string, number>>(new Map());
+  const punchedToday = useRef<Map<string, "checkin" | "checkout">>(new Map());
 
   const requireLiveness =
     marking.gallery?.requireLiveness ?? marking.settings?.requireLiveness ?? true;
@@ -98,10 +103,15 @@ export function FaceAttendanceScreen() {
     return () => {
       subscription.remove();
       if (resetTimer.current) clearTimeout(resetTimer.current);
+      if (autoScanTimer.current) clearTimeout(autoScanTimer.current);
     };
   }, []);
 
   const resetScan = useCallback(() => {
+    if (autoScanTimer.current) {
+      clearTimeout(autoScanTimer.current);
+      autoScanTimer.current = null;
+    }
     livenessRef.current = INITIAL_LIVENESS;
     setLiveness(INITIAL_LIVENESS);
     setFaceCount(0);
@@ -200,17 +210,20 @@ export function FaceAttendanceScreen() {
   }, [canScan, imageDetector, marking.gallery, modelReady, photoOutput, requireLiveness]);
 
   const submit = useCallback(
-    async (eventType: "checkin" | "checkout") => {
-      if (!match) return;
+    async (eventType: "checkin" | "checkout", overrideMatch?: MatchState) => {
+      const targetMatch = overrideMatch ?? match;
+      if (!targetMatch) return;
       setError(null);
-      const result = await marking.mark(match, eventType, {
+      const result = await marking.mark(targetMatch, eventType, {
         passed: requireLiveness ? livenessPassed(livenessRef.current) : true,
         score: requireLiveness ? livenessScore(livenessRef.current) : 1
       });
       if (result.ok) {
+        cooldownMap.current.set(targetMatch.candidate.teacherId, Date.now());
+        punchedToday.current.set(targetMatch.candidate.teacherId, eventType);
         setPhase("success");
         setMessage(result.message);
-        resetTimer.current = setTimeout(resetScan, 4500);
+        resetTimer.current = setTimeout(resetScan, 3000);
       } else {
         setError(result.message);
         if (!("queued" in result)) setPhase("recognized");
@@ -218,6 +231,52 @@ export function FaceAttendanceScreen() {
     },
     [marking, match, requireLiveness, resetScan]
   );
+
+  // Hands-free Auto-Biometric trigger once single face + liveness hold steady
+  useEffect(() => {
+    if (!autoMode || !canScan) {
+      if (autoScanTimer.current) {
+        clearTimeout(autoScanTimer.current);
+        autoScanTimer.current = null;
+      }
+      return;
+    }
+    autoScanTimer.current = setTimeout(() => {
+      void scan();
+    }, 550);
+    return () => {
+      if (autoScanTimer.current) {
+        clearTimeout(autoScanTimer.current);
+        autoScanTimer.current = null;
+      }
+    };
+  }, [autoMode, canScan, scan]);
+
+  // In shared Kiosk Auto-Biometric mode, auto-submit Check-In/Out after recognition with duplicate cooldown
+  useEffect(() => {
+    if (!autoMode || !marking.shared || phase !== "recognized" || !match) return;
+    const tid = match.candidate.teacherId;
+    const lastTs = cooldownMap.current.get(tid) ?? 0;
+    if (Date.now() - lastTs < 45_000) {
+      setError("Already scanned recently. Ready for next staff member.");
+      resetTimer.current = setTimeout(resetScan, 2000);
+      return;
+    }
+    const resolvedEvent: "checkin" | "checkout" =
+      kioskMode === "checkin" || kioskMode === "checkout"
+        ? kioskMode
+        : punchedToday.current.get(tid) === "checkin"
+          ? "checkout"
+          : punchedToday.current.get(tid) === "checkout"
+            ? "checkin"
+            : new Date().getHours() >= 13
+              ? "checkout"
+              : "checkin";
+    const tId = setTimeout(() => {
+      void submit(resolvedEvent, match);
+    }, 350);
+    return () => clearTimeout(tId);
+  }, [autoMode, kioskMode, marking.shared, match, phase, resetScan, submit]);
 
   const status = useMemo(() => {
     if (marking.loading) return { text: "Loading face attendance…", tone: t.mute, bg: t.card };
@@ -377,16 +436,50 @@ export function FaceAttendanceScreen() {
             <View style={[styles.statusBanner, { backgroundColor: status.bg }]}>
               <View style={[styles.dot, { backgroundColor: status.tone }]} />
               <Text style={{ color: status.tone, flex: 1, fontWeight: "600" }}>{status.text}</Text>
+              <Pressable
+                onPress={() => setAutoMode((v) => !v)}
+                style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: autoMode ? t.okBg : t.card }}
+              >
+                <Text style={{ color: autoMode ? t.ok : t.mute, fontSize: 11, fontWeight: "800" }}>
+                  {autoMode ? "Auto: ON" : "Manual"}
+                </Text>
+              </Pressable>
             </View>
+
+            {marking.shared ? (
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {(["auto", "checkin", "checkout"] as const).map((mode) => (
+                  <Pressable
+                    key={mode}
+                    onPress={() => setKioskMode(mode)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 6,
+                      borderRadius: 10,
+                      alignItems: "center",
+                      backgroundColor: kioskMode === mode ? t.blue : t.bg,
+                      borderWidth: 1,
+                      borderColor: kioskMode === mode ? t.blue : t.line
+                    }}
+                  >
+                    <Text style={{ color: kioskMode === mode ? "#FFFFFF" : t.ink, fontSize: 11, fontWeight: "700" }}>
+                      {mode === "auto" ? "Smart Punch" : mode === "checkin" ? "Check-In" : "Check-Out"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
 
             {requireLiveness ? (
               <View style={styles.steps}>
                 <Step done={liveness.blinkPassed} label="Blink once" tint={t} />
                 <Step done={liveness.turnPassed} label="Turn left, then right" tint={t} />
-                <Step done={faceCount === 1} label="One face in frame" tint={t} />
+                <Step done={faceCount === 1} label={autoMode ? "Auto-verify when ready" : "One face in frame"} tint={t} />
               </View>
             ) : (
-              <Text style={{ color: t.mute }}>Center one face in the oval, then verify.</Text>
+              <Text style={{ color: t.mute }}>
+                {autoMode ? "Center one face in the oval for automatic capture." : "Center one face in the oval, then verify."}
+              </Text>
             )}
 
             {error ? <Text style={{ color: t.bad, fontWeight: "600" }}>{error}</Text> : null}
@@ -406,7 +499,7 @@ export function FaceAttendanceScreen() {
                 <Icon name="face" size={22} tint={canScan ? "#FFFFFF" : t.mute} />
               )}
               <Text style={[styles.verifyText, { color: canScan ? "#FFFFFF" : t.mute }]}>
-                {!modelReady ? "Loading model…" : "Verify face"}
+                {!modelReady ? "Loading model…" : autoMode && canScan ? "Auto-verifying…" : "Verify face"}
               </Text>
             </Pressable>
 

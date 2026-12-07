@@ -13,7 +13,7 @@ import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { auth } from "./firebase";
 import { API_BASE_URL, API_REQUESTS_AVAILABLE } from "./api";
 
@@ -27,8 +27,14 @@ const REGISTER_SKIP_MS = 12 * 60 * 60 * 1000;
 /** Collapse concurrent callers (token listener + session bootstrap) into one. */
 let inFlightRegistration: Promise<TokenResult> | null = null;
 
-/** Built-in system notification sound — no bundled audio asset required. */
-const DEFAULT_NOTIFICATION_SOUND = "default" as const;
+/** Custom notification sounds bundled in app.json / res/raw (Android requires lowercase [a-z0-9_]). */
+export const ALERT_CHANNEL_ID = "alerts_v3";
+export const UPDATE_CHANNEL_ID = "updates_v2";
+export const ALERT_NOTIFICATION_SOUND = "alert_chime.wav";
+export const UPDATE_NOTIFICATION_SOUND = "update_chime.wav";
+const DEFAULT_NOTIFICATION_SOUND = UPDATE_NOTIFICATION_SOUND;
+
+export type PushSoundKind = "alert" | "update";
 
 /**
  * First path segments the app can deep-link into. Anything else in a push
@@ -72,6 +78,36 @@ export type PushFailureReason =
 
 export type TokenResult = { ok: true; token: string } | { ok: false; reason: PushFailureReason };
 
+async function ensureNotificationChannels(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await Promise.all([
+    Notifications.setNotificationChannelAsync(ALERT_CHANNEL_ID, {
+      name: "Alerts & Staff Notices",
+      description: "Important alerts and notices from school administration and principal",
+      importance: Notifications.AndroidImportance.MAX,
+      sound: ALERT_NOTIFICATION_SOUND,
+      enableVibrate: true,
+      vibrationPattern: [0, 250, 150, 250],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC
+    }).catch(() => undefined),
+    Notifications.setNotificationChannelAsync(UPDATE_CHANNEL_ID, {
+      name: "Updates & Activity Changes",
+      description: "Fee payments, updates, edits, deletions, and normal notifications",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: UPDATE_NOTIFICATION_SOUND,
+      enableVibrate: true,
+      vibrationPattern: [0, 180],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC
+    }).catch(() => undefined),
+    Notifications.setNotificationChannelAsync("default", {
+      name: "General",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: DEFAULT_NOTIFICATION_SOUND,
+      enableVibrate: true
+    }).catch(() => undefined)
+  ]);
+}
+
 /**
  * Foreground handler + Android channel + tap-to-deep-link. Call once at app
  * start; the returned function unsubscribes everything.
@@ -87,13 +123,7 @@ export function setupPushListeners(): () => void {
     })
   });
 
-  if (Platform.OS === "android") {
-    void Notifications.setNotificationChannelAsync("default", {
-      name: "Default",
-      importance: Notifications.AndroidImportance.DEFAULT,
-      sound: DEFAULT_NOTIFICATION_SOUND
-    }).catch(() => undefined);
-  }
+  void ensureNotificationChannels();
 
   const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
     const route = response.notification.request.content.data?.route;
@@ -102,9 +132,8 @@ export function setupPushListeners(): () => void {
     }
   });
 
-  // Re-register when the OS rotates the device token (guarded: the API is
-  // version-dependent and its absence must not break startup; on web the
-  // listener is a no-op, so skip it there to avoid a console warning).
+  // Re-register when the OS rotates the device token or when returning to foreground
+  // (skipped silently when the current UID token is already registered within 12h).
   const api = Notifications as unknown as {
     addPushTokenListener?: (listener: () => void) => { remove: () => void };
   };
@@ -115,24 +144,41 @@ export function setupPushListeners(): () => void {
         })
       : null;
 
+  const appStateSub =
+    Platform.OS !== "web"
+      ? AppState.addEventListener("change", (next) => {
+          if (next === "active" && auth.currentUser) {
+            void ensurePushRegistration();
+          }
+        })
+      : null;
+
   return () => {
     responseSub.remove();
     tokenSub?.remove();
+    appStateSub?.remove();
   };
 }
 
 /**
- * Schedule a local notification with the system default sound. Android 8+
- * reads the sound from the "default" channel above; older Android and iOS
- * read it from the notification content.
+ * Schedule a local notification with the matching alert or update sound/channel.
  */
 export async function scheduleLocalNotification(
   content: Notifications.NotificationContentInput,
-  trigger: Notifications.NotificationTriggerInput = null
+  trigger: Notifications.NotificationTriggerInput = null,
+  kind: PushSoundKind = "update"
 ): Promise<string> {
+  const channelId = kind === "alert" ? ALERT_CHANNEL_ID : UPDATE_CHANNEL_ID;
+  const sound = content.sound ?? (kind === "alert" ? ALERT_NOTIFICATION_SOUND : UPDATE_NOTIFICATION_SOUND);
+  const resolvedTrigger: Notifications.NotificationTriggerInput =
+    Platform.OS === "android"
+      ? trigger && typeof trigger === "object"
+        ? ({ ...trigger, channelId } as Notifications.NotificationTriggerInput)
+        : ({ channelId } as Notifications.NotificationTriggerInput)
+      : trigger;
   return Notifications.scheduleNotificationAsync({
-    content: { ...content, sound: content.sound ?? DEFAULT_NOTIFICATION_SOUND },
-    trigger
+    content: { ...content, sound },
+    trigger: resolvedTrigger
   });
 }
 
@@ -177,6 +223,7 @@ async function doEnsurePushRegistration(): Promise<TokenResult> {
     if (!projectId || typeof projectId !== "string") {
       return { ok: false, reason: "missing-project-id" };
     }
+    await ensureNotificationChannels();
     // The exact permission-response shape varies across SDKs (boolean
     // `granted` vs string `status`), so read both defensively.
     const permission = await Notifications.requestPermissionsAsync();

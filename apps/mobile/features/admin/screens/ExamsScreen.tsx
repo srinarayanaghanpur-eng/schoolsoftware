@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
-  Avatar, Badge, BottomSheet, Card, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow,
+  Avatar, Badge, BottomSheet, Card, ConfirmDialog, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow,
   SkeletonPage, PageTitle, PillButton, PressableScale, ProgressRow, SectionCard, TextField, TonalTile, useToast,
   type IconName
 } from "@/design-system/components";
@@ -23,8 +23,9 @@ import { ROLE_LABELS } from "@sri-narayana/shared";
 import { initials } from "@/features/teacher/hooks";
 import {
   assignTask, createExam, decideChangeRequest, deleteExam, fetchAcademicYears,
-  fetchVouchersByCategory, fetchVouchersByIds, reviewLeaveRequest, updateExam,
-  updateTaskStatus, type ExamInput
+  fetchAdminOnlineExams, fetchVouchersByCategory, fetchVouchersByIds,
+  reviewLeaveRequest, setOnlineExamStatus, updateExam, updateTaskStatus,
+  type AdminOnlineExam, type ExamInput
 } from "../api";
 import type { AdminTeacher, DebitVoucher, Exam, Expense, StaffDriver, StaffOffice } from "../api";
 import {
@@ -47,6 +48,10 @@ const EXAM_TYPES = [
 export function ExamsScreen() {
   const { t } = useTheme();
   const toast = useToast();
+  const [tab, setTab] = useState<"Offline Exams" | "Online MCQ">("Offline Exams");
+  const [onlineExams, setOnlineExams] = useState<AdminOnlineExam[]>([]);
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [busyOnlineId, setBusyOnlineId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const { exams, loading, error, refresh } = useExams();
   const [formOpen, setFormOpen] = useState(false);
@@ -70,10 +75,39 @@ export function ExamsScreen() {
         setAcademicYearId(year.id);
       })
       .catch(() => undefined);
+    setOnlineLoading(true);
+    void fetchAdminOnlineExams()
+      .then((items) => { if (active) setOnlineExams(items); })
+      .catch(() => undefined)
+      .finally(() => { if (active) setOnlineLoading(false); });
     return () => {
       active = false;
     };
   }, []);
+
+  const refreshOnline = async () => {
+    setOnlineLoading(true);
+    try {
+      setOnlineExams(await fetchAdminOnlineExams());
+    } finally {
+      setOnlineLoading(false);
+    }
+  };
+
+  const toggleOnlinePublish = async (exam: AdminOnlineExam) => {
+    if (busyOnlineId) return;
+    const next = exam.status === "published" ? "draft" : "published";
+    setBusyOnlineId(exam.id);
+    try {
+      await setOnlineExamStatus(exam.id, next);
+      toast.show(next === "published" ? "Published & parents alerted ✓" : "Moved to draft");
+      void refreshOnline();
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "Unable to update status.");
+    } finally {
+      setBusyOnlineId(null);
+    }
+  };
 
   const examTypeLabel = EXAM_TYPES.find((option) => option.value === examType)?.label ?? "Unit test";
 
@@ -102,6 +136,7 @@ export function ExamsScreen() {
   };
 
   const submit = async () => {
+    if (saving) return;
     if (!name.trim() || !className.trim() || !startDate.trim()) {
       toast.show("Enter the exam name, class and start date.");
       return;
@@ -160,6 +195,54 @@ export function ExamsScreen() {
 
   return (
     <>
+    {tab === "Online MCQ" ? (
+      <ScrollView
+        contentContainerStyle={styles.page}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={onlineLoading} onRefresh={() => void refreshOnline()} tintColor={t.blue} />}
+      >
+        <View style={styles.header}>
+          <PageTitle>Exams</PageTitle>
+          <FilterChips
+            options={["Offline Exams", "Online MCQ"]}
+            value={tab}
+            onChange={(v) => setTab(v as "Offline Exams" | "Online MCQ")}
+          />
+        </View>
+        {onlineExams.length === 0 ? (
+          <EmptyState icon="quiz" label={onlineLoading ? "Loading online MCQ exams…" : "No online MCQ exams created yet."} />
+        ) : (
+          onlineExams.map((item) => (
+            <SectionCard
+              key={item.id}
+              heading={`CLASS ${item.className} · ${item.subject.toUpperCase()}`}
+              trailing={
+                <Badge
+                  label={String(item.status || "draft").toUpperCase()}
+                  bg={item.status === "published" ? t.okBg : t.warnBg}
+                  fg={item.status === "published" ? t.ok : t.warn}
+                />
+              }
+            >
+              <ListRow
+                leading={<TonalTile bg={t.tint}><Icon name="quiz" size={19} tint={t.blue} /></TonalTile>}
+                title={item.title}
+                subtitle={`${item.questionCount ?? 0} Qs · ${item.totalMarks ?? 0} marks · ${item.durationMinutes ?? 30} min`}
+                trailing={
+                  <PillButton
+                    label={busyOnlineId === item.id ? "Saving…" : item.status === "published" ? "Unpublish" : "Publish"}
+                    bg={item.status === "published" ? t.warnBg : t.blue}
+                    fg={item.status === "published" ? t.warn : "#FFFFFF"}
+                    disabled={busyOnlineId === item.id}
+                    onPress={() => void toggleOnlinePublish(item)}
+                  />
+                }
+              />
+            </SectionCard>
+          ))
+        )}
+      </ScrollView>
+    ) : (
     <FlatList
       data={exams}
       keyExtractor={(exam) => exam.id}
@@ -226,6 +309,11 @@ export function ExamsScreen() {
       ListHeaderComponent={
         <View style={styles.header}>
           <PageTitle>Exams</PageTitle>
+          <FilterChips
+            options={["Offline Exams", "Online MCQ"]}
+            value={tab}
+            onChange={(v) => setTab(v as "Offline Exams" | "Online MCQ")}
+          />
           <PillButton label="New exam" block bg={t.blue} fg="#FFFFFF" icon="add" onPress={openCreate} />
         </View>
       }
@@ -237,6 +325,7 @@ export function ExamsScreen() {
       windowSize={7}
       removeClippedSubviews={true}
     />
+    )}
 
     <BottomSheet
       visible={formOpen}
@@ -287,28 +376,22 @@ export function ExamsScreen() {
           block
           bg={t.blue}
           fg="#FFFFFF"
+          disabled={saving}
           onPress={() => { if (!saving) void submit(); }}
         />
       </View>
     </BottomSheet>
 
-    <BottomSheet
+    <ConfirmDialog
       visible={Boolean(deleting)}
       title="Delete exam?"
-      onClose={() => setDeleting(null)}
-    >
-      <DSText variant="label">
-        {deleting ? `“${deleting.name ?? "Exam"}” and its marks will be removed permanently.` : ""}
-      </DSText>
-      <View style={styles.decisionRow}>
-        <View style={{ flex: 1 }}>
-          <PillButton label="Keep" block onPress={() => setDeleting(null)} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <PillButton label="Delete" block bg={t.bad} fg="#FFFFFF" onPress={() => void confirmDelete()} />
-        </View>
-      </View>
-    </BottomSheet>
+      message={deleting ? `“${deleting.name ?? "Exam"}” and its marks will be removed permanently.` : ""}
+      confirmLabel="Delete"
+      cancelLabel="Keep"
+      icon="delete-outline"
+      onCancel={() => setDeleting(null)}
+      onConfirm={() => { void confirmDelete(); }}
+    />
     </>
   );
 }

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NarayanaOS Mobile ERP — Enterprise Redesign Demo</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/shell.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/screens.css" />
+</head>
+<body>
+  <div class="workbench">
+    <aside id="wb-rail" class="wb-rail" aria-label="Prototype Workbench"></aside>
+    <div style="display:flex;flex-direction:column;min-width:0">
+      <div id="mobile-bar" class="mobile-bar" aria-label="Quick Role Switcher"></div>
+      <main class="wb-stage">
+        <div id="device-shell" class="device-shell w-390">
+          <div class="android-status">
+            <span>9:41</span>
+            <div class="android-status-icons">
+              <span>5G</span>
+              <span>88%</span>
+            </div>
+          </div>
+          <div id="app-root" class="app-root"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="data/mockData.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="components/icons.js"></script>
+  <script defer src="components/charts.js"></script>
+  <script defer src="components/ui.js"></script>
+  <script defer src="components/modals.js"></script>
+  <script defer src="screens/auth.js"></script>
+  <script defer src="screens/admin.js"></script>
+  <script defer src="screens/principal.js"></script>
+  <script defer src="screens/accountant.js"></script>
+  <script defer src="screens/teacher.js"></script>
+  <script defer src="screens/parent.js"></script>
+  <script defer src="screens/driver.js"></script>
+  <script defer src="js/router.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

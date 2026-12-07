@@ -34,6 +34,12 @@ export async function GET(req: Request, { params }: { params: { paymentId: strin
   if (!studentIds.includes(String(p.studentId || ""))) {
     return NextResponse.json({ ok: false, error: "Access denied" }, { status: 403 });
   }
+  if (String(p.status || "") === "cancelled") {
+    return NextResponse.json(
+      { ok: false, error: "This receipt was cancelled and is no longer available." },
+      { status: 410 }
+    );
+  }
 
   const studentSnap = p.studentId ? await db.collection("students").doc(String(p.studentId)).get() : null;
   const s = studentSnap?.data() as Record<string, unknown> | undefined;

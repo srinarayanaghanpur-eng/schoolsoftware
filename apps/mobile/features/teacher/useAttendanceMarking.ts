@@ -17,8 +17,8 @@ import {
   isInsideCampus
 } from "@sri-narayana/shared";
 import { AttendanceSubmitError, getAttendanceConfig, postAttendance } from "@/lib/api";
+import { deleteAttendanceSelfie, uploadAttendanceSelfie } from "@/lib/attendanceSelfie";
 import {
-  buildQueuedPayload,
   capQueue,
   classifySubmitFailure,
   newUuid,
@@ -95,16 +95,27 @@ function deviceInfo() {
   return `${Platform.OS} · ${model}`;
 }
 
-export function useAttendanceMarking(teacherId?: string) {
+// Per-module promise chain serializes read-modify-write mutations on AsyncStorage.
+let queueLock: Promise<unknown> = Promise.resolve();
+function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = queueLock.then(fn, fn);
+  queueLock = next.catch(() => undefined);
+  return next;
+}
+
+export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) {
   const [state, setState] = useState<MarkingState>(INITIAL);
   const [requireSelfie, setRequireSelfie] = useState(false);
   const [allowedRadius, setAllowedRadius] = useState(DEFAULT_SETTINGS.geofenceRadiusMeters);
+  const onSyncedRef = useRef(onSynced);
+  onSyncedRef.current = onSynced;
   // School settings fetched from the server; the compiled default is only a
   // fallback until the request lands. The server re-checks every value.
   const geoRef = useRef(DEFAULT_SETTINGS);
   // Ref mirror of `submitting`: state updates are async, so a rapid
   // double-tap would otherwise fire two POSTs before the flag lands.
   const submittingRef = useRef(false);
+  const drainPromiseRef = useRef<Promise<{ synced: number; rejected: string[] }> | null>(null);
 
   const locate = useCallback(async () => {
     // TEMPORARY: the school asked to switch off GPS until further notice.
@@ -202,52 +213,76 @@ export function useAttendanceMarking(teacherId?: string) {
    * drain and keeps the remainder queued.
    */
   const drainQueue = useCallback(async () => {
-    const queue = await loadQueue(teacherId);
-    if (queue.length === 0) {
-      setState((s) => (s.pending === 0 && !s.syncing ? s : { ...s, pending: 0, syncing: false }));
-      return { synced: 0, rejected: [] as string[] };
-    }
-    setState((s) => ({ ...s, syncing: true }));
-    const remaining: QueuedAttempt[] = [];
-    const rejected: string[] = [];
-    let stopped = false;
-    for (const item of queue) {
-      if (stopped) {
-        remaining.push(item);
-        continue;
+    if (!teacherId) return { synced: 0, rejected: [] as string[] };
+    if (drainPromiseRef.current) return drainPromiseRef.current;
+    const run = withQueueLock(async () => {
+      const queue = await loadQueue(teacherId);
+      if (queue.length === 0) {
+        setState((s) => (s.pending === 0 && !s.syncing ? s : { ...s, pending: 0, syncing: false }));
+        return { synced: 0, rejected: [] as string[] };
       }
-      try {
-        await postAttendance(item.payload, {
-          clientRequestId: item.clientRequestId,
-          capturedAt: item.capturedAt
-        });
-      } catch (err) {
-        const status = err instanceof AttendanceSubmitError ? err.status : undefined;
-        if (classifySubmitFailure(status) === "definitive") {
-          rejected.push(err instanceof Error ? err.message : "Rejected by server.");
+      setState((s) => ({ ...s, syncing: true }));
+      const remaining: QueuedAttempt[] = [];
+      const rejected: string[] = [];
+      let stopped = false;
+      for (const item of queue) {
+        if (stopped) {
+          remaining.push(item);
           continue;
         }
-        remaining.push(item);
-        stopped = true;
+        let workingPayload = item.payload;
+        let workingSelfieUri = item.localSelfieUri;
+        try {
+          if (workingSelfieUri && !workingPayload.selfieStoragePath) {
+            const uploadedPath = await uploadAttendanceSelfie(teacherId, workingSelfieUri, item.action);
+            workingPayload = { ...workingPayload, selfieStoragePath: uploadedPath };
+            workingSelfieUri = undefined;
+          }
+          await postAttendance(workingPayload, {
+            clientRequestId: item.clientRequestId,
+            capturedAt: item.capturedAt
+          });
+        } catch (err) {
+          const status = err instanceof AttendanceSubmitError ? err.status : undefined;
+          if (classifySubmitFailure(status) === "definitive") {
+            const uploaded = typeof workingPayload.selfieStoragePath === "string" ? workingPayload.selfieStoragePath : undefined;
+            if (uploaded) void deleteAttendanceSelfie(uploaded);
+            rejected.push(err instanceof Error ? err.message : "Rejected by server.");
+            continue;
+          }
+          remaining.push({ ...item, payload: workingPayload, localSelfieUri: workingSelfieUri });
+          stopped = true;
+        }
       }
+      await saveQueue(teacherId, remaining);
+      const syncedCount = queue.length - remaining.length - rejected.length;
+      setState((s) => ({
+        ...s,
+        pending: remaining.length,
+        syncing: false,
+        error:
+          rejected.length > 0
+            ? `Queued ${rejected.length === 1 ? "attempt was" : "attempts were"} rejected: ${rejected[0]}`
+            : s.error
+      }));
+      if (syncedCount > 0) onSyncedRef.current?.();
+      return { synced: syncedCount, rejected };
+    });
+    drainPromiseRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (drainPromiseRef.current === run) drainPromiseRef.current = null;
     }
-    if (teacherId) await saveQueue(teacherId, remaining);
-    setState((s) => ({
-      ...s,
-      pending: remaining.length,
-      syncing: false,
-      error:
-        rejected.length > 0
-          ? `Queued ${rejected.length === 1 ? "attempt was" : "attempts were"} rejected: ${rejected[0]}`
-          : s.error
-    }));
-    return { synced: queue.length - remaining.length - rejected.length, rejected };
   }, [teacherId]);
 
-  // Initial pending count + retry whenever the app returns to foreground.
+  // Drain pending backlog on mount and whenever the app returns to foreground.
   useEffect(() => {
     void loadQueue(teacherId).then((queue) => {
-      if (queue.length > 0) setState((s) => ({ ...s, pending: queue.length }));
+      if (queue.length > 0) {
+        setState((s) => ({ ...s, pending: queue.length }));
+        void drainQueue();
+      }
     });
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") void drainQueue();
@@ -264,7 +299,7 @@ export function useAttendanceMarking(teacherId?: string) {
   }, [drainQueue]);
 
   const mark = useCallback(
-    async (eventType: AttendanceEvent, opts?: { selfieStoragePath?: string }) => {
+    async (eventType: AttendanceEvent, opts?: { selfieStoragePath?: string; localSelfieUri?: string }) => {
       if (!teacherId) {
         setState((s) => ({ ...s, error: "Your teacher profile isn’t linked yet. Contact the office." }));
         return { ok: false as const, message: "Teacher profile not linked" };
@@ -272,7 +307,7 @@ export function useAttendanceMarking(teacherId?: string) {
       if (submittingRef.current) {
         return { ok: false as const, message: "Already submitting — please wait." };
       }
-      if (requireSelfie && !opts?.selfieStoragePath) {
+      if (requireSelfie && !opts?.selfieStoragePath && !opts?.localSelfieUri) {
         setState((s) => ({ ...s, error: "A selfie is required to mark attendance." }));
         return { ok: false as const, message: "A selfie is required to mark attendance." };
       }
@@ -285,6 +320,7 @@ export function useAttendanceMarking(teacherId?: string) {
       }
 
       const timestamp = new Date().toISOString();
+      const clientRequestId = newUuid();
       const payload = {
         teacherId,
         eventType,
@@ -305,8 +341,12 @@ export function useAttendanceMarking(teacherId?: string) {
 
       setState((s) => ({ ...s, submitting: true, error: null }));
       try {
-        await postAttendance(payload);
+        if (opts?.localSelfieUri) {
+          throw new AttendanceSubmitError("Offline — photo saved for sync");
+        }
+        await postAttendance(payload, { clientRequestId, capturedAt: timestamp });
         setState((s) => ({ ...s, submitting: false }));
+        onSyncedRef.current?.();
         // Opportunistic: flush any backlog while we're confirmed online.
         void drainQueue();
         return {
@@ -317,20 +357,25 @@ export function useAttendanceMarking(teacherId?: string) {
         const status = err instanceof AttendanceSubmitError ? err.status : undefined;
         if (classifySubmitFailure(status) !== "definitive") {
           const queued: QueuedAttempt = {
-            clientRequestId: `${teacherId}:${eventType}:${timestamp}`,
+            clientRequestId,
             action: eventType,
             capturedAt: timestamp,
             lat: fix?.point?.latitude,
             lng: fix?.point?.longitude,
             accuracy: fix?.accuracy,
+            ...(opts?.localSelfieUri ? { localSelfieUri: opts.localSelfieUri } : {}),
             payload
           };
-          const queue = capQueue([...(await loadQueue(teacherId)), queued], OFFLINE_QUEUE_CAP);
-          await saveQueue(teacherId, queue);
+          const queue = await withQueueLock(async () => {
+            const next = capQueue([...(await loadQueue(teacherId)), queued], OFFLINE_QUEUE_CAP);
+            await saveQueue(teacherId, next);
+            return next;
+          });
           const message = "No connection — saved. It will sync during the next foreground session. Items older than 2 hours are rejected.";
           setState((s) => ({ ...s, submitting: false, error: message, pending: queue.length }));
           return { ok: false as const, message, queued: true as const };
         }
+        if (opts?.selfieStoragePath) void deleteAttendanceSelfie(opts.selfieStoragePath);
         const message = err instanceof Error ? err.message : "Attendance failed. Please try again.";
         setState((s) => ({ ...s, submitting: false, error: message }));
         return { ok: false as const, message };

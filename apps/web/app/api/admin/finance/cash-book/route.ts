@@ -20,9 +20,40 @@ export async function GET(req: Request) {
   const db = adminDb();
 
   const [paymentsSnap, incomesSnap, expensesSnap] = await Promise.all([
-    db.collection("payments").where("createdAt", ">=", fromDate).where("createdAt", "<=", toDate).orderBy("createdAt", "desc").limit(500).get(),
-    db.collection("incomes").where("createdAt", ">=", fromDate).where("createdAt", "<=", toDate).orderBy("createdAt", "desc").limit(500).get(),
-    db.collection("expenses").where("createdAt", ">=", fromDate).where("createdAt", "<=", toDate).orderBy("createdAt", "desc").limit(500).get()
+    db
+      .collection("payments")
+      .where("paymentMethod", "==", "cash")
+      .where("createdAt", ">=", fromDate)
+      .where("createdAt", "<=", toDate)
+      .orderBy("createdAt", "desc")
+      .limit(500)
+      .get()
+      .catch(() =>
+        db.collection("payments").where("createdAt", ">=", fromDate).where("createdAt", "<=", toDate).orderBy("createdAt", "desc").limit(500).get()
+      ),
+    db
+      .collection("incomes")
+      .where("paymentMethod", "==", "cash")
+      .where("createdAt", ">=", fromDate)
+      .where("createdAt", "<=", toDate)
+      .orderBy("createdAt", "desc")
+      .limit(500)
+      .get()
+      .catch(() =>
+        db.collection("incomes").where("createdAt", ">=", fromDate).where("createdAt", "<=", toDate).orderBy("createdAt", "desc").limit(500).get()
+      ),
+    db
+      .collection("expenses")
+      .where("status", "==", "approved")
+      .where("paymentMethod", "==", "cash")
+      .where("createdAt", ">=", fromDate)
+      .where("createdAt", "<=", toDate)
+      .orderBy("createdAt", "desc")
+      .limit(500)
+      .get()
+      .catch(() =>
+        db.collection("expenses").where("createdAt", ">=", fromDate).where("createdAt", "<=", toDate).orderBy("createdAt", "desc").limit(500).get()
+      )
   ]);
   logFirestoreRead("FinanceCashBookAPI", "payments", paymentsSnap, { from, to, paymentMethodFilter: "cash", limit: 500 });
   logFirestoreRead("FinanceCashBookAPI", "incomes", incomesSnap, { from, to, paymentMethodFilter: "cash", limit: 500 });

@@ -14,7 +14,7 @@ import {
 import { space } from "@/design-system/tokens";
 import { useTheme } from "@/lib/Theme";
 import { auth } from "@/lib/firebase";
-import { API_BASE_URL, API_REQUESTS_AVAILABLE } from "@/lib/api";
+import { API_BASE_URL, API_REQUESTS_AVAILABLE, apiFetch, readJson } from "@/lib/api";
 import { mobileCache } from "@/lib/cache/mobileCache";
 
 const FALLBACK_PHONE = "6300038389";
@@ -38,10 +38,12 @@ export default function SupportRoute() {
         const user = auth.currentUser;
         if (!user) return;
         const token = await user.getIdToken();
-        const response = await fetch(`${API_BASE_URL}/api/portal/support-contact`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        const result = (await response.json()) as { ok?: boolean; adminPhone?: string };
+        const response = await apiFetch(
+          `${API_BASE_URL}/api/portal/support-contact`,
+          { headers: { Authorization: `Bearer ${token}` } },
+          { retry: true }
+        );
+        const result = await readJson<{ ok?: boolean; adminPhone?: string }>(response);
         const phone = typeof result.adminPhone === "string" ? result.adminPhone.trim() : "";
         if (response.ok && result.ok && phone && !cancelled) {
           setAdminPhone(phone);
@@ -101,7 +103,7 @@ export default function SupportRoute() {
           label={`Call ${adminPhone}`}
           block
           bg={t.ok}
-          fg={dark ? t.bg : t.card}
+          fg="#FFFFFF"
           icon="call"
           onPress={callAdmin}
         />

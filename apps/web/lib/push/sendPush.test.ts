@@ -6,8 +6,13 @@ import {
   findDeadTokens,
   firstNameOf,
   isValidExpoPushToken,
+  PUSH_CHANNEL_ALERT,
+  PUSH_CHANNEL_UPDATE,
+  PUSH_SOUND_ALERT,
+  PUSH_SOUND_UPDATE,
   pushPrefsSchema,
   pushRegisterSchema,
+  resolvePushAudio,
   sendPushToUsers,
   sha256Hex,
   type PushMessage
@@ -251,6 +256,31 @@ describe("sendPushToUsers", () => {
     });
     assert.deepEqual(resolvedFor, ["uid-on"]);
     assert.deepEqual(result, { sent: 1, failed: 0, removed: 0 });
+  });
+
+  it("resolves alert chime for notices/tasks/alerts and update chime for fees/changes", () => {
+    assert.equal(PUSH_CHANNEL_ALERT, "alerts_v3");
+    assert.equal(PUSH_SOUND_ALERT, "alert_chime.wav");
+    assert.deepEqual(resolvePushAudio({ category: "notices" }), {
+      soundType: "alert",
+      channelId: PUSH_CHANNEL_ALERT,
+      sound: PUSH_SOUND_ALERT
+    });
+    assert.deepEqual(resolvePushAudio({ category: "tasks" }), {
+      soundType: "alert",
+      channelId: PUSH_CHANNEL_ALERT,
+      sound: PUSH_SOUND_ALERT
+    });
+    assert.deepEqual(resolvePushAudio({ category: "fees" }), {
+      soundType: "update",
+      channelId: PUSH_CHANNEL_UPDATE,
+      sound: PUSH_SOUND_UPDATE
+    });
+    assert.deepEqual(resolvePushAudio({ category: "notices", soundType: "update" }), {
+      soundType: "update",
+      channelId: PUSH_CHANNEL_UPDATE,
+      sound: PUSH_SOUND_UPDATE
+    });
   });
 
   it("honors the time budget on a hanging fetch", async () => {

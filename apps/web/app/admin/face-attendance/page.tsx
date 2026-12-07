@@ -3,6 +3,7 @@
 import { PageHeader } from "@/components/PageHeader";
 import { usePopup } from "@/components/CenterPopup";
 import { adminApiRequest } from "@/lib/adminApiClient";
+import { PORTALS_UPDATED_EVENT } from "@/lib/usePortalConfig";
 import type { FaceAttendanceSettings, FaceDevice } from "@sri-narayana/shared";
 import {
   CheckCircle2,
@@ -84,7 +85,8 @@ export default function FaceAttendancePage() {
         method: "PATCH",
         body: JSON.stringify(settings)
       });
-      toast.success("Face attendance settings saved.");
+      window.dispatchEvent(new Event(PORTALS_UPDATED_EVENT));
+      toast.success("Face attendance settings saved and synced with Portal Switches.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save face attendance settings.");
@@ -196,9 +198,9 @@ export default function FaceAttendancePage() {
 
           <label className="flex items-center justify-between gap-3 rounded-xl border border-[#e3e6f0] bg-[#f8f9ff] px-3 py-3 text-sm">
             <span>
-              <span className="block font-bold text-[#303247]">Turn on face attendance</span>
+              <span className="block font-bold text-[#303247]">Turn on face attendance (Synced with Portal &amp; Module Switches)</span>
               <span className="font-medium text-[#7d86a8]">
-                If off, the Face button is hidden and the kiosk API rejects requests.
+                Single master switch shared with Portal &amp; Module Switches. eSSL Biometric stays active too so both work together.
               </span>
             </span>
             <input

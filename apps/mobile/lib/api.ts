@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { DEFAULT_SETTINGS, type AppLockSettings } from "@sri-narayana/shared";
+import { deduped } from "./fetchDedupe";
 import { auth } from "./firebase";
 
 const ENV_URL = process.env.EXPO_PUBLIC_WEB_API_URL?.replace(/\/$/, "");
@@ -227,31 +228,33 @@ export async function getAppLockConfig(force = false): Promise<AppLockConfig> {
       roles: []
     };
   }
-  const token = await getValidToken();
-  const response = await apiFetch(
-    `${API_BASE_URL}/api/settings/app-lock`,
-    { headers: { Authorization: `Bearer ${token}` } },
-    { retry: true }
-  );
-  if (!response.ok) {
-    throw await responseError(response, "Unable to load app lock settings");
-  }
-  const result = await readJson<{ ok?: boolean; appLock?: Partial<AppLockConfig> }>(response);
-  const fallback = DEFAULT_SETTINGS.appLock;
-  const appLock: AppLockConfig = {
-    enabled: result.appLock?.enabled === true,
-    lockOnStartup: result.appLock?.lockOnStartup !== false,
-    timeoutMinutes:
-      typeof result.appLock?.timeoutMinutes === "number"
-        ? Math.max(0, Math.min(240, result.appLock.timeoutMinutes))
-        : fallback?.timeoutMinutes ?? 5,
-    allowDeviceFallback: result.appLock?.allowDeviceFallback !== false,
-    roles: Array.isArray(result.appLock?.roles) && result.appLock.roles.length > 0
-      ? result.appLock.roles
-      : fallback?.roles ?? []
-  };
-  appLockConfigCache = appLock;
-  return appLock;
+  return deduped("GET /api/settings/app-lock", async () => {
+    const token = await getValidToken();
+    const response = await apiFetch(
+      `${API_BASE_URL}/api/settings/app-lock`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      { retry: true }
+    );
+    if (!response.ok) {
+      throw await responseError(response, "Unable to load app lock settings");
+    }
+    const result = await readJson<{ ok?: boolean; appLock?: Partial<AppLockConfig> }>(response);
+    const fallback = DEFAULT_SETTINGS.appLock;
+    const appLock: AppLockConfig = {
+      enabled: result.appLock?.enabled === true,
+      lockOnStartup: result.appLock?.lockOnStartup !== false,
+      timeoutMinutes:
+        typeof result.appLock?.timeoutMinutes === "number"
+          ? Math.max(0, Math.min(240, result.appLock.timeoutMinutes))
+          : fallback?.timeoutMinutes ?? 5,
+      allowDeviceFallback: result.appLock?.allowDeviceFallback !== false,
+      roles: Array.isArray(result.appLock?.roles) && result.appLock.roles.length > 0
+        ? result.appLock.roles
+        : fallback?.roles ?? []
+    };
+    appLockConfigCache = appLock;
+    return appLock;
+  });
 }
 
 export type AttendanceConfig = {
@@ -262,31 +265,48 @@ export type AttendanceConfig = {
 };
 
 let attendanceConfigCache: AttendanceConfig | null = null;
+let attendanceConfigFetchedAt = 0;
+const ATTENDANCE_CONFIG_TTL_MS = 5 * 60 * 1000;
+
+export function clearApiCaches(): void {
+  appLockConfigCache = null;
+  attendanceConfigCache = null;
+  attendanceConfigFetchedAt = 0;
+}
 
 /** School attendance switches the mobile client must know before capturing. */
-export async function getAttendanceConfig(): Promise<AttendanceConfig> {
-  if (attendanceConfigCache) return attendanceConfigCache;
+export async function getAttendanceConfig(force = false): Promise<AttendanceConfig> {
+  if (
+    !force &&
+    attendanceConfigCache &&
+    Date.now() - attendanceConfigFetchedAt < ATTENDANCE_CONFIG_TTL_MS
+  ) {
+    return attendanceConfigCache;
+  }
   if (!API_REQUESTS_AVAILABLE) {
     return { requireSelfie: false };
   }
-  const token = await getValidToken();
-  const response = await apiFetch(
-    `${API_BASE_URL}/api/attendance/config`,
-    { headers: { Authorization: `Bearer ${token}` } },
-    { retry: true }
-  );
-  if (!response.ok) {
-    throw await responseError(response, "Unable to load attendance settings");
-  }
-  const result = await readJson<AttendanceConfig>(response);
-  attendanceConfigCache = {
-    requireSelfie: Boolean(result.requireSelfie),
-    campusLatitude: typeof result.campusLatitude === "number" ? result.campusLatitude : undefined,
-    campusLongitude: typeof result.campusLongitude === "number" ? result.campusLongitude : undefined,
-    geofenceRadiusMeters:
-      typeof result.geofenceRadiusMeters === "number" ? result.geofenceRadiusMeters : undefined
-  };
-  return attendanceConfigCache;
+  return deduped("GET /api/attendance/config", async () => {
+    const token = await getValidToken();
+    const response = await apiFetch(
+      `${API_BASE_URL}/api/attendance/config`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      { retry: true }
+    );
+    if (!response.ok) {
+      throw await responseError(response, "Unable to load attendance settings");
+    }
+    const result = await readJson<AttendanceConfig>(response);
+    attendanceConfigCache = {
+      requireSelfie: Boolean(result.requireSelfie),
+      campusLatitude: typeof result.campusLatitude === "number" ? result.campusLatitude : undefined,
+      campusLongitude: typeof result.campusLongitude === "number" ? result.campusLongitude : undefined,
+      geofenceRadiusMeters:
+        typeof result.geofenceRadiusMeters === "number" ? result.geofenceRadiusMeters : undefined
+    };
+    attendanceConfigFetchedAt = Date.now();
+    return attendanceConfigCache;
+  });
 }
 
 export class AttendanceSubmitError extends Error {

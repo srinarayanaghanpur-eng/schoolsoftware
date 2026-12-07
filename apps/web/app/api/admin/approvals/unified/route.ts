@@ -81,15 +81,42 @@ export async function GET(req: Request) {
     const canApproveFees = (await roleHasPermission(role, "fees.approve")) || role === "super_admin" || role === "admin";
     const isApprover = ["super_admin", "admin", "principal"].includes(role);
 
+    const pendingOnly = statusFilter === "pending";
     const [approvalsSnap, concessionsSnap, payrollSnap, passwordSnap, leaveSnap, changeSnap, cancelPendingPaymentsSnap] = await Promise.all([
-      db.collection("approval_requests").orderBy("requestedAt", "desc").limit(300).get().catch(() => db.collection("approval_requests").limit(400).get().catch(() => null)),
-      canApproveFees ? db.collection("concessions").limit(200).get().catch(() => null) : Promise.resolve(null),
-      role === "super_admin" ? db.collection("payroll_access_requests").limit(100).get().catch(() => null) : Promise.resolve(null),
-      role === "super_admin" || role === "admin"
-        ? db.collection("password_reset_requests").limit(120).get().catch(() => null)
+      (pendingOnly
+        ? db.collection("approval_requests").where("status", "==", "pending").limit(300).get()
+        : db.collection("approval_requests").orderBy("requestedAt", "desc").limit(300).get()
+      ).catch(() => db.collection("approval_requests").limit(400).get().catch(() => null)),
+      canApproveFees
+        ? (pendingOnly
+            ? db.collection("concessions").where("status", "==", "pending").limit(200).get()
+            : db.collection("concessions").limit(200).get()
+          ).catch(() => null)
         : Promise.resolve(null),
-      isApprover ? db.collection("leave_requests").limit(150).get().catch(() => null) : Promise.resolve(null),
-      isApprover ? db.collection("approvals").limit(150).get().catch(() => null) : Promise.resolve(null),
+      role === "super_admin"
+        ? (pendingOnly
+            ? db.collection("payroll_access_requests").where("status", "==", "pending").limit(100).get()
+            : db.collection("payroll_access_requests").limit(100).get()
+          ).catch(() => null)
+        : Promise.resolve(null),
+      role === "super_admin" || role === "admin"
+        ? (pendingOnly
+            ? db.collection("password_reset_requests").where("status", "==", "pending").limit(120).get()
+            : db.collection("password_reset_requests").limit(120).get()
+          ).catch(() => null)
+        : Promise.resolve(null),
+      isApprover
+        ? (pendingOnly
+            ? db.collection("leave_requests").where("status", "==", "pending").limit(150).get()
+            : db.collection("leave_requests").limit(150).get()
+          ).catch(() => null)
+        : Promise.resolve(null),
+      isApprover
+        ? (pendingOnly
+            ? db.collection("approvals").where("status", "==", "pending").limit(150).get()
+            : db.collection("approvals").limit(150).get()
+          ).catch(() => null)
+        : Promise.resolve(null),
       canApproveFees ? db.collection("payments").where("status", "==", "cancellation_requested").limit(100).get().catch(() => null) : Promise.resolve(null)
     ]);
 

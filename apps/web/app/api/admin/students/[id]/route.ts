@@ -1,11 +1,13 @@
 import { NextRequest } from 'next/server';
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, resolveRole, enforceBodyLimit, json, serializeDoc } from "@/lib/apiUtils";
+import { roleHasPermission } from "@/lib/rbacAdmin";
 import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { writeAuditLog } from "@/lib/auditLog";
 import { recalculateStudentFeeSummary } from "@/lib/feeRecalculation";
 import { buildFeeFields, feeHeadsTotals } from "@/lib/feeModel";
 import { blindIndex, decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
+import { firstNameOf, notifyManagementUpdate } from "@/lib/push/sendPush";
 
 function normalizeText(value: unknown) {
   return String(value ?? "").trim().toLowerCase();
@@ -33,7 +35,12 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       return json({ success: false, error: 'Student not found' }, { status: 404 });
     }
     const data = serializeDoc(snapshot) as Record<string, unknown>;
-    data.aadhaarNumber = decryptField(data.aadhaarNumber, "student-pii");
+    const callerRole = await resolveRole(auth);
+    if (await roleHasPermission(callerRole, "students.edit")) {
+      data.aadhaarNumber = decryptField(data.aadhaarNumber, "student-pii");
+    } else {
+      delete data.aadhaarNumber;
+    }
     delete data.aadhaarBlindIndex;
     return json({ success: true, data });
   } catch (error) {
@@ -243,6 +250,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const responseData: Record<string, unknown> = { id, ...existing, ...updateData };
     responseData.aadhaarNumber = decryptField(responseData.aadhaarNumber, "student-pii");
     delete responseData.aadhaarBlindIndex;
+    await notifyManagementUpdate({
+      title: "Student record updated",
+      body: `${firstNameOf(responseData.studentName) || "Student"} details were updated.`,
+      category: "approval",
+      soundType: "update",
+      adminRoute: `/admin/student/${id}`,
+      principalRoute: "/principal"
+    });
     return json({ success: true, data: responseData });
   } catch (error) {
     console.error('Error updating student:', error);
@@ -301,6 +316,14 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     } catch (auditError) {
       console.error("Student delete: audit log write failed for", id, auditError);
     }
+    await notifyManagementUpdate({
+      title: "Student record deleted",
+      body: `${firstNameOf(existing.studentName) || "A student"} was removed.`,
+      category: "approval",
+      soundType: "update",
+      adminRoute: "/admin/students",
+      principalRoute: "/principal"
+    });
     return json({ success: true });
   } catch (error) {
     console.error('Error deleting student:', error);

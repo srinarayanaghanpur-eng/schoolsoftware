@@ -4,7 +4,7 @@
  * which each screen wraps itself in.)
  */
 import React from "react";
-import { Slot } from "expo-router";
+import { ThemedStack } from "@/lib/ThemedStack";
 import { SelectedChildProvider } from "@/features/parent/SelectedChild";
 import { WorkspaceGuard } from "@/lib/WorkspaceGuard";
 import type { Role } from "@sri-narayana/shared";
@@ -15,7 +15,7 @@ export default function ParentLayout() {
   return (
     <WorkspaceGuard allowed={ALLOWED}>
       <SelectedChildProvider>
-        <Slot />
+        <ThemedStack animation="fade" />
       </SelectedChildProvider>
     </WorkspaceGuard>
   );

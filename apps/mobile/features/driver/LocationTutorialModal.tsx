@@ -74,7 +74,7 @@ export function LocationTutorialModal({
   const { openSettings } = useDriverDemo();
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View
         style={{
           flex: 1,
@@ -101,7 +101,8 @@ export function LocationTutorialModal({
           >
             <View
               style={{
-                width: 300,
+                width: "100%",
+                maxWidth: 300,
                 borderRadius: 34,
                 borderWidth: 8,
                 borderColor: t.ink,
@@ -146,7 +147,8 @@ export function LocationTutorialModal({
                 <PermissionRow label="While using the app" description="Tracking pauses when the screen locks" />
                 <PermissionRow label="Only this time" description="Not suitable for a full bus trip" />
                 <PermissionRow label="Don't allow" description="GPS cannot start" />
-                <PermissionRow label="Allow all the time" description="Recommended for school bus duty" selected />
+                <PermissionRow label="Allow all the time" description="Recommended for screen-off bus duty" selected />
+                <PermissionRow label="Use precise location" description="Keep toggled ON for live bus map" selected />
 
                 <View
                   style={{
@@ -160,7 +162,7 @@ export function LocationTutorialModal({
                 >
                   <Icon name="info" size={17} tint={t.ok} />
                   <DSText variant="caption" tint={t.ok} style={{ flex: 1, fontWeight: "600" }}>
-                    Tap "Allow all the time", then return to NarayanaOS.
+                    Tap "Allow all the time" and keep "Use precise location" ON, then return to NarayanaOS.
                   </DSText>
                 </View>
               </View>

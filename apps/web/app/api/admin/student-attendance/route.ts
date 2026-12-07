@@ -5,6 +5,7 @@ import { enforceBodyLimit, errorMessage, json, requirePermission } from "@/lib/a
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { getSchoolId } from "@/lib/schoolScope";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
+import { getParentUidsForStudents, sendPushToUsers } from "@/lib/push/sendPush";
 import {
   STUDENT_ATTENDANCE_STATUSES,
   isStudentAttendanceStatus,
@@ -220,6 +221,21 @@ export async function POST(req: Request) {
     }
 
     if (written > 0) await batch.commit();
+
+    const absentStudentIds = parsed.records
+      .filter((record) => record.status === "absent" && studentById.has(record.studentId))
+      .map((record) => record.studentId);
+    if (absentStudentIds.length > 0) {
+      const parentUids = await getParentUidsForStudents(absentStudentIds);
+      await sendPushToUsers(parentUids, {
+        title: "Absence Alert",
+        body: `Your child (${parsed.class}-${parsed.section}) was marked absent on ${parsed.date}.`,
+        category: "attendance",
+        soundType: "alert",
+        route: "/parent/attendance",
+        data: { date: parsed.date }
+      });
+    }
 
     return json({ ok: true, written, skipped: parsed.records.length - written, date: parsed.date });
   } catch (error) {

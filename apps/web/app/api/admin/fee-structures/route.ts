@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "fee_structures";
 
@@ -55,6 +56,13 @@ export async function POST(req: Request) {
     const total = parsed.heads.reduce((sum, h) => sum + h.amount, 0);
     const now = FieldValue.serverTimestamp();
     const ref = await adminDb().collection(COLLECTION).add({ ...parsed, schoolId: getSchoolId(token), total, createdAt: now, updatedAt: now });
+    await notifyManagementUpdate({
+      title: "Fee Structure Updated",
+      body: `${parsed.className} · ₹${Number(total).toLocaleString("en-IN")}`,
+      category: "fees",
+      soundType: "update",
+      routeSuffix: "/finance"
+    });
     return json({ ok: true, id: ref.id, total });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to create fee structure";

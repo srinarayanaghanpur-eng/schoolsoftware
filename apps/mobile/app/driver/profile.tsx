@@ -62,11 +62,14 @@ function DriverProfile() {
     }
   };
 
-  const initials = profile.name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2);
+  const initials =
+    profile.name
+      .split(" ")
+      .filter(Boolean)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "DR";
 
   return (
     <>
@@ -87,16 +90,16 @@ function DriverProfile() {
           end={{ x: 1, y: 1 }}
           style={{ borderRadius: 24, padding: 20, flexDirection: "row", alignItems: "center", gap: 14 }}
         >
-          <Avatar label={initials} size={68} bg="rgba(255,255,255,0.2)" fg={t.card} />
+          <Avatar label={initials} size={68} bg="rgba(255,255,255,0.2)" fg="#FFFFFF" />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <DSText variant="title" tint={t.card} style={{ fontSize: 19 }} numberOfLines={1}>{profile.name}</DSText>
+            <DSText variant="title" tint="#FFFFFF" style={{ fontSize: 19 }} numberOfLines={1}>{profile.name || "Driver"}</DSText>
             <DSText variant="label" tint="rgba(255,255,255,0.86)">
               Driver{profile.employeeId ? ` · ${profile.employeeId}` : ""}
             </DSText>
             <View style={{ flexDirection: "row", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-              {profile.busNo ? <Badge label={profile.busNo} bg="rgba(255,255,255,0.18)" fg={t.card} /> : null}
+              {profile.busNo ? <Badge label={profile.busNo} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" /> : null}
               {profile.routeCode || profile.routeName ? (
-                <Badge label={profile.routeCode || profile.routeName} bg="rgba(255,255,255,0.18)" fg={t.card} />
+                <Badge label={profile.routeCode || profile.routeName} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" />
               ) : null}
             </View>
           </View>
@@ -118,11 +121,17 @@ function DriverProfile() {
             <DSText variant="caption">{distanceKm.toFixed(1)} km · {totalStudents} students</DSText>
           </View>
           <View style={{ flex: 1 }}>
-            <TonalTile bg={location.permission === "background" ? t.okBg : t.warnBg} size={42}>
-              <Icon name="my-location" size={22} tint={location.permission === "background" ? t.ok : t.warn} />
+            <TonalTile bg={location.permission === "background" && location.precise ? t.okBg : t.warnBg} size={42}>
+              <Icon name="my-location" size={22} tint={location.permission === "background" && location.precise ? t.ok : t.warn} />
             </TonalTile>
             <DSText variant="bodyMedium" style={{ marginTop: 7 }}>
-              {location.permission === "background" ? "All the time" : location.permission === "foreground" ? "While using" : "Needs access"}
+              {location.permission === "background" && location.precise
+                ? "Screen-off GPS"
+                : !location.precise && location.permission !== "unknown" && location.permission !== "denied"
+                  ? "Precise off"
+                  : location.permission === "foreground"
+                    ? "While using"
+                    : "Needs access"}
             </DSText>
             <DSText variant="caption">Location</DSText>
           </View>
@@ -159,6 +168,22 @@ function DriverProfile() {
                 ? `${profile.routeCode} · ${profile.routeName}`
                 : profile.routeName || "Not assigned"
             }
+          />
+        </SectionCard>
+
+        <SectionCard heading="OPERATIONS">
+          <ListRow
+            leading={<TonalTile bg={t.warnBg}><Icon name="local-gas-station" size={19} tint={t.warn} /></TonalTile>}
+            title="Fuel, Daily KM & Leave"
+            subtitle="Log diesel, odometer & apply for leave"
+            chevron
+            onPress={() => router.push("/driver/logs" as never)}
+          />
+          <ListRow
+            leading={<TonalTile bg={t.tint}><Icon name="help-outline" size={19} tint={t.blue} /></TonalTile>}
+            title="Help & support"
+            chevron
+            onPress={() => router.push("/support" as never)}
           />
         </SectionCard>
 

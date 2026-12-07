@@ -89,6 +89,7 @@ export type Teacher = {
   gpsLongitude?: number;
   gpsRadiusMeters?: number;
   profilePhotoUrl?: string;
+  excludeFromPayroll?: boolean;
   createdAt: FirestoreDate;
   updatedAt: FirestoreDate;
 };
@@ -236,12 +237,24 @@ export type BiometricLog = {
   createdAt: FirestoreDate;
 };
 
+export type PayrollCalculationMode = "standard_monthly" | "elapsed_till_date";
+
 export type SalaryRules = {
   lateDeductionMode: LateDeductionMode;
   fixedLateDeductionAmount: number;
   afterLateCountDeductDays: number;
   manualDeductionDefault: number;
   bonusDefault: number;
+  /** Option A ("standard_monthly") vs Option B ("elapsed_till_date"). */
+  payrollCalculationMode?: PayrollCalculationMode;
+  /** When true (default), only explicitly marked "absent" days deduct pay; unmarked days never create deductions. */
+  deductOnlyMarkedAbsent?: boolean;
+  /** When true (default), approved CL is unpaid if presentDays === 0 in that month. */
+  blockPaidClWhenZeroPresent?: boolean;
+  /** Optional sandwich leave rule: approved CL adjacent to marked absent dates converts to unpaid. */
+  sandwichLeaveRule?: boolean;
+  /** Global toggle allowing late check-in deductions when enabled (default true). */
+  lateDeductionEnabled?: boolean;
 };
 
 export type SchoolSettings = {
@@ -262,6 +275,18 @@ export type SchoolSettings = {
   appLock?: AppLockSettings;
   /** Teacher face check-in/check-out on approved shared devices. */
   faceAttendance?: FaceAttendanceSettings;
+  /** Zero-hardware automatic daily school bus tracking windows (24h HH:MM stored, displayed in 12h AM/PM). */
+  autoBusTracking?: AutoBusTrackingSettings;
+};
+
+export type AutoBusTrackingSettings = {
+  enabled: boolean;
+  morningStart: string;
+  morningEnd: string;
+  dropStart: string;
+  dropEnd: string;
+  minSpeedKmh: number;
+  idleStopMinutes: number;
 };
 
 export type AppLockSettings = {
@@ -377,11 +402,13 @@ export type SalaryReport = {
   paidLeaveDays?: number; // approved leave days paid from remaining CL balance
   paidHolidayDays?: number; // paid holidays included in paid-day reconciliation when applicable
   excessCLDays: number; // max(totalClUsed - allowance, 0)
-  plainAbsentDays: number; // working days with no check-in and no approved leave
-  unpaidAbsentDays: number; // plain absences + approved leave beyond CL balance
+  plainAbsentDays: number; // working days deducted for explicit absences
+  unmarkedDays?: number; // elapsed working days where attendance was not marked yet
+  unpaidAbsentDays: number; // plain absences + unpaid leave days
   unpaidDeductionDays: number; // alias for unpaidAbsentDays used by older consumers
+  payrollCalculationMode?: PayrollCalculationMode;
   earnedPaidDays: number; // presentDays + approvedPaidCLDays
-  grossEarnedSalary: number; // earnedPaidDays × perDaySalary
+  grossEarnedSalary: number; // Option A: baseSalary - salaryDeduction; Option B: earnedPaidDays × perDaySalary
   approvedLeaveRequests: LeaveRequest[]; // approved leave requests for this month
   approvedLeaveInfo: string; // formatted leave info for Excel
   salaryDeduction: number; // (plain absent days + excess CL days + late days) × perDaySalary
@@ -405,6 +432,7 @@ export type SalaryReport = {
   calculationWarning?: string;
   presentDates?: string[];
   absentDates?: string[];
+  unmarkedDates?: string[];
   approvedLeaveDates?: string[];
   lateDates?: string[];
   calculationDebug?: PayrollCalculationDebug;
@@ -427,6 +455,8 @@ export type PayrollCalculationDebug = {
   paidLeaveDays: number;
   approvedPaidCLDays: number;
   paidHolidayDays?: number;
+  unmarkedDays?: number;
+  unmarkedDates?: string[];
   unpaidAbsentDays: number;
   excessCLDays: number;
   earnedPaidDays: number;

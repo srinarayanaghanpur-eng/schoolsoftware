@@ -55,8 +55,8 @@ export function TaskAssignScreen() {
   useFocusEffect(
     React.useCallback(() => {
       void refresh();
-      void refreshStaff();
-    }, [refresh, refreshStaff])
+      void refresh();
+    }, [refresh])
   );
 
   const teacherOptions = useMemo<TaskTeacher[]>(() => {
@@ -234,7 +234,7 @@ export function TaskAssignScreen() {
               onPress={() => { if (!posting) void submit(); }}
             />
           </SectionCard>
-          <DSText variant="overline">OPEN TASKS · {assigned.length}</DSText>
+          {loading && tasks.length === 0 ? null : <DSText variant="overline">OPEN TASKS · {assigned.length}</DSText>}
         </View>
       }
       ListEmptyComponent={

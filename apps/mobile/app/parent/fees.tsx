@@ -7,7 +7,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { FlatList, RefreshControl, Share, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  Avatar, DSText, EmptyState, ErrorState, FilterChips, ListRow,
+  Avatar, Badge, DSText, EmptyState, ErrorState, FilterChips, ListRow,
   PageTitle, PillButton, SkeletonRows, useToast
 } from "@/design-system/components";
 import { radius, space } from "@/design-system/tokens";
@@ -45,6 +45,7 @@ function ParentFeesScreen() {
   const { payments, loading: paymentsLoading, error: paymentsError, refresh: refreshPayments } =
     useParentPayments(activeId);
   const [methodFilter, setMethodFilter] = useState("All");
+  const [sharingId, setSharingId] = useState<string | null>(null);
 
   const methods = useMemo(() => {
     const seen: string[] = [];
@@ -67,6 +68,8 @@ function ParentFeesScreen() {
   }, [refreshSummary, refreshPayments]);
 
   const shareReceipt = useCallback(async (paymentId: string) => {
+    if (sharingId) return;
+    setSharingId(paymentId);
     try {
       const { receipt } = await fetchReceipt(paymentId);
       const lines = [
@@ -84,10 +87,12 @@ function ParentFeesScreen() {
       await Share.share({ message: lines, title: `Receipt ${receipt.receiptNo}` });
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "Unable to load receipt.");
+    } finally {
+      setSharingId(null);
     }
-  }, [toast]);
+  }, [sharingId, toast]);
 
-  if (loading && !summary) return <SkeletonRows count={3} />;
+  if (loading && !summary) return <View style={styles.page}><SkeletonRows count={3} /></View>;
   if ((summaryError && !summary) || (!loading && !summary)) {
     return <ErrorState message={summaryError || "No student is linked to this account yet."} onRetry={refresh} />;
   }
@@ -102,23 +107,41 @@ function ParentFeesScreen() {
     <FlatList
       data={visible}
       keyExtractor={(payment) => payment.id}
-      renderItem={({ item: payment }) => (
-        <ListRow
-          leading={
-            <Avatar label={summary ? initials(summary.student.name) : "—"} size={40} bg={t.tint} fg={t.blue} />
-          }
-          title={studentName}
-          subtitle={`${summary ? `Class ${summary.student.className} · ` : ""}${payment.paymentMethod || "—"}${payment.receiptNumber ? ` · Receipt ${payment.receiptNumber}` : ""}`}
-          trailing={
-            <View style={{ alignItems: "flex-end" }}>
-              <DSText variant="bodyMedium" style={styles.receiptMoney}>{formatMoney(payment.amountPaid)}</DSText>
-              <DSText variant="caption">{(payment.createdAt || "").slice(0, 10)}</DSText>
-            </View>
-          }
-          chevron
-          onPress={() => void shareReceipt(payment.id)}
-        />
-      )}
+      renderItem={({ item: payment }) => {
+        const cancelled = payment.status === "cancelled";
+        return (
+          <ListRow
+            leading={
+              <Avatar
+                label={summary ? initials(summary.student.name) : "—"}
+                size={40}
+                bg={cancelled ? t.badBg : t.tint}
+                fg={cancelled ? t.bad : t.blue}
+              />
+            }
+            title={studentName}
+            subtitle={`${summary ? `Class ${summary.student.className} · ` : ""}${payment.paymentMethod || "—"}${payment.receiptNumber ? ` · Receipt ${payment.receiptNumber}` : ""}`}
+            trailing={
+              <View style={{ alignItems: "flex-end", gap: 2 }}>
+                <DSText
+                  variant="bodyMedium"
+                  tint={cancelled ? t.mute : undefined}
+                  style={[styles.receiptMoney, cancelled && { textDecorationLine: "line-through" }]}
+                >
+                  {formatMoney(payment.amountPaid)}
+                </DSText>
+                {cancelled ? (
+                  <Badge label="Cancelled" bg={t.badBg} fg={t.bad} />
+                ) : (
+                  <DSText variant="caption">{(payment.createdAt || "").slice(0, 10)}</DSText>
+                )}
+              </View>
+            }
+            chevron={!cancelled}
+            onPress={cancelled ? undefined : () => void shareReceipt(payment.id)}
+          />
+        );
+      }}
       ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: t.line }]} />}
       contentContainerStyle={styles.page}
       showsVerticalScrollIndicator={false}
@@ -159,7 +182,7 @@ function ParentFeesScreen() {
               <View style={styles.heroCircle} pointerEvents="none" />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <DSText variant="caption" tint="rgba(255,255,255,0.8)">OUTSTANDING</DSText>
-                <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney} numberOfLines={1}>
+                <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney} numberOfLines={1} adjustsFontSizeToFit>
                   {summary.fees.due > 0 ? formatMoney(summary.fees.due) : "All clear"}
                 </DSText>
                 <DSText variant="label" tint="rgba(255,255,255,0.8)" numberOfLines={2}>

@@ -16,7 +16,6 @@ import { useMobileSession } from "@/lib/mobileSession";
 import { formatMoney, initials, useParentSummary } from "@/features/parent/hooks";
 import { fetchPushPreferences, updatePushPreferences, type PushPrefs } from "@/features/parent/api";
 import { displayLoginContact } from "@/lib/text";
-import { openWebsite } from "@/lib/openWebsite";
 import { ChildSwitcher } from "@/features/parent/ChildSwitcher";
 import { useSelectChild, useSelectedChildId, useSelectedChildRaw } from "@/features/parent/SelectedChild";
 import { ParentShell } from "@/features/parent/shell";
@@ -234,14 +233,38 @@ function ParentProfileScreen() {
       <SectionCard heading="MORE">
         <ListRow
           leading={
-            <TonalTile bg={t.tint} size={36}>
-              <Icon name="description" size={19} tint={t.blue} />
+            <TonalTile bg={t.okBg} size={36}>
+              <Icon name="description" size={19} tint={t.ok} />
             </TonalTile>
           }
-          title="Documents & receipts"
-          subtitle="Opens the website in your browser"
+          title="Report card & exams"
+          subtitle="Marks, subject breakdown & datesheets"
           chevron
-          onPress={() => openWebsite("/portal/downloads", "Documents & receipts")}
+          onPress={() => router.push("/parent/exams" as never)}
+        />
+        <View style={[styles.divider, { backgroundColor: t.line }]} />
+        <ListRow
+          leading={
+            <TonalTile bg={t.tint} size={36}>
+              <Icon name="directions-bus" size={19} tint={t.blue} />
+            </TonalTile>
+          }
+          title="Live bus tracker"
+          subtitle="Route, stop timing & live GPS"
+          chevron
+          onPress={() => router.push("/parent/transport" as never)}
+        />
+        <View style={[styles.divider, { backgroundColor: t.line }]} />
+        <ListRow
+          leading={
+            <TonalTile bg={t.warnBg} size={36}>
+              <Icon name="photo-library" size={19} tint={t.warn} />
+            </TonalTile>
+          }
+          title="PTM, Gallery & Downloads"
+          subtitle="Meetings, circulars & albums"
+          chevron
+          onPress={() => router.push("/parent/campus" as never)}
         />
         <View style={[styles.divider, { backgroundColor: t.line }]} />
         <ListRow

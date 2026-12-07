@@ -1,11 +1,17 @@
 import { FieldValue } from "firebase-admin/firestore";
 import type { Holiday } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireAdmin, serializeDoc, json } from "@/lib/apiUtils";
+import { requireAdmin, requireAdminOrPrincipal, serializeDoc, json } from "@/lib/apiUtils";
+import {
+  getAllParentUids,
+  getAllStaffAlertUids,
+  notifyManagementUpdate,
+  sendPushToUsers
+} from "@/lib/push/sendPush";
 
 export async function GET(req: Request) {
   try {
-    const decodedToken = await requireAdmin(req);
+    const decodedToken = await requireAdminOrPrincipal(req);
     if (!decodedToken) return json({ ok: false, error: "Admin access required" }, { status: 403 });
 
     const snapshot = await adminDb().collection("holidays").orderBy("date", "desc").limit(100).get();
@@ -30,6 +36,33 @@ export async function POST(req: Request) {
 
     const docRef = adminDb().collection("holidays").doc(`holiday_${date}`);
     await docRef.set({ title, date, type, createdAt: FieldValue.serverTimestamp() }, { merge: true });
+
+    const bodyText = `${title} (${date})`;
+    const [parentUids, staffUids] = await Promise.all([getAllParentUids(), getAllStaffAlertUids()]);
+    await Promise.all([
+      sendPushToUsers(parentUids, {
+        title: "School Holiday",
+        body: bodyText,
+        category: "notices",
+        soundType: "alert",
+        route: "/parent/calendar"
+      }),
+      sendPushToUsers(staffUids, {
+        title: "School Holiday",
+        body: bodyText,
+        category: "notices",
+        soundType: "alert",
+        route: "/teacher"
+      }),
+      notifyManagementUpdate({
+        title: "School Holiday Added",
+        body: bodyText,
+        category: "notices",
+        soundType: "alert",
+        routeSuffix: "/holidays"
+      })
+    ]);
+
     return json({ ok: true, holiday: { id: docRef.id, title, date, type }, message: "Holiday saved." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to save holiday";

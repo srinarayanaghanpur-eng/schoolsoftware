@@ -18,7 +18,7 @@ import {
 import { space } from "@/design-system/tokens";
 import { useTheme } from "@/lib/Theme";
 import { DriverShell } from "@/features/driver/shell";
-import { useDriverDemo, type DriverStop } from "@/features/driver/DriverDemoContext";
+import { PRECISE_ACCURACY_MAX_METERS, useDriverDemo, type DriverStop } from "@/features/driver/DriverDemoContext";
 
 export default function DriverRouteScreen() {
   return (
@@ -158,7 +158,7 @@ function DriverRoute() {
                       {done ? (
                         <Icon name="check" size={16} tint={t.ok} />
                       ) : (
-                        <DSText variant="caption" tint={next ? t.card : t.mute} style={{ fontWeight: "700" }}>
+                        <DSText variant="caption" tint={next ? "#FFFFFF" : t.mute} style={{ fontWeight: "700" }}>
                           {index + 1}
                         </DSText>
                       )}
@@ -189,21 +189,27 @@ function DriverRoute() {
 
         <SectionCard heading="GPS QUALITY">
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <TonalTile bg={accuracy != null && accuracy <= 50 ? t.okBg : t.warnBg} size={42}>
+            <TonalTile bg={accuracy != null && accuracy <= PRECISE_ACCURACY_MAX_METERS && location.precise ? t.okBg : t.warnBg} size={42}>
               <Icon
-                name={accuracy != null && accuracy <= 50 ? "gps-fixed" : "gps-not-fixed"}
+                name={accuracy != null && accuracy <= PRECISE_ACCURACY_MAX_METERS && location.precise ? "gps-fixed" : "gps-not-fixed"}
                 size={22}
-                tint={accuracy != null && accuracy <= 50 ? t.ok : t.warn}
+                tint={accuracy != null && accuracy <= PRECISE_ACCURACY_MAX_METERS && location.precise ? t.ok : t.warn}
               />
             </TonalTile>
             <View style={{ flex: 1, gap: 2 }}>
               <DSText variant="bodyMedium">
-                {accuracy == null ? "No GPS fix yet" : accuracy <= 50 ? "Good GPS accuracy" : "Approximate GPS accuracy"}
+                {!location.precise
+                  ? "Precise location required"
+                  : accuracy == null
+                    ? "No precise GPS fix yet"
+                    : accuracy <= PRECISE_ACCURACY_MAX_METERS
+                      ? "Precise GPS active"
+                      : "Low accuracy — not sent to map"}
               </DSText>
               <DSText variant="caption">
                 {accuracy == null
-                  ? "Enable location and start a journey."
-                  : `±${accuracy}m · last update ${location.lastFixAt ? `${Math.max(0, Math.round((now - location.lastFixAt) / 1000))}s ago` : "unknown"}`}
+                  ? `Requires Allow all the time + Precise GPS (≤${PRECISE_ACCURACY_MAX_METERS}m).`
+                  : `±${accuracy}m · last precise fix ${location.lastFixAt ? `${Math.max(0, Math.round((now - location.lastFixAt) / 1000))}s ago` : "pending"}`}
               </DSText>
             </View>
           </View>

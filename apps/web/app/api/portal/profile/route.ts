@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
-import { hasPermission, type Role } from "@sri-narayana/shared";
-import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import { resolveRole } from "@/lib/apiUtils";
+import { adminDb } from "@/lib/firebaseAdmin";
+import { authorizePortalRequest } from "@/lib/portalHelpers";
 import { getStudentsForParent } from "@/lib/parentStudentLink";
 
 export async function GET(req: Request) {
-  const token = await verifyBearerToken(req);
-  if (!token) return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
-  const role = await resolveRole(token);
-  if (!hasPermission(role, "portal.view")) {
-    return NextResponse.json({ ok: false, error: "Portal access denied" }, { status: 403 });
+  const access = await authorizePortalRequest(req);
+  if (!access.ok) {
+    return NextResponse.json(
+      { ok: false, error: access.status === 401 ? "Authentication required" : "Portal access denied" },
+      { status: access.status }
+    );
   }
+  const { token } = access;
 
   const db = adminDb();
   const userSnap = await db.collection("users").doc(token.uid).get();
@@ -48,12 +49,14 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const token = await verifyBearerToken(req);
-  if (!token) return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
-  const role = await resolveRole(token);
-  if (!hasPermission(role, "portal.view")) {
-    return NextResponse.json({ ok: false, error: "Portal access denied" }, { status: 403 });
+  const access = await authorizePortalRequest(req);
+  if (!access.ok) {
+    return NextResponse.json(
+      { ok: false, error: access.status === 401 ? "Authentication required" : "Portal access denied" },
+      { status: access.status }
+    );
   }
+  const { token } = access;
 
   const db = adminDb();
   const body = await req.json().catch(() => ({}));

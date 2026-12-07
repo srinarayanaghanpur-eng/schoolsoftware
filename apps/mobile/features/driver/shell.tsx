@@ -10,6 +10,7 @@ import { useMobilePortalConfig } from "@/lib/usePortalConfig";
 const TABS: ShellTab[] = [
   { href: "/driver", match: ["/driver", "/driver/index"], icon: "home", label: "Home" },
   { href: "/driver/route", match: ["/driver/route"], icon: "route", label: "Route" },
+  { href: "/driver/logs", match: ["/driver/logs"], icon: "receipt-long", label: "Logs" },
   { href: "/driver/profile", match: ["/driver/profile"], icon: "person", label: "Profile" }
 ];
 

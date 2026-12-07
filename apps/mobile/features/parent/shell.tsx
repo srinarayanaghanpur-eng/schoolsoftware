@@ -54,7 +54,12 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
     (pathname.startsWith("/parent/fees") && !cfg.parentTabs.fees) ||
     (pathname.startsWith("/parent/attendance") && !cfg.parentTabs.attendance) ||
     (pathname.startsWith("/parent/homework") && !cfg.parentTabs.homework) ||
-    (pathname.startsWith("/parent/hall-ticket") && !cfg.parentTabs.exams);
+    (pathname.startsWith("/parent/hall-ticket") && !cfg.parentTabs.exams) ||
+    (pathname.startsWith("/parent/exams") && !cfg.parentTabs.exams) ||
+    (pathname.startsWith("/parent/online-exams") && (!cfg.parentTabs.onlineExams || !cfg.modules.onlineExams)) ||
+    (pathname.startsWith("/parent/calendar") && !cfg.parentTabs.calendar) ||
+    (pathname.startsWith("/parent/transport") && (!cfg.parentTabs.transport || !cfg.modules.transport)) ||
+    (pathname.startsWith("/parent/messages") && !cfg.parentTabs.contact);
 
   const allowProfile = pathname.startsWith("/parent/profile");
 

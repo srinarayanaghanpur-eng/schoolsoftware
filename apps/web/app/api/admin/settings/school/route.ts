@@ -4,6 +4,8 @@ import { DEFAULT_SETTINGS, ROLES } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { enforceBodyLimit, json, requirePermission, resolveRole } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
+import { normalizeAutoBusTracking } from "@/lib/autoBusTracking";
+import { invalidateSchoolSettingsCache } from "@/lib/firestoreServer";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,16 @@ const appLockSchema = z.object({
   timeoutMinutes: z.number().finite().min(0).max(240),
   allowDeviceFallback: z.boolean(),
   roles: z.array(z.enum(ROLES)).min(1, "Select at least one role for the app lock.")
+});
+
+const autoBusTrackingSchema = z.object({
+  enabled: z.boolean(),
+  morningStart: z.string().regex(/^\d{2}:\d{2}$/, "Invalid morning start (HH:MM)"),
+  morningEnd: z.string().regex(/^\d{2}:\d{2}$/, "Invalid morning end (HH:MM)"),
+  dropStart: z.string().regex(/^\d{2}:\d{2}$/, "Invalid drop start (HH:MM)"),
+  dropEnd: z.string().regex(/^\d{2}:\d{2}$/, "Invalid drop end (HH:MM)"),
+  minSpeedKmh: z.number().finite().min(5).max(60),
+  idleStopMinutes: z.number().finite().min(5).max(60)
 });
 
 const schoolPatchSchema = z
@@ -25,7 +37,8 @@ const schoolPatchSchema = z
     graceMinutes: z.number().finite().min(0).max(240).optional(),
     requireSelfie: z.boolean().optional(),
     timezone: z.string().trim().min(1).max(100).optional(),
-    appLock: appLockSchema.optional()
+    appLock: appLockSchema.optional(),
+    autoBusTracking: autoBusTrackingSchema.optional()
   })
   .strict();
 
@@ -40,7 +53,12 @@ function pickPublicSchoolSettings(data: Record<string, unknown>) {
     graceMinutes: typeof data.graceMinutes === "number" ? data.graceMinutes : DEFAULT_SETTINGS.graceMinutes,
     requireSelfie: data.requireSelfie === true,
     timezone: typeof data.timezone === "string" ? data.timezone : DEFAULT_SETTINGS.timezone,
-    appLock: data.appLock && typeof data.appLock === "object" ? data.appLock : DEFAULT_SETTINGS.appLock
+    appLock: data.appLock && typeof data.appLock === "object" ? data.appLock : DEFAULT_SETTINGS.appLock,
+    autoBusTracking: normalizeAutoBusTracking(
+      data.autoBusTracking && typeof data.autoBusTracking === "object"
+        ? (data.autoBusTracking as Record<string, unknown>)
+        : undefined
+    )
   };
 }
 
@@ -98,6 +116,7 @@ export async function PATCH(req: Request) {
       },
       { merge: true }
     );
+    invalidateSchoolSettingsCache();
 
     const role = (await resolveRole(auth)) ?? "unknown";
     const updatedKeys = Object.keys(parsed);

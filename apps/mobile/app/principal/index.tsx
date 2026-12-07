@@ -24,8 +24,10 @@ import { dateLabel, greeting, initials } from "@/features/teacher/hooks";
 const QUICK_ACTIONS = [
   { key: "staff", icon: "groups" as const, label: "Staff", href: "/principal/staff", tone: "info" as const },
   { key: "approvals", icon: "fact-check" as const, label: "Approvals", href: "/principal/approvals", tone: "warn" as const },
-  { key: "attendance", icon: "how-to-reg" as const, label: "Attendance", href: "/principal/staff", tone: "ok" as const },
-  { key: "profile", icon: "person-outline" as const, label: "Profile", href: "/principal/profile", tone: "info" as const }
+  { key: "holidays", icon: "event" as const, label: "Holidays", href: "/principal/holidays", tone: "warn" as const },
+  { key: "transport", icon: "directions-bus" as const, label: "Live Buses", href: "/principal/transport", tone: "ok" as const },
+  { key: "exams", icon: "school" as const, label: "Exams", href: "/principal/exams", tone: "info" as const },
+  { key: "tasks", icon: "task-alt" as const, label: "Tasks", href: "/principal/tasks", tone: "ok" as const }
 ];
 
 export default function PrincipalHomeRoute() {

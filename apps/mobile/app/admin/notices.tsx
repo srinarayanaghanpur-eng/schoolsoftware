@@ -5,7 +5,7 @@
 import React, { useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import {
-  BottomSheet, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow, SkeletonPage,
+  BottomSheet, ConfirmDialog, DSText, EmptyState, ErrorState, FilterChips, Icon, ListRow, SkeletonPage,
   PageTitle, PillButton, PressableScale, TextField, TonalTile, useToast
 } from "@/design-system/components";
 import { space } from "@/design-system/tokens";
@@ -24,7 +24,26 @@ const CATEGORIES = [
   { label: "Emergency", value: "emergency" }
 ];
 
-const AUDIENCES = ["Everyone", "Parents", "Teachers"];
+const AUDIENCES = ["Everyone", "Staff", "Teachers", "Drivers", "Accountant", "Parents"];
+
+function audienceRolesForLabel(label: string): string[] {
+  if (label === "Parents") return ["parent"];
+  if (label === "Teachers") return ["teacher"];
+  if (label === "Drivers") return ["driver"];
+  if (label === "Accountant") return ["accountant"];
+  if (label === "Staff") return ["teacher", "driver", "accountant"];
+  return [];
+}
+
+function audienceLabelForRoles(roles: string[]): string {
+  const lower = roles.map((r) => r.toLowerCase());
+  if (lower.includes("teacher") && lower.includes("driver")) return "Staff";
+  if (lower.includes("parent")) return "Parents";
+  if (lower.includes("driver")) return "Drivers";
+  if (lower.includes("accountant")) return "Accountant";
+  if (lower.includes("teacher")) return "Teachers";
+  return "Everyone";
+}
 
 export default function AdminNoticesRoute() {
   return (
@@ -77,12 +96,12 @@ export function NoticesScreen() {
     setTitle(notice.title ?? "");
     setBody(notice.body ?? "");
     setCategory(notice.category ?? "school");
-    const roles = notice.audienceRoles ?? [];
-    setAudience(roles.includes("parent") ? "Parents" : roles.includes("teacher") ? "Teachers" : "Everyone");
+    setAudience(audienceLabelForRoles(notice.audienceRoles ?? []));
     setFormOpen(true);
   };
 
   const submit = async () => {
+    if (saving) return;
     if (!title.trim() || !body.trim()) {
       toast.show("Enter a notice title and message.");
       return;
@@ -93,7 +112,7 @@ export function NoticesScreen() {
         title: title.trim(),
         body: body.trim(),
         category: category as "school" | "branch" | "class" | "holiday" | "exam" | "event" | "fee" | "emergency",
-        audienceRoles: audience === "Parents" ? ["parent"] : audience === "Teachers" ? ["teacher"] : [],
+        audienceRoles: audienceRolesForLabel(audience),
         channels: ["app" as const]
       };
       if (editing) await updateNotice(editing.id, input);
@@ -216,6 +235,7 @@ export function NoticesScreen() {
             block
             bg={t.blue}
             fg="#FFFFFF"
+            disabled={saving}
             onPress={() => { if (!saving) void submit(); }}
           />
           {editing ? (
@@ -224,29 +244,27 @@ export function NoticesScreen() {
               block
               bg={t.badBg}
               fg={t.bad}
-              onPress={() => setDeleting(editing)}
+              onPress={() => {
+                const target = editing;
+                setFormOpen(false);
+                setEditing(null);
+                setDeleting(target);
+              }}
             />
           ) : null}
         </View>
       </BottomSheet>
 
-      <BottomSheet
+      <ConfirmDialog
         visible={Boolean(deleting)}
         title="Delete notice?"
-        onClose={() => setDeleting(null)}
-      >
-        <DSText variant="label">
-          {deleting ? `“${deleting.title ?? "Untitled notice"}” will be removed for everyone.` : ""}
-        </DSText>
-        <View style={styles.decisionRow}>
-          <View style={{ flex: 1 }}>
-            <PillButton label="Keep" block onPress={() => setDeleting(null)} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <PillButton label="Delete" block bg={t.bad} fg="#FFFFFF" onPress={() => void confirmDelete()} />
-          </View>
-        </View>
-      </BottomSheet>
+        message={deleting ? `“${deleting.title ?? "Untitled notice"}” will be removed for everyone.` : ""}
+        confirmLabel="Delete"
+        cancelLabel="Keep"
+        icon="delete-outline"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => { void confirmDelete(); }}
+      />
     </>
   );
 }

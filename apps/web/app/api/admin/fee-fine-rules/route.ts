@@ -4,6 +4,7 @@ import { enforceBodyLimit, errorMessage, json, requirePermission, serializeDoc }
 import { feeFineRuleSchema } from "@/lib/feeFineRules";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { getSchoolId } from "@/lib/schoolScope";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "fee_fine_rules";
 
@@ -39,6 +40,13 @@ export async function POST(req: Request) {
       createdBy: auth.uid,
       createdAt: now,
       updatedAt: now
+    });
+    await notifyManagementUpdate({
+      title: "Fee Fine Rule Created",
+      body: `${parsed.name} (${parsed.fineType})`,
+      category: "fees",
+      soundType: "update",
+      routeSuffix: "/finance"
     });
     return json({ ok: true, id: ref.id });
   } catch (error) {

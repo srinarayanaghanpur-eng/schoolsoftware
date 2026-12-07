@@ -81,6 +81,19 @@ export const faceAttendancePayloadSchema = mobileAttendancePayloadSchema.extend(
   livenessScore: z.number().min(0).max(1).optional()
 });
 
+export const salaryRulesSchema = z.object({
+  lateDeductionMode: z.enum(["none", "half_day", "fixed", "after_3_lates_one_day"]).optional(),
+  fixedLateDeductionAmount: z.number().finite().min(0).optional(),
+  afterLateCountDeductDays: z.number().int().min(1).max(30).optional(),
+  manualDeductionDefault: z.number().finite().min(0).optional(),
+  bonusDefault: z.number().finite().min(0).optional(),
+  payrollCalculationMode: z.enum(["standard_monthly", "elapsed_till_date"]).optional(),
+  deductOnlyMarkedAbsent: z.boolean().optional(),
+  blockPaidClWhenZeroPresent: z.boolean().optional(),
+  sandwichLeaveRule: z.boolean().optional(),
+  lateDeductionEnabled: z.boolean().optional()
+});
+
 export const academicYearCreateSchema = z.object({
   name: z.string().trim().min(4), // e.g. "2026-27"
   startDate: z.string().trim().min(8),
@@ -500,7 +513,7 @@ export const parentMessageTypeSchema = z.enum(["enquiry", "support_ticket", "com
 export const parentMessageStatusSchema = z.enum(["open", "in_progress", "resolved"]);
 
 export const parentMessageCreateSchema = z.object({
-  parentUid: z.string().trim().min(1),
+  parentUid: z.string().trim().optional(),
   studentId: z.string().trim().min(1),
   type: parentMessageTypeSchema,
   subject: z.string().trim().min(1, "Subject is required"),

@@ -14,7 +14,9 @@ function dateRange(startDate: string, endDate: string) {
 
 type LeaveRequestDoc = {
   teacherId?: string;
+  teacherUid?: string;
   teacherName?: string;
+  staffRole?: string;
   startDate?: string;
   endDate?: string;
   reason?: string;
@@ -33,7 +35,15 @@ export async function reviewLeaveRequest(
   status: "approved" | "rejected",
   adminNote: string,
   reviewerUid: string
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{
+  ok: boolean;
+  error?: string;
+  teacherUid?: string;
+  teacherName?: string;
+  staffRole?: string;
+  startDate?: string;
+  endDate?: string;
+}> {
   const requestRef = db.collection("leave_requests").doc(requestId);
   const requestSnapshot = await requestRef.get();
   if (!requestSnapshot.exists) {
@@ -58,7 +68,7 @@ export async function reviewLeaveRequest(
     { merge: true }
   );
 
-  if (status === "approved" && request.teacherId && request.startDate && request.endDate) {
+  if (status === "approved" && request.staffRole !== "driver" && request.teacherId && request.startDate && request.endDate) {
     for (const date of dateRange(request.startDate, request.endDate)) {
       const attendanceId = createAttendanceDocumentId(request.teacherId, date);
       const attendanceRef = db.collection("attendance").doc(attendanceId);
@@ -108,5 +118,26 @@ export async function reviewLeaveRequest(
   });
 
   await batch.commit();
-  return { ok: true };
+
+  let teacherUid = typeof request.teacherUid === "string" ? request.teacherUid.trim() : "";
+  if (!teacherUid && request.teacherId) {
+    try {
+      const teacherSnap = await db.collection("teachers").doc(request.teacherId).get();
+      const rawUid = (teacherSnap.data() as Record<string, unknown> | undefined)?.uid;
+      if (typeof rawUid === "string" && rawUid.trim()) {
+        teacherUid = rawUid.trim();
+      }
+    } catch {
+      // Non-critical lookup used for push delivery only.
+    }
+  }
+
+  return {
+    ok: true,
+    teacherUid: teacherUid || undefined,
+    teacherName: request.teacherName,
+    staffRole: request.staffRole,
+    startDate: request.startDate,
+    endDate: request.endDate
+  };
 }

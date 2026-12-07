@@ -29,6 +29,8 @@ export async function GET(req: Request) {
         email: typeof data.email === "string" ? data.email : undefined,
         employeeId: typeof data.employeeId === "string" ? data.employeeId : undefined,
         internalEmail: typeof data.internalEmail === "string" ? data.internalEmail : undefined,
+        teacherId: typeof data.teacherId === "string" ? data.teacherId : undefined,
+        biometricUserId: typeof data.biometricUserId === "string" ? data.biometricUserId : undefined,
         status: typeof data.status === "string" ? data.status : "active",
         role,
         studentIds

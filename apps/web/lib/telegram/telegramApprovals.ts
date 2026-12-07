@@ -8,6 +8,7 @@ import { decideChangeRequest } from "@/lib/changeApprovals";
 import { decideConcessionRequest } from "@/lib/concessionApproval";
 import { reviewLeaveRequest } from "@/lib/leaveReview";
 import { decidePayrollAccessRequest, expireStalePayrollAccessRequests, type PayrollAccessRequest } from "@/lib/payrollAccess";
+import { notifyManagementUpdate, sendPushToUsers } from "@/lib/push/sendPush";
 import { roleHasPermission } from "@/lib/rbacAdmin";
 import { matchAuthorizedTelegramMapping } from "./telegramAuth";
 import { normalizeAlertCategory, syncTelegramApprovalCards } from "./telegramBot";
@@ -569,6 +570,24 @@ export async function decideTelegramApproval(params: {
       }
     });
     const title = `Leave Request (${String(data.teacherName || data.employeeId || "Staff")})`;
+    const dateSummary =
+      reviewRes.startDate && reviewRes.endDate ? ` (${reviewRes.startDate} to ${reviewRes.endDate})` : "";
+    if (reviewRes.teacherUid) {
+      await sendPushToUsers([reviewRes.teacherUid], {
+        title: `Leave ${decision === "approved" ? "Approved" : "Rejected"}`,
+        body: `Your leave request${dateSummary} was ${decision}.`,
+        category: "approval",
+        soundType: "alert",
+        route: reviewRes.staffRole === "driver" ? "/driver/logs" : "/teacher/leaves"
+      });
+    }
+    await notifyManagementUpdate({
+      title: `Leave ${decision === "approved" ? "Approved" : "Rejected"}`,
+      body: `${title}${dateSummary} was ${decision}.`,
+      category: "approval",
+      soundType: "update",
+      routeSuffix: "/approvals"
+    });
     return { ok: true, title, message: `${title} ${decision}.` };
   }
 

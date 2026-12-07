@@ -1,4 +1,4 @@
-import { ref, uploadBytes } from "firebase/storage";
+import { deleteObject, ref, uploadBytes } from "firebase/storage";
 import { storage } from "./firebase";
 
 /**
@@ -20,4 +20,10 @@ export async function uploadAttendanceSelfie(
     contentType: blob.type || "image/jpeg"
   });
   return storagePath;
+}
+
+/** Best-effort cleanup when a just-uploaded selfie belongs to a rejected request. */
+export async function deleteAttendanceSelfie(storagePath?: string): Promise<void> {
+  if (!storagePath || !storagePath.startsWith("attendance-selfies/")) return;
+  await deleteObject(ref(storage, storagePath)).catch(() => undefined);
 }

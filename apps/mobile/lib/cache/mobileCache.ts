@@ -28,6 +28,7 @@ function devLog(message: string, error?: unknown): void {
 
 export class MobileCache {
   private prefix = `${BASE_PREFIX}${ANON_OWNER}:`;
+  private ownerGeneration = 0;
   private ttl: number; // milliseconds
   /**
    * In-memory index of this namespace's keys. Storage scans (getAllKeys)
@@ -48,9 +49,13 @@ export class MobileCache {
    */
   async setOwner(uid: string | null): Promise<void> {
     try {
-      this.prefix = `${BASE_PREFIX}${uid || ANON_OWNER}:`;
+      const generation = ++this.ownerGeneration;
+      const targetPrefix = `${BASE_PREFIX}${uid || ANON_OWNER}:`;
+      this.prefix = targetPrefix;
       this.knownKeys.clear();
+      // Scan in background so cold-start session hydration doesn't wait on getAllKeys.
       const allKeys = await AsyncStorage.getAllKeys();
+      if (generation !== this.ownerGeneration) return;
       const legacy = allKeys.filter(
         (key) => key.startsWith(BASE_PREFIX) && key.split(':').length === 2
       );
@@ -58,8 +63,8 @@ export class MobileCache {
         await AsyncStorage.multiRemove(legacy);
       }
       for (const key of allKeys) {
-        if (key.startsWith(this.prefix)) {
-          this.knownKeys.add(key.replace(this.prefix, ''));
+        if (key.startsWith(targetPrefix)) {
+          this.knownKeys.add(key.replace(targetPrefix, ''));
         }
       }
       if (this.knownKeys.size > MAX_ENTRIES_PER_NAMESPACE) {
@@ -79,6 +84,8 @@ export class MobileCache {
    */
   async set<T>(key: string, data: T, ttlMinutes?: number): Promise<void> {
     try {
+      const prefix = this.prefix;
+      const generation = this.ownerGeneration;
       const expiresAt =
         Date.now() + (ttlMinutes !== undefined ? ttlMinutes * 60 * 1000 : this.ttl);
       const entry: CacheEntry<T> = {
@@ -88,9 +95,10 @@ export class MobileCache {
       };
 
       await AsyncStorage.setItem(
-        `${this.prefix}${key}`,
+        `${prefix}${key}`,
         JSON.stringify(entry)
       );
+      if (generation !== this.ownerGeneration) return;
       // Fast path: re-writing a known key never changes the count, so the
       // expensive cap scan runs only when a NEW key may push us over the cap.
       if (!this.knownKeys.has(key)) {
@@ -106,11 +114,28 @@ export class MobileCache {
   }
 
   /**
+   * Read a cached value along with whether its TTL has expired (stale-while-revalidate).
+   */
+  async getStale<T>(key: string): Promise<{ data: T; expired: boolean } | null> {
+    try {
+      const prefix = this.prefix;
+      const cached = await AsyncStorage.getItem(`${prefix}${key}`);
+      if (!cached) return null;
+      const entry: CacheEntry<T> = JSON.parse(cached);
+      return { data: entry.data, expired: Date.now() > entry.expiresAt };
+    } catch (error) {
+      devLog('[MobileCache] Failed to getStale:', error);
+      return null;
+    }
+  }
+
+  /**
    * Get cached value (auto-deletes if expired)
    */
   async get<T>(key: string): Promise<T | null> {
     try {
-      const cached = await AsyncStorage.getItem(`${this.prefix}${key}`);
+      const prefix = this.prefix;
+      const cached = await AsyncStorage.getItem(`${prefix}${key}`);
 
       if (!cached) {
         return null;
@@ -120,7 +145,11 @@ export class MobileCache {
 
       // Check if expired
       if (Date.now() > entry.expiresAt) {
-        await this.delete(key);
+        if (prefix === this.prefix) {
+          await this.delete(key);
+        } else {
+          await AsyncStorage.removeItem(`${prefix}${key}`);
+        }
         return null;
       }
 
@@ -163,12 +192,14 @@ export class MobileCache {
    */
   async clearAllNamespaces(): Promise<void> {
     try {
+      this.ownerGeneration += 1;
+      this.prefix = `${BASE_PREFIX}${ANON_OWNER}:`;
+      this.knownKeys.clear();
       const allKeys = await AsyncStorage.getAllKeys();
       const cacheKeys = allKeys.filter((key) => key.startsWith(BASE_PREFIX));
       if (cacheKeys.length > 0) {
         await AsyncStorage.multiRemove(cacheKeys);
       }
-      this.knownKeys.clear();
     } catch (error) {
       devLog('[MobileCache] Failed to clear all namespaces:', error);
     }

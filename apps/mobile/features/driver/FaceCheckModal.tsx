@@ -100,7 +100,7 @@ export function FaceCheckModal({
   const scanY = scan.interpolate({ inputRange: [0, 1], outputRange: [8, 252] });
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={busy ? () => undefined : onClose} statusBarTranslucent>
       <View
         style={{
           flex: 1,
@@ -125,7 +125,7 @@ export function FaceCheckModal({
               height: 300,
               borderRadius: radius.lg,
               overflow: "hidden",
-              backgroundColor: t.ink,
+              backgroundColor: "#0B0F22",
               alignItems: "center",
               justifyContent: "center"
             }}
@@ -181,17 +181,17 @@ export function FaceCheckModal({
                         justifyContent: "center"
                       }}
                     >
-                      <Icon name="check" size={38} tint={t.card} />
+                      <Icon name="check" size={38} tint="#FFFFFF" />
                     </View>
-                    <DSText variant="title" tint={t.card}>Face matched</DSText>
-                    <DSText variant="label" tint="rgba(255,255,255,0.82)">Demo confidence 98.4%</DSText>
+                    <DSText variant="title" tint="#FFFFFF">Face matched</DSText>
+                    <DSText variant="label" tint="rgba(255,255,255,0.82)">On-device preview check</DSText>
                   </View>
                 ) : null}
               </>
             ) : (
               <View style={{ alignItems: "center", gap: space.md, padding: space.xl }}>
-                <Icon name="no-photography" size={42} tint={t.card} />
-                <DSText variant="bodyMedium" tint={t.card} style={{ textAlign: "center" }}>
+                <Icon name="no-photography" size={42} tint="#FFFFFF" />
+                <DSText variant="bodyMedium" tint="#FFFFFF" style={{ textAlign: "center" }}>
                   Camera permission is required for driver face attendance.
                 </DSText>
                 <PillButton label="Allow camera" onPress={() => { void requestPermission(); }} />
@@ -206,7 +206,7 @@ export function FaceCheckModal({
 
           <View style={{ flexDirection: "row", gap: space.sm }}>
             <View style={{ flex: 1 }}>
-              <PillButton label="Cancel" block bg={t.card} fg={t.mute} onPress={onClose} />
+              <PillButton label="Cancel" block bg={t.card} fg={t.mute} disabled={busy} onPress={onClose} />
             </View>
             <View style={{ flex: 1 }}>
               {!permission?.granted ? (

@@ -44,11 +44,16 @@ const createSettings = (): SchoolSettings => ({
   schoolStartTime: "09:00",
   graceMinutes: 10,
   salaryRules: {
-    lateDeductionMode: "none",
+    lateDeductionMode: "after_3_lates_one_day",
     fixedLateDeductionAmount: 0,
     afterLateCountDeductDays: 3,
     manualDeductionDefault: 0,
     bonusDefault: 0,
+    payrollCalculationMode: "elapsed_till_date",
+    deductOnlyMarkedAbsent: false,
+    blockPaidClWhenZeroPresent: false,
+    sandwichLeaveRule: false,
+    lateDeductionEnabled: true,
   },
   timezone: "Asia/Kolkata",
 });
@@ -517,6 +522,129 @@ runTest("every 3 lates deduct one day at the daily rate", () => {
   const totals = getSalarySafetyTotals(calculated);
   assertMoney(totals.lateDeduction, expectedDailyRate, "safety totals include late deduction");
   assert.equal(totals.lateDeductionDays, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Default Standard Monthly + Unmarked Separation + Zero-Present CL Guard
+// ---------------------------------------------------------------------------
+
+function createDefaultPayrollSettings(
+  overrides?: Partial<SchoolSettings["salaryRules"]>
+): SchoolSettings {
+  return {
+    ...createSettings(),
+    salaryRules: {
+      lateDeductionMode: "after_3_lates_one_day",
+      fixedLateDeductionAmount: 100,
+      afterLateCountDeductDays: 3,
+      manualDeductionDefault: 0,
+      bonusDefault: 0,
+      payrollCalculationMode: "standard_monthly",
+      deductOnlyMarkedAbsent: true,
+      blockPaidClWhenZeroPresent: true,
+      sandwichLeaveRule: false,
+      lateDeductionEnabled: true,
+      ...overrides,
+    },
+  };
+}
+
+runTest("unmarked working days do not deduct salary or count as absent", () => {
+  const report = calculateMonthlySalary({
+    teacher: createTeacher({ baseSalary: 6000 }),
+    records: [],
+    holidays: [],
+    month: "2026-12",
+    settings: createDefaultPayrollSettings(),
+    payrollFinalized: false,
+    calculationDate: "2026-12-05T12:00:00+05:30",
+  });
+  assert.equal(report.presentDays, 0);
+  assert.equal(report.unmarkedDays, report.workingDaysElapsed);
+  assert.equal(report.unpaidAbsentDays, 0);
+  assert.equal(report.absentDays, 0);
+  assertMoney(report.salaryDeduction, 0, "no fake deductions on unmarked days");
+  assertMoney(report.netPayable, 6000, "full monthly base salary preserved");
+});
+
+runTest("Option A standard monthly math: 6000 - 4 marked absents = 5076.92 (on 26 working days)", () => {
+  const decDates = workingDates("2026-12", [holiday("2026-12-25")]); // 31 - 4 Sundays - 1 holiday = 26 working days
+  const report = calculateMonthlySalary({
+    teacher: createTeacher({ baseSalary: 6000 }),
+    records: decDates.slice(0, 4).map((d) => attendance(d, { status: "absent", checkInTime: undefined })),
+    holidays: [holiday("2026-12-25")],
+    month: "2026-12",
+    settings: createDefaultPayrollSettings({ blockPaidClWhenZeroPresent: false }),
+    payrollFinalized: false,
+    calculationDate: decDates[4] + "T12:00:00+05:30",
+  });
+  assert.equal(report.totalWorkingDaysInMonth, 26);
+  assert.equal(report.unpaidAbsentDays, 4);
+  assert.equal(report.unmarkedDays, 1);
+  assertMoney(report.perDaySalary, 230.77, "6000 / 26 daily rate");
+  assertMoney(report.salaryDeduction, 923.08, "4 absent days deduction");
+  assertMoney(report.netPayable, 5076.92, "6000 - 923.08 = 5076.92");
+});
+
+runTest("blockPaidClWhenZeroPresent treats CL as unpaid when presentDays === 0", () => {
+  const decDates = workingDates("2026-12", [holiday("2026-12-25")]);
+  const report = calculateMonthlySalary({
+    teacher: createTeacher({ baseSalary: 6000 }),
+    records: decDates.slice(0, 4).map((d) => attendance(d, { status: "absent", checkInTime: undefined })),
+    leaveRequests: [leave(decDates[4])],
+    holidays: [holiday("2026-12-25")],
+    month: "2026-12",
+    settings: createDefaultPayrollSettings({ blockPaidClWhenZeroPresent: true }),
+    payrollFinalized: false,
+    calculationDate: decDates[4] + "T12:00:00+05:30",
+  });
+  assert.equal(report.presentDays, 0);
+  assert.equal(report.approvedLeaveCLDays, 1);
+  assert.equal(report.approvedPaidCLDays, 0);
+  assert.equal(report.excessCLDays, 1);
+  assert.equal(report.unpaidAbsentDays, 5);
+  assertMoney(report.salaryDeduction, 1153.85, "5 unpaid days");
+  assertMoney(report.netPayable, 4846.15, "no pay for CL with 0 present days");
+});
+
+runTest("sandwichLeaveRule converts CL adjacent to marked absent to unpaid", () => {
+  const dates = workingDates();
+  const report = calculateMonthlySalary({
+    teacher: createTeacher({ baseSalary: 27000 }),
+    records: [
+      attendance(dates[0], { status: "present" }),
+      attendance(dates[1], { status: "absent", checkInTime: undefined }),
+    ],
+    leaveRequests: [leave(dates[2])],
+    holidays: [],
+    month: TEST_MONTH,
+    settings: createDefaultPayrollSettings({ sandwichLeaveRule: true }),
+    payrollFinalized: false,
+    calculationDate: dates[3] + "T12:00:00+05:30",
+  });
+  assert.equal(report.presentDays, 1);
+  assert.equal(report.approvedPaidCLDays, 0);
+  assert.equal(report.unpaidAbsentDays, 2);
+});
+
+runTest("unpaidAbsentDays is capped at totalWorkingDaysInMonth (fixes A:31 on 26-day month)", () => {
+  const fixed = normalizeSalaryReport({
+    teacherId: "STF001",
+    teacherName: "Naveed",
+    month: "2026-07",
+    baseSalary: 15000,
+    totalWorkingDaysInMonth: 26,
+    workingDaysElapsed: 31,
+    presentDays: 0,
+    approvedPaidCLDays: 0,
+    unpaidAbsentDays: 31,
+    absentDays: 31
+  } as Parameters<typeof normalizeSalaryReport>[0]);
+  assert.equal(fixed.workingDaysElapsed, 26);
+  assert.equal(fixed.unpaidAbsentDays, 26);
+  assert.equal(fixed.absentDays, 26);
+  assert.equal(fixed.salaryStatus, "Ready");
+  assertMoney(fixed.netPayable, 0, "capped at 0");
 });
 
 console.log("All salary calculation tests passed.");

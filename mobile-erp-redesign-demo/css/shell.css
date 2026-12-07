@@ -1,0 +1,541 @@
+/* ==========================================================================
+   Prototype Workbench, Android Device Frame & Persistent App Shell
+   ========================================================================== */
+
+.workbench {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  background: var(--stage-bg);
+  color: var(--stage-ink);
+}
+
+/* Left Desktop Control Rail */
+.wb-rail {
+  background: var(--stage-panel);
+  border-right: 1px solid var(--stage-border);
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.wb-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--stage-border);
+}
+
+.wb-brand-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.wb-brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.wb-brand-sub {
+  font-size: 11px;
+  color: var(--stage-mute);
+}
+
+.wb-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-block-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--stage-mute);
+}
+
+.wb-role-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.wb-role-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--stage-border);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+
+.wb-role-btn:hover {
+  border-color: var(--brand);
+}
+
+.wb-role-btn.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+
+.wb-role-name {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.wb-role-id {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  opacity: 0.72;
+}
+
+.wb-controls-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--stage-border);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  transition: all 0.15s;
+}
+
+.wb-chip:hover {
+  border-color: var(--brand);
+}
+
+.wb-chip.on {
+  background: var(--surface-tint);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.wb-route-box {
+  background: var(--surface);
+  border: 1px solid var(--stage-border);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-route-path {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--brand);
+  word-break: break-all;
+}
+
+.wb-quick-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 185px;
+  overflow-y: auto;
+}
+
+.wb-route-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.wb-route-link:hover {
+  background: var(--surface-2);
+}
+
+.wb-route-link.active {
+  background: var(--surface-tint);
+  color: var(--brand);
+  font-weight: 650;
+}
+
+.wb-route-link span:last-child {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mute);
+}
+
+/* Right Stage & Device Frame */
+.wb-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 24px;
+  min-height: 100vh;
+}
+
+.device-shell {
+  width: 390px;
+  max-width: 100%;
+  height: min(844px, calc(100vh - 40px));
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 28px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-device);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: width 0.22s var(--ease);
+}
+
+.device-shell.w-360 { width: 360px; }
+.device-shell.w-390 { width: 390px; }
+.device-shell.w-428 { width: 428px; }
+
+/* Simulated Android Status Bar */
+.android-status {
+  height: 28px;
+  padding: 0 18px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: var(--ink);
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.android-status.dark-bar {
+  background: var(--ledger-bg);
+  color: var(--ledger-ink);
+}
+
+.android-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Inside-Device App Root */
+.app-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* Persistent Top Workspace Header */
+.app-header {
+  height: 54px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  z-index: 15;
+}
+
+.app-header-back {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.app-header-back:hover {
+  background: var(--border);
+}
+
+.app-header-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.app-header-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-header-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.app-header-role {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mute);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.app-header-role-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid transparent;
+  position: relative;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.icon-btn:hover {
+  background: var(--surface-2);
+}
+
+.icon-btn.bordered {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.icon-btn-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bad);
+  border: 1.5px solid var(--surface);
+}
+
+/* Offline Banner */
+.offline-strip {
+  background: var(--ink);
+  color: var(--bg);
+  padding: 6px 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Scrollable Screen Body */
+.app-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.screen-pad {
+  padding: 14px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Bottom Architectural Dock */
+.bottom-dock {
+  height: 62px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  flex-shrink: 0;
+  z-index: 15;
+}
+
+.dock-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--mute);
+  position: relative;
+  padding: 6px 2px;
+  transition: color 0.15s;
+}
+
+.dock-tab::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 22%;
+  right: 22%;
+  height: 2px;
+  background: transparent;
+  border-radius: 0 0 2px 2px;
+  transition: background 0.15s;
+}
+
+.dock-tab.active {
+  color: var(--brand);
+}
+
+.dock-tab.active::before {
+  background: var(--brand);
+}
+
+.dock-icon-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dock-badge {
+  position: absolute;
+  top: -4px;
+  right: -9px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bad);
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Global Toast inside Device */
+.toast-host {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  z-index: 90;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.toast-pill {
+  background: var(--ink);
+  color: var(--bg);
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+  max-width: 100%;
+  animation: fadeInSlide 0.18s var(--ease);
+}
+
+/* Mobile-First Responsive Collapse (< 880px hides desktop rail into top compact bar) */
+.mobile-bar {
+  display: none;
+}
+
+@media (max-width: 880px) {
+  .workbench {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .wb-rail {
+    display: none;
+  }
+
+  .mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--stage-panel);
+    border-bottom: 1px solid var(--stage-border);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .wb-stage {
+    padding: 12px;
+    min-height: calc(100vh - 50px);
+  }
+
+  .device-shell {
+    height: min(820px, calc(100vh - 74px));
+  }
+}
+
+@media (max-width: 460px) {
+  .wb-stage {
+    padding: 0;
+  }
+
+  .device-shell {
+    width: 100% !important;
+    height: calc(100dvh - 46px);
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+}

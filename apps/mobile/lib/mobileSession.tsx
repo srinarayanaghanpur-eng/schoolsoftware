@@ -5,10 +5,14 @@ import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/
 import { ROLE_LABELS, type Role, isValidRole } from "@sri-narayana/shared";
 import { auth, db } from "@/lib/firebase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { clearApiCaches } from "@/lib/api";
+import { clearCachedAppLock } from "@/lib/appLock";
 import { clearMobileAuthStorage, REMEMBER_CHOICE_KEY } from "@/lib/authStorage";
 import { mobileCache } from "@/lib/cache/mobileCache";
+import { clearDriverTrackingState } from "@/features/driver/DriverDemoContext";
 import { ensurePushRegistration, unregisterPushToken } from "@/lib/pushNotifications";
 import { dashboardPathForRole } from "@/lib/roleRouting";
+import { clearPortalConfigCache } from "@/lib/usePortalConfig";
 
 export type MobileAuthStatus = "checking" | "unauthenticated" | "authenticated" | "error";
 
@@ -166,6 +170,9 @@ export function MobileSessionProvider({ children }: { children: React.ReactNode 
       setStatus("unauthenticated");
       // No signed-in user: wipe every cache namespace so the next
       // account on this device cannot read the previous one's data.
+      clearApiCaches();
+      clearPortalConfigCache();
+      void clearCachedAppLock();
       void clearCachedProfile(lastUidRef.current);
       lastUidRef.current = null;
       void mobileCache.clearAllNamespaces();
@@ -176,12 +183,10 @@ export function MobileSessionProvider({ children }: { children: React.ReactNode 
     setError(null);
 
     // Show the last verified profile immediately, then revalidate in the
-    // background. This removes the Firestore round-trip from cold-start
-    // blocking while still catching role/status changes.
-    const [cached] = await Promise.all([
-      readCachedProfile(nextUser.uid),
-      mobileCache.setOwner(nextUser.uid)
-    ]);
+    // background. Also kick off cache owner setup without stalling boot on
+    // AsyncStorage.getAllKeys().
+    void mobileCache.setOwner(nextUser.uid);
+    const cached = await readCachedProfile(nextUser.uid);
     if (currentRun !== getRun()) return;
     if (cached) {
       setProfile(cached);
@@ -203,7 +208,19 @@ export function MobileSessionProvider({ children }: { children: React.ReactNode 
       }, 1500);
     } catch (err) {
       if (currentRun !== getRun()) return;
+      const code = (err as { code?: unknown })?.code;
       const message = err instanceof Error ? err.message : "Unable to verify your session.";
+      const transientOffline =
+        code === "unavailable" ||
+        code === "deadline-exceeded" ||
+        /offline|unavailable|network|timed out|failed to fetch/i.test(message);
+      // Offline cold start: keep verified cached profile instead of kicking
+      // out teachers/drivers in cellular dead zones.
+      if (cached && transientOffline) {
+        setProfile(cached);
+        setStatus("authenticated");
+        return;
+      }
       setProfile(null);
       setError(message);
       retainedErrorRef.current = message;
@@ -252,6 +269,8 @@ export function MobileSessionProvider({ children }: { children: React.ReactNode 
     setProfile(null);
     setError(null);
     setStatus("unauthenticated");
+    clearApiCaches();
+    clearPortalConfigCache();
 
     if (auth.currentUser) {
       // Unregister while the token is still valid, but never block logout.
@@ -259,7 +278,9 @@ export function MobileSessionProvider({ children }: { children: React.ReactNode 
       await withTimeout(signOut(auth), 5000);
     }
     await Promise.allSettled([
+      clearDriverTrackingState(),
       clearMobileAuthStorage(),
+      clearCachedAppLock(),
       clearCachedProfile(uid),
       mobileCache.clearAllNamespaces()
     ]);

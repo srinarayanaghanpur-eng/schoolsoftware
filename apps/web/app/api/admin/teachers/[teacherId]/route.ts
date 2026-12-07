@@ -4,6 +4,7 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin, requirePermission, resolveRole, invalidateRoleCache, json } from "@/lib/apiUtils";
 import { writeAuditLog } from "@/lib/auditLog";
 import { assertEmployeeIdAvailable, buildTeacherAuthProfile, serializeTeacherDoc } from "@/lib/teacherAdmin";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 function isLateDeductionMode(value: unknown): value is LateDeductionMode {
   return value === "none" || value === "half_day" || value === "fixed" || value === "after_3_lates_one_day";
@@ -158,6 +159,9 @@ export async function PATCH(req: Request, { params }: { params: { teacherId: str
       )
     ]);
 
+    invalidateServerCache("admin:teachers-directory");
+    invalidateServerCache("admin:staff-directory");
+
     // Construct response from written data instead of reading again
     return json({
       ok: true,
@@ -198,6 +202,8 @@ export async function DELETE(req: Request, { params }: { params: { teacherId: st
       await db.collection("users").doc(uid).delete().catch(() => undefined);
       await adminAuth().deleteUser(uid).catch(() => undefined);
     }
+    invalidateServerCache("admin:teachers-directory");
+    invalidateServerCache("admin:staff-directory");
     // Destructive op — record who removed which staff member.
     try {
       await writeAuditLog({

@@ -31,6 +31,7 @@ import {
   buildQueuedPayload,
   capQueue,
   classifySubmitFailure,
+  newUuid,
   OFFLINE_QUEUE_CAP,
   type QueuedAttempt
 } from "@/lib/offlineQueue";
@@ -106,6 +107,7 @@ export function useFaceAttendance() {
   const [state, setState] = useState<FaceState>(INITIAL);
   const submittingRef = useRef(false);
   const galleryRef = useRef<FaceGallery | null>(null);
+  const drainPromiseRef = useRef<Promise<{ synced: number; rejected: string[] }> | null>(null);
 
   const load = useCallback(async () => {
     setState((current) => ({ ...current, loading: true, error: null }));
@@ -176,58 +178,65 @@ export function useFaceAttendance() {
 
   useEffect(() => {
     void load();
-    // The pending count is separate from the live config fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load, ownerId]);
 
   const drainQueue = useCallback(async () => {
-    const queue = await loadQueue(ownerId);
-    if (queue.length === 0) {
-      setState((current) =>
-        current.pending === 0 && !current.syncing
-          ? current
-          : { ...current, pending: 0, syncing: false }
-      );
-      return { synced: 0, rejected: [] as string[] };
-    }
-
-    setState((current) => ({ ...current, syncing: true }));
-    const remaining: QueuedAttempt[] = [];
-    const rejected: string[] = [];
-    let stopped = false;
-
-    for (const item of queue) {
-      if (stopped) {
-        remaining.push(item);
-        continue;
+    if (drainPromiseRef.current) return drainPromiseRef.current;
+    const run = (async () => {
+      const queue = await loadQueue(ownerId);
+      if (queue.length === 0) {
+        setState((current) =>
+          current.pending === 0 && !current.syncing
+            ? current
+            : { ...current, pending: 0, syncing: false }
+        );
+        return { synced: 0, rejected: [] as string[] };
       }
-      try {
-        await postFaceAttendance(buildQueuedPayload(item), {
-          clientRequestId: item.clientRequestId,
-          capturedAt: item.capturedAt
-        });
-      } catch (error) {
-        const status = error instanceof AttendanceSubmitError ? error.status : undefined;
-        if (classifySubmitFailure(status) === "definitive") {
-          rejected.push(error instanceof Error ? error.message : "Rejected by server.");
+
+      setState((current) => ({ ...current, syncing: true }));
+      const remaining: QueuedAttempt[] = [];
+      const rejected: string[] = [];
+      let stopped = false;
+
+      for (const item of queue) {
+        if (stopped) {
+          remaining.push(item);
           continue;
         }
-        remaining.push(item);
-        stopped = true;
+        try {
+          await postFaceAttendance(buildQueuedPayload(item), {
+            clientRequestId: item.clientRequestId,
+            capturedAt: item.capturedAt
+          });
+        } catch (error) {
+          const status = error instanceof AttendanceSubmitError ? error.status : undefined;
+          if (classifySubmitFailure(status) === "definitive") {
+            rejected.push(error instanceof Error ? error.message : "Rejected by server.");
+            continue;
+          }
+          remaining.push(item);
+          stopped = true;
+        }
       }
-    }
 
-    if (ownerId) await saveQueue(ownerId, remaining);
-    setState((current) => ({
-      ...current,
-      pending: remaining.length,
-      syncing: false,
-      error:
-        rejected.length > 0
-          ? `Queued face ${rejected.length === 1 ? "attempt was" : "attempts were"} rejected: ${rejected[0]}`
-          : current.error
-    }));
-    return { synced: queue.length - remaining.length - rejected.length, rejected };
+      if (ownerId) await saveQueue(ownerId, remaining);
+      setState((current) => ({
+        ...current,
+        pending: remaining.length,
+        syncing: false,
+        error:
+          rejected.length > 0
+            ? `Queued face ${rejected.length === 1 ? "attempt was" : "attempts were"} rejected: ${rejected[0]}`
+            : current.error
+      }));
+      return { synced: queue.length - remaining.length - rejected.length, rejected };
+    })();
+    drainPromiseRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (drainPromiseRef.current === run) drainPromiseRef.current = null;
+    }
   }, [ownerId]);
 
   useEffect(() => {
@@ -298,6 +307,7 @@ export function useFaceAttendance() {
       submittingRef.current = true;
       setState((current) => ({ ...current, error: null }));
       const timestamp = new Date().toISOString();
+      const clientRequestId = newUuid();
       const payload: Record<string, unknown> = {
         teacherId: match.candidate.teacherId,
         eventType,
@@ -322,7 +332,7 @@ export function useFaceAttendance() {
       };
 
       try {
-        await postFaceAttendance(payload);
+        await postFaceAttendance(payload, { clientRequestId, capturedAt: timestamp });
         setState((current) => ({ ...current, error: null }));
         void drainQueue();
         return {
@@ -336,7 +346,7 @@ export function useFaceAttendance() {
         const status = error instanceof AttendanceSubmitError ? error.status : undefined;
         if (classifySubmitFailure(status) !== "definitive" && ownerId) {
           const queued: QueuedAttempt = {
-            clientRequestId: `${match.candidate.teacherId}:${eventType}:${timestamp}`,
+            clientRequestId,
             action: eventType,
             capturedAt: timestamp,
             payload

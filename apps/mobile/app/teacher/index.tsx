@@ -9,7 +9,7 @@
  */
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   Avatar, DSText, EmptyState, ErrorState, Hero, Icon, ListRow, SkeletonPage,
@@ -21,16 +21,19 @@ import { useMobileSession } from "@/lib/mobileSession";
 import { useTeacherAttendanceData } from "@/lib/useTeacherAttendanceData";
 import { TeacherShell } from "@/features/teacher/shell";
 import { useTasks } from "@/features/admin/hooks";
-import { asText } from "@/lib/text";
+import { getTeacherTimetable, type TimetableEntryItem } from "@/features/teacher/api";
+import { asText, formatSafeDate } from "@/lib/text";
 import {
-  dateLabel, formatTime, greeting, initials, statusTone, useAttendanceSummary
+  dateLabel, formatTime, greeting, initials, localDateKey, statusTone, useAttendanceSummary
 } from "@/features/teacher/hooks";
 
 const QUICK_ACTIONS = [
-  { key: "attendance", icon: "how-to-reg" as const, label: "Attendance", href: "/teacher/attendance", tone: "success" as const },
+  { key: "attendance", icon: "how-to-reg" as const, label: "Self Attend.", href: "/teacher/attendance", tone: "success" as const },
+  { key: "rollcall", icon: "fact-check" as const, label: "Student Roll", href: "/teacher/student-attendance", tone: "info" as const },
   { key: "academics", icon: "menu-book" as const, label: "Academics", href: "/teacher/academics", tone: "warning" as const },
+  { key: "leaves", icon: "event-busy" as const, label: "Apply Leave", href: "/teacher/leaves", tone: "error" as const },
   { key: "tasks", icon: "task-alt" as const, label: "Tasks", href: "/teacher/tasks", tone: "info" as const },
-  { key: "inbox", icon: "mail-outline" as const, label: "Inbox", href: "/teacher/inbox", tone: "error" as const }
+  { key: "salary", icon: "payments" as const, label: "Salary Slip", href: "/teacher/salary", tone: "success" as const }
 ];
 
 const QUICK_TONE = {
@@ -57,26 +60,39 @@ function TeacherHome() {
   const summary = useAttendanceSummary(records);
   const teacherId = teacher?.id ?? profile?.teacherId ?? "";
   const { tasks, loading: tasksLoading, refresh: refreshTasks } = useTasks(teacherId);
+  const [todayClasses, setTodayClasses] = React.useState<TimetableEntryItem[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    const todayDow = new Date().getDay();
+    void getTeacherTimetable(todayDow)
+      .then((entries) => {
+        if (!active) return;
+        const tName = String(teacher?.fullName ?? "").trim().toLowerCase();
+        const mine = entries.filter(
+          (e) => (teacherId && e.teacherId === teacherId) || (tName && String(e.teacherName ?? "").trim().toLowerCase() === tName)
+        );
+        setTodayClasses((mine.length > 0 ? mine : entries).slice(0, 3));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [teacher?.fullName, teacherId]);
+
   const openTasks = React.useMemo(
     () => tasks.filter((task) => task.status === "assigned").slice(0, 2),
     [tasks]
   );
 
-  // Revalidate when the tab regains focus so a task assigned (or completed)
-  // on the Tasks screen is reflected here immediately.
-  useFocusEffect(
-    React.useCallback(() => {
-      void refreshTasks();
-    }, [refreshTasks])
-  );
-
   if (loading && !teacher) return <SkeletonPage />;
-  if (error && !teacher) return <ErrorState message={error} />;
+  if (error && !teacher) return <ErrorState message={error} onRetry={refresh} />;
 
   const name = teacher?.fullName ?? profile?.displayName ?? "Teacher";
   const today = statusTone(summary.today?.status);
+  const todayKey = localDateKey();
   const nextHoliday = holidays
-    .filter((h) => h.date >= new Date().toISOString().slice(0, 10))
+    .filter((h) => h.date >= todayKey)
     .sort((a, b) => a.date.localeCompare(b.date))[0];
 
   return (
@@ -113,7 +129,7 @@ function TeacherHome() {
       {/* check-in hero */}
       {summary.checkedIn ? (
         <Hero tone="success">
-          <TonalTile bg={t.okBg} size={40}>
+          <TonalTile bg={t.card} size={40}>
             <Icon name="check" size={22} tint={t.ok} />
           </TonalTile>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -155,7 +171,7 @@ function TeacherHome() {
         </LinearGradient>
       )}
 
-      {/* today's classes — no timetable endpoint yet, so say so plainly */}
+      {/* today's classes — live timetable */}
       <SectionCard
         heading="TODAY’S CLASSES"
         trailing={
@@ -164,7 +180,19 @@ function TeacherHome() {
           </PressableScale>
         }
       >
-        <EmptyState icon="event" label="Your timetable will appear here once the school publishes it." />
+        {todayClasses.length > 0 ? (
+          todayClasses.map((slot) => (
+            <ListRow
+              key={slot.id}
+              leading={<TonalTile bg={t.tint}><DSText variant="bodyMedium" tint={t.blue}>{`P${slot.periodNumber}`}</DSText></TonalTile>}
+              title={`${slot.subject} · Class ${slot.className}${slot.section ? `-${slot.section}` : ""}`}
+              subtitle={slot.startTime && slot.endTime ? `${slot.startTime}–${slot.endTime}` : "Scheduled period"}
+              onPress={() => router.push("/teacher/academics" as never)}
+            />
+          ))
+        ) : (
+          <EmptyState icon="event" label="No timetable periods scheduled for today." />
+        )}
       </SectionCard>
 
       {/* tasks — live assignments from the principal/admin */}
@@ -231,7 +259,7 @@ function TeacherHome() {
           <ListRow
             leading={<TonalTile bg={t.badBg}><Icon name="campaign" size={19} tint={t.bad} /></TonalTile>}
             title={nextHoliday.title}
-            subtitle={new Date(nextHoliday.date).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+            subtitle={formatSafeDate(nextHoliday.date, { weekday: "long", day: "numeric", month: "long" })}
           />
         ) : (
           <DSText variant="label">No notices right now.</DSText>

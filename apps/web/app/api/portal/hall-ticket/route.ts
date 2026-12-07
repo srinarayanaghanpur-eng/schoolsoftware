@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import { resolveRole } from "@/lib/apiUtils";
-import { hasPermission } from "@sri-narayana/shared";
-import { getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
+import { adminDb } from "@/lib/firebaseAdmin";
+import { authorizePortalRequest, getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 const GENERAL_INSTRUCTIONS = [
   "Report to the exam hall 15 minutes before the scheduled time.",
@@ -14,12 +13,16 @@ const GENERAL_INSTRUCTIONS = [
 
 // GET /api/portal/hall-ticket?examId=&studentId= — own child's hall ticket.
 export async function GET(req: Request) {
-  const token = await verifyBearerToken(req);
-  if (!token) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  const role = await resolveRole(token);
-  if (!hasPermission(role, "portal.view")) {
-    return NextResponse.json({ ok: false, error: "Access denied" }, { status: 403 });
+  const access = await authorizePortalRequest(req);
+  if (!access.ok) {
+    return NextResponse.json(
+      { ok: false, error: access.status === 401 ? "Unauthorized" : "Access denied" },
+      { status: access.status }
+    );
   }
+  const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.exams);
+  if (disabled) return disabled;
+  const { token } = access;
 
   const { searchParams } = new URL(req.url);
   const examId = searchParams.get("examId");

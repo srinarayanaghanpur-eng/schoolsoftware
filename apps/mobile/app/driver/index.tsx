@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, Animated, Platform, RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { formatTime12Hour } from "@sri-narayana/shared";
 import {
   Avatar,
   Badge,
@@ -27,6 +28,7 @@ import { FaceCheckModal } from "@/features/driver/FaceCheckModal";
 import { LocationTutorialModal } from "@/features/driver/LocationTutorialModal";
 import { SwipeToStart } from "@/features/driver/SwipeToStart";
 import {
+  PRECISE_ACCURACY_MAX_METERS,
   useDriverDemo,
   type JourneyMode
 } from "@/features/driver/DriverDemoContext";
@@ -107,6 +109,8 @@ function DriverHome() {
     now,
     distanceKm,
     totalStudents,
+    autoTracking,
+    isHolidayToday,
     markAttendance,
     startJourney,
     endJourney,
@@ -128,14 +132,17 @@ function DriverHome() {
     ? Math.max(0, Math.floor(((journey.endedAt ?? now) - journey.startedAt) / 1000))
     : 0;
   const speedKmh = location.speed != null ? Math.max(0, Math.round(location.speed * 3.6)) : 0;
-  const gpsReady = location.permission === "background" || location.permission === "foreground";
+  const gpsReady =
+    Platform.OS !== "web" &&
+    location.permission === "background" &&
+    location.precise;
   const journeyLabel = journey.mode === "morning" ? "Morning pickup" : "Evening drop";
   const progress = stops.length > 0 ? (journey.nextStopIndex / stops.length) * 100 : 0;
 
   async function enableLocation() {
     const result = await requestLocation();
-    if (result === "background") {
-      toast.show("Location enabled for active journeys");
+    if (result.permission === "background" && result.precise) {
+      toast.show("Precise screen-off location enabled");
       return;
     }
     setTutorialOpen(true);
@@ -211,7 +218,7 @@ function DriverHome() {
       >
         <ScreenHeader
           eyebrow="DRIVER"
-          title={`Hi, ${profile.name.split(" ")[0]}`}
+          title={`Hi, ${profile.name.trim().split(" ")[0] || "Driver"}`}
           trailing={
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <PressableScale accessibilityLabel="Refresh driver dashboard" onPress={() => { void refresh(); }}>
@@ -229,7 +236,7 @@ function DriverHome() {
                 </View>
               </PressableScale>
               <PressableScale accessibilityLabel="Open driver profile" onPress={() => router.push("/driver/profile" as never)}>
-                <Avatar label={profile.name.split(" ").map((part) => part[0]).join("").slice(0, 2)} size={44} />
+                <Avatar label={profile.name.split(" ").filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "DR"} size={44} />
               </PressableScale>
             </View>
           }
@@ -244,8 +251,8 @@ function DriverHome() {
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
             <View style={{ flex: 1 }}>
               <DSText variant="overline" tint="rgba(255,255,255,0.78)">ASSIGNED BUS</DSText>
-              <DSText variant="display" tint={t.card} style={{ fontSize: 27, marginTop: 2 }}>{profile.busNo}</DSText>
-              <DSText variant="bodyMedium" tint="rgba(255,255,255,0.9)">{profile.busModel} · {profile.capacity} seats</DSText>
+              <DSText variant="display" tint="#FFFFFF" style={{ fontSize: 27, marginTop: 2 }}>{profile.busNo || "Not assigned"}</DSText>
+              <DSText variant="bodyMedium" tint="rgba(255,255,255,0.9)">{profile.busModel || "Vehicle"} · {profile.capacity} seats</DSText>
             </View>
             <View
               style={{
@@ -257,13 +264,24 @@ function DriverHome() {
                 justifyContent: "center"
               }}
             >
-              <Icon name="directions-bus" size={30} tint={t.card} />
+              <Icon name="directions-bus" size={30} tint="#FFFFFF" />
             </View>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <Badge label={profile.routeCode} bg="rgba(255,255,255,0.18)" fg={t.card} />
-            <Badge label={profile.routeName} bg="rgba(255,255,255,0.18)" fg={t.card} />
-            <Badge label={journeyLabel} bg="rgba(255,255,255,0.18)" fg={t.card} />
+            {profile.routeCode ? <Badge label={profile.routeCode} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" /> : null}
+            {profile.routeName ? <Badge label={profile.routeName} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" /> : null}
+            <Badge label={journeyLabel} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" />
+            {autoTracking?.enabled ? (
+              <Badge
+                label={
+                  isHolidayToday
+                    ? "AUTO-GPS PAUSED (HOLIDAY)"
+                    : `AUTO-GPS · ${formatTime12Hour(autoTracking.morningStart)} & ${formatTime12Hour(autoTracking.dropStart)}`
+                }
+                bg="rgba(255,255,255,0.22)"
+                fg="#FFFFFF"
+              />
+            ) : null}
           </View>
         </LinearGradient>
 
@@ -299,36 +317,46 @@ function DriverHome() {
           heading="LOCATION ACCESS"
           trailing={
             <Badge
-              label={location.permission === "background" ? "ALL THE TIME" : gpsReady ? "WHILE USING" : "NEEDED"}
-              bg={location.permission === "background" ? t.okBg : gpsReady ? t.warnBg : t.badBg}
-              fg={location.permission === "background" ? t.ok : gpsReady ? t.warn : t.bad}
+              label={
+                gpsReady
+                  ? "SCREEN-OFF READY"
+                  : location.permission === "background" && !location.precise
+                    ? "PRECISE NEEDED"
+                    : location.permission === "foreground"
+                      ? "WHILE USING"
+                      : "NEEDED"
+              }
+              bg={gpsReady ? t.okBg : location.permission === "foreground" ? t.warnBg : t.badBg}
+              fg={gpsReady ? t.ok : location.permission === "foreground" ? t.warn : t.bad}
             />
           }
         >
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <TonalTile
-                bg={location.permission === "background" ? t.okBg : gpsReady ? t.warnBg : t.badBg}
+                bg={gpsReady ? t.okBg : location.permission === "foreground" ? t.warnBg : t.badBg}
                 size={42}
               >
                 <Icon
-                  name={location.permission === "background" ? "location-on" : "location-off"}
+                  name={gpsReady ? "location-on" : "location-off"}
                   size={22}
-                  tint={location.permission === "background" ? t.ok : gpsReady ? t.warn : t.bad}
+                  tint={gpsReady ? t.ok : location.permission === "foreground" ? t.warn : t.bad}
                 />
               </TonalTile>
               <View style={{ flex: 1, gap: 2 }}>
                 <DSText variant="bodyMedium">
-                  {location.permission === "background"
-                    ? "Background location ready"
+                  {gpsReady
+                    ? "Precise screen-off tracking ready"
                     : location.permission === "foreground"
                       ? "While using the app only"
-                      : "Allow all the time for bus duty"}
+                      : !location.precise && location.permission !== "unknown" && location.permission !== "denied"
+                        ? "Approximate location only"
+                        : "Allow all the time + Precise GPS"}
                 </DSText>
                 <DSText variant="caption">
-                  {location.permission === "background"
-                    ? "Background access is allowed for active bus duty."
-                    : "Allow all the time so location access stays ready when the screen locks."}
+                  {gpsReady
+                    ? `Live bus map stays active with screen off (≤${PRECISE_ACCURACY_MAX_METERS}m GPS).`
+                    : "Enable Allow all the time and Use precise location so the bus map updates with the screen off."}
                 </DSText>
               </View>
             </View>
@@ -336,10 +364,10 @@ function DriverHome() {
             <View style={{ flexDirection: "row", gap: space.sm }}>
               <View style={{ flex: 1 }}>
                 <PillButton
-                  label={location.permission === "background" ? "Permission ready" : "Enable location"}
+                  label={gpsReady ? "Permission ready" : "Enable location"}
                   block
                   icon="my-location"
-                  bg={location.permission === "background" ? t.ok : t.blue}
+                  bg={gpsReady ? t.ok : t.blue}
                   onPress={() => { void enableLocation(); }}
                 />
               </View>
@@ -372,7 +400,9 @@ function DriverHome() {
               />
               {!gpsReady ? (
                 <DSText variant="caption" tint={t.warn}>
-                  Enable location above before starting the journey.
+                  {location.permission === "foreground"
+                    ? "Screen-off tracking needs \"Allow all the time\" in Settings → Location."
+                    : "Enable location above before starting the journey."}
                 </DSText>
               ) : null}
               {tripMode === "first_day" ? (

@@ -93,6 +93,7 @@ export function ReceiptDetailScreen() {
   const chargedFeeItems = allFeeItems.filter((item) => Number(item.amount ?? 0) > 0);
   const feeItems = chargedFeeItems.length > 0 ? chargedFeeItems : allFeeItems.slice(0, 4);
   const currentPaymentId = receipt.paymentId ?? receiptId;
+  const isCancelled = String(receipt.status ?? "").toLowerCase() === "cancelled";
 
   return (
     <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
@@ -108,14 +109,14 @@ export function ReceiptDetailScreen() {
           </View>
           <Badge
             label={formatText(receipt.status, "Issued")}
-            bg={t.okBg}
-            fg={t.ok}
+            bg={isCancelled ? t.badBg : t.okBg}
+            fg={isCancelled ? t.bad : t.ok}
           />
         </View>
         <View style={[styles.divider, { backgroundColor: t.line }]} />
         <View style={styles.receiptAmountRow}>
           <DSText variant="label">Amount paid</DSText>
-          <DSText variant="display" tint={t.ok} style={styles.receiptAmount}>
+          <DSText variant="display" tint={isCancelled ? t.bad : t.ok} style={[styles.receiptAmount, isCancelled && { textDecorationLine: "line-through" }]}>
             {formatMoney(receipt.totalPaid)}
           </DSText>
         </View>
@@ -125,10 +126,11 @@ export function ReceiptDetailScreen() {
       </Card>
 
       <PillButton
-        label={sharing ? "Preparing link…" : "Share receipt link"}
+        label={isCancelled ? "Receipt cancelled" : sharing ? "Preparing link…" : "Share receipt link"}
         icon="share"
         block
-        onPress={sharing ? undefined : () => void shareReceiptLink()}
+        disabled={isCancelled || sharing}
+        onPress={isCancelled || sharing ? undefined : () => void shareReceiptLink()}
       />
 
       <SectionCard heading="STUDENT">

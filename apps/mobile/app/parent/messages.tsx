@@ -8,16 +8,13 @@
  * design's thread overlay. Swap in a real inbox endpoint when it exists.
  */
 import React, { useState } from "react";
-import {
-  Animated, Easing, FlatList, KeyboardAvoidingView, Platform, RefreshControl,
-  StyleSheet, View
-} from "react-native";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  Avatar, Badge, Card, DSText, EmptyState, ErrorState, Icon,
-  PageTitle, PressableScale, SkeletonRows, TextField, TonalTile, useToast
+  Avatar, Badge, BottomSheet, Card, DSText, EmptyState, ErrorState, Icon,
+  PageTitle, PressableScale, SkeletonRows, TextField, useToast
 } from "@/design-system/components";
-import { motion, radius, space } from "@/design-system/tokens";
+import { space } from "@/design-system/tokens";
 import { useTheme } from "@/lib/Theme";
 import { sendParentMessage } from "@/features/parent/api";
 import { useParentSummary } from "@/features/parent/hooks";
@@ -44,24 +41,15 @@ function ParentMessagesScreen() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
-  const [sheetAnim] = useState(() => new Animated.Value(0));
 
   const openCompose = () => {
     setComposeOpen(true);
-    sheetAnim.setValue(0);
-    Animated.timing(sheetAnim, {
-      toValue: 1,
-      duration: motion.sheetDuration,
-      easing: Easing.bezier(0.2, 0.8, 0.3, 1),
-      useNativeDriver: true
-    }).start();
   };
 
   const send = async () => {
-    if (!body.trim()) return;
+    if (sending || !body.trim()) return;
     if (!summary?.student.id) {
       toast.show("Please select a student linked to your account.");
-      setSending(false);
       return;
     }
     setSending(true);
@@ -137,53 +125,28 @@ function ParentMessagesScreen() {
         <Icon name="edit" size={22} tint="#FFFFFF" />
       </PressableScale>
 
-      {/* compose sheet (mirrors the design's thread overlay) */}
-      {composeOpen ? (
-        <Animated.View
-          style={[styles.sheet, { backgroundColor: t.bg }, {
-            opacity: sheetAnim,
-            transform: [{ translateY: sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }]
-          }]}
-        >
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-            <View style={[styles.sheetHeader, { borderBottomColor: t.line, paddingTop: insets.top + 6 }]}>
-              <PressableScale accessibilityLabel="Close" onPress={() => setComposeOpen(false)} style={styles.backButton}>
-                <Icon name="arrow-back" size={22} tint={t.ink} />
-              </PressableScale>
-              <TonalTile bg={t.tint} size={36}>
-                <Icon name="school" size={18} tint={t.blue} />
-              </TonalTile>
-              <View>
-                <DSText variant="title" style={{ fontSize: 15 }}>School office</DSText>
-                <DSText variant="caption">Replies within a working day</DSText>
-              </View>
-            </View>
-            <View style={{ flex: 1, padding: space.xl }}>
-              <DSText variant="label" style={{ marginBottom: space.sm }}>
-                Your message goes to the school office and your child&apos;s class teacher.
-              </DSText>
-              <TextField
-                value={body}
-                onChangeText={setBody}
-                placeholder="Type your message…"
-                multiline
-                accessibilityLabel="Message text"
-                style={styles.composeBox}
-              />
-            </View>
-            <View style={[styles.sendRow, { paddingBottom: 14 + insets.bottom }]}>
-              <View style={[styles.sendHint, { backgroundColor: t.card, borderColor: t.line }]}>
-                <DSText variant="label" numberOfLines={1}>
-                  {summary ? `About ${summary.student.name} · Class ${summary.student.className}` : "General enquiry"}
-                </DSText>
-              </View>
-              <PressableScale accessibilityLabel="Send message" onPress={send} style={[styles.sendButton, { backgroundColor: t.blue }, sending && { opacity: 0.6 }]}>
-                <Icon name="send" size={20} tint="#FFFFFF" />
-              </PressableScale>
-            </View>
-          </KeyboardAvoidingView>
-        </Animated.View>
-      ) : null}
+      <BottomSheet
+        visible={composeOpen}
+        title="Message the school"
+        onClose={() => { if (!sending) setComposeOpen(false); }}
+        primaryLabel={sending ? "Sending…" : "Send message"}
+        primaryDisabled={sending || !body.trim()}
+        onPrimary={() => { void send(); }}
+      >
+        <DSText variant="label">
+          {summary
+            ? `About ${summary.student.name} · Class ${summary.student.className} — goes to the school office and class teacher.`
+            : "Your message goes to the school office and your child\u2019s class teacher."}
+        </DSText>
+        <TextField
+          value={body}
+          onChangeText={setBody}
+          placeholder="Type your message…"
+          multiline
+          accessibilityLabel="Message text"
+          style={styles.composeBox}
+        />
+      </BottomSheet>
     </View>
   );
 }
@@ -206,30 +169,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     elevation: 6
   },
-  sheet: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 30 },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: space.md,
-    paddingBottom: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth
-  },
-  backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  composeBox: { minHeight: 120 },
-  sendRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingTop: 10 },
-  sendHint: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 18,
-    paddingVertical: 13
-  },
-  sendButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: "center",
-    justifyContent: "center"
-  }
+  composeBox: { minHeight: 120 }
 });

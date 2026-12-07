@@ -37,6 +37,7 @@ export function TeacherShell({ children }: { children: React.ReactNode }) {
     (pathname.startsWith("/teacher/attendance") && !cfg.teacherTabs.attendance) ||
     (pathname.startsWith("/teacher/homework") && !cfg.teacherTabs.homework) ||
     (pathname.startsWith("/teacher/academics") && !cfg.teacherTabs.homework && !cfg.teacherTabs.assignments) ||
+    (pathname.startsWith("/teacher/salary") && !cfg.teacherTabs.salary) ||
     (pathname.startsWith("/teacher/exams") && cfg.modules.exams === false);
 
   const allowProfile = pathname.startsWith("/teacher/profile");

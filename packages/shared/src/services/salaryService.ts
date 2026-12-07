@@ -32,6 +32,7 @@ export type SalarySafetyTotals = {
   presentDays: number;
   approvedPaidCLDays: number;
   paidHolidayDays: number;
+  unmarkedDays: number;
   paidDays: number;
   unpaidAbsentDays: number;
   dailyRate: number;
@@ -43,6 +44,7 @@ export type SalarySafetyTotals = {
   totalDeduction: number;
   grossEarnedSalary: number;
   netPayable: number;
+  payrollCalculationMode: "standard_monthly" | "elapsed_till_date";
   salaryStatus: SalaryStatus;
   paymentBlocked: boolean;
   paymentBlockedReason?: string;
@@ -77,38 +79,66 @@ export function getPaidHolidayDays(report: Partial<SalaryReport>): number {
 export function getSalarySafetyTotals(report: Partial<SalaryReport>): SalarySafetyTotals {
   const baseSalary = nonNegativeNumber(report.baseSalary);
   const totalWorkingDays = nonNegativeNumber(firstKnownNumber([report.totalWorkingDaysInMonth, report.workingDays]));
-  const workingDaysElapsed = nonNegativeNumber(firstKnownNumber([report.workingDaysElapsed, report.workingDays]));
+  const rawElapsed = nonNegativeNumber(firstKnownNumber([report.workingDaysElapsed, report.workingDays]));
+  const workingDaysElapsed = totalWorkingDays > 0 ? Math.min(rawElapsed, totalWorkingDays) : rawElapsed;
   const presentDays = nonNegativeNumber(report.presentDays);
   const approvedPaidCLDays = getApprovedPaidCLDays(report);
   const paidHolidayDays = getPaidHolidayDays(report);
+  const hasExplicitUnmarked =
+    typeof report.unmarkedDays === "number" || Array.isArray(report.unmarkedDates);
+  const unmarkedDays = hasExplicitUnmarked
+    ? nonNegativeNumber(report.unmarkedDays ?? report.unmarkedDates?.length ?? 0)
+    : 0;
   const paidDays = presentDays + approvedPaidCLDays + paidHolidayDays;
-  const requiredUnpaidAbsentDays = Math.max(0, workingDaysElapsed - paidDays);
+  const requiredUnpaidAbsentDays = hasExplicitUnmarked
+    ? Math.max(0, workingDaysElapsed - paidDays - unmarkedDays)
+    : Math.max(0, workingDaysElapsed - paidDays);
   const existingUnpaidAbsentDays = nonNegativeNumber(
     firstKnownNumber([report.unpaidAbsentDays, report.unpaidDeductionDays, report.absentDays])
   );
-  const unpaidAbsentDays = Math.max(existingUnpaidAbsentDays, requiredUnpaidAbsentDays);
+  const rawUnpaidAbsentDays = hasExplicitUnmarked
+    ? existingUnpaidAbsentDays
+    : Math.max(existingUnpaidAbsentDays, requiredUnpaidAbsentDays);
+  const maxPossibleUnpaid =
+    totalWorkingDays > 0
+      ? Math.max(0, totalWorkingDays - paidDays - unmarkedDays)
+      : Math.max(0, workingDaysElapsed - paidDays - unmarkedDays);
+  // Never let absent days exceed total working days in the month (fixes legacy 31 > 26 bugs).
+  const unpaidAbsentDays = Math.min(rawUnpaidAbsentDays, maxPossibleUnpaid);
   const dailyRate = totalWorkingDays > 0 ? baseSalary / totalWorkingDays : nonNegativeNumber(report.perDaySalary);
-  // Same late rule as the generator: every 3 lates = one day at daily rate.
+  // Same late rule as the generator: every 3 lates = one day at daily rate (unless explicitly 0 in new report).
   const lateEntries = Math.max(0, Math.floor(nonNegativeNumber(report.lateEntries)));
-  const lateDeductionDays = Math.floor(lateEntries / 3);
+  const lateDeductionDays =
+    typeof report.lateDeductionDays === "number" && report.lateDeductionDays >= 0
+      ? Math.floor(report.lateDeductionDays)
+      : Math.floor(lateEntries / 3);
   const lateDeduction = lateDeductionDays * dailyRate;
   const salaryDeduction = unpaidAbsentDays * dailyRate + lateDeduction;
   const manualDeduction = nonNegativeNumber(report.manualDeduction);
   const bonus = nonNegativeNumber(report.bonus);
   const totalDeduction = salaryDeduction + manualDeduction;
+  const payrollCalculationMode =
+    report.payrollCalculationMode === "elapsed_till_date" ? "elapsed_till_date" : "standard_monthly";
   const elapsedPayableBase = totalWorkingDays > 0 ? Math.min(workingDaysElapsed, totalWorkingDays) * dailyRate : baseSalary;
-  const payableBase = report.payrollFinalized || workingDaysElapsed >= totalWorkingDays ? baseSalary : elapsedPayableBase;
+  const payableBase =
+    payrollCalculationMode === "elapsed_till_date" && !report.payrollFinalized && workingDaysElapsed < totalWorkingDays
+      ? elapsedPayableBase
+      : baseSalary;
   const grossEarnedSalary = Math.max(0, payableBase - salaryDeduction);
   const netPayable = Math.max(0, grossEarnedSalary + bonus - manualDeduction);
   const attendanceMissing = report.attendanceDataAvailable === false || report.salaryStatus === "Attendance Missing";
-  // Detect the lie in the STORED doc (zeros across the board while days elapsed),
-  // before the recompute below fills unpaidAbsentDays in. Otherwise the check
-  // below can never fire and corrupt legacy docs look "Ready".
-  const invalidTotals = workingDaysElapsed > 0 && presentDays === 0 && approvedPaidCLDays === 0 && existingUnpaidAbsentDays === 0;
-  const salaryStatus: SalaryStatus = attendanceMissing ? "Attendance Missing" : invalidTotals || report.salaryStatus === "Invalid" ? "Invalid" : "Ready";
+  // Detect corrupt legacy stored docs where every attendance counter (and unmarkedDays) is missing/zero.
+  const invalidTotals =
+    (!hasExplicitUnmarked &&
+      workingDaysElapsed > 0 &&
+      presentDays === 0 &&
+      approvedPaidCLDays === 0 &&
+      existingUnpaidAbsentDays === 0) ||
+    report.salaryStatus === "Invalid";
+  const salaryStatus: SalaryStatus = attendanceMissing ? "Attendance Missing" : invalidTotals ? "Invalid" : "Ready";
   const paymentBlockedReason = attendanceMissing
     ? ATTENDANCE_MISSING_WARNING
-    : invalidTotals || report.salaryStatus === "Invalid"
+    : invalidTotals
       ? report.paymentBlockedReason || INVALID_SALARY_CALCULATION_ERROR
       : undefined;
 
@@ -119,6 +149,7 @@ export function getSalarySafetyTotals(report: Partial<SalaryReport>): SalarySafe
     presentDays,
     approvedPaidCLDays,
     paidHolidayDays,
+    unmarkedDays,
     paidDays,
     unpaidAbsentDays,
     dailyRate,
@@ -130,6 +161,7 @@ export function getSalarySafetyTotals(report: Partial<SalaryReport>): SalarySafe
     totalDeduction,
     grossEarnedSalary,
     netPayable,
+    payrollCalculationMode,
     salaryStatus,
     paymentBlocked: Boolean(paymentBlockedReason),
     paymentBlockedReason
@@ -168,9 +200,11 @@ export function normalizeSalaryReport(report: SalaryReport): SalaryReport {
     approvedPaidCLDays: totals.approvedPaidCLDays,
     paidLeaveDays: totals.approvedPaidCLDays,
     paidHolidayDays: totals.paidHolidayDays,
+    unmarkedDays: totals.unmarkedDays,
     unpaidAbsentDays: totals.unpaidAbsentDays,
     unpaidDeductionDays: totals.unpaidAbsentDays,
     absentDays: totals.unpaidAbsentDays,
+    payrollCalculationMode: totals.payrollCalculationMode,
     earnedPaidDays: totals.paidDays,
     grossEarnedSalary: roundedGrossEarnedSalary,
     salaryDeduction: roundedSalaryDeduction,
@@ -190,6 +224,7 @@ export function normalizeSalaryReport(report: SalaryReport): SalaryReport {
       ? {
           ...report.calculationDebug,
           paidHolidayDays: totals.paidHolidayDays,
+          unmarkedDays: totals.unmarkedDays,
           unpaidAbsentDays: totals.unpaidAbsentDays,
           earnedPaidDays: totals.paidDays,
           grossEarnedSalary: roundedGrossEarnedSalary,
@@ -279,7 +314,7 @@ function elapsedCutoffDate(input: SalaryCalculationInput, settings: SchoolSettin
 }
 
 function hasValidCheckIn(record: AttendanceRecord): boolean {
-  return Boolean(record.checkInTime);
+  return Boolean(record.checkInTime) || record.status === "present" || record.status === "late";
 }
 
 function isLateRecord(record: AttendanceRecord): boolean {
@@ -361,14 +396,53 @@ export function calculateMonthlySalary(input: SalaryCalculationInput): SalaryRep
 
   const approvedLeaveCLDates = approvedLeaveDates.filter((date) => !presentDateSet.has(date));
   const attendedApprovedLeaveDates = approvedLeaveDates.filter((date) => presentDateSet.has(date));
+  const approvedLeaveCLDateSet = new Set(approvedLeaveCLDates);
+
+  const markedAbsentDates = sortDates(
+    attendanceRecords
+      .filter((record) => {
+        const dateStr = normalizeDate(record.date);
+        return (
+          workingDateSet.has(dateStr) &&
+          record.status === "absent" &&
+          !presentDateSet.has(dateStr) &&
+          !approvedLeaveCLDateSet.has(dateStr)
+        );
+      })
+      .map((record) => normalizeDate(record.date))
+  );
+  const markedAbsentDateSet = new Set(markedAbsentDates);
+
+  const rules = settings.salaryRules ?? DEFAULT_SETTINGS.salaryRules;
+  const payrollCalculationMode =
+    rules.payrollCalculationMode === "elapsed_till_date" ? "elapsed_till_date" : "standard_monthly";
+  const deductOnlyMarkedAbsent = rules.deductOnlyMarkedAbsent !== false;
+  const blockPaidClWhenZeroPresent = rules.blockPaidClWhenZeroPresent !== false;
+  const sandwichLeaveRule = rules.sandwichLeaveRule === true;
+  const lateDeductionEnabled = rules.lateDeductionEnabled !== false && input.teacher.lateDeductionRule !== "none";
 
   const lateEntries = lateDates.length;
   const lateDerivedCLDays = 0;
   const approvedLeaveCLDays = approvedLeaveCLDates.length;
   const clAllowanceThisMonth = MONTHLY_CL_ALLOWANCE;
   const availableCLBalance = clAllowanceThisMonth;
-  const approvedPaidCLDays = Math.min(approvedLeaveCLDays, availableCLBalance);
-  const paidLeaveDates = new Set(approvedLeaveCLDates.slice(0, approvedPaidCLDays));
+
+  // Determine which CL dates qualify for paid CL (respecting Bug #4 zero-present rule & optional sandwich rule).
+  let eligibleCLDates = [...approvedLeaveCLDates];
+  if (blockPaidClWhenZeroPresent && presentDates.length === 0) {
+    eligibleCLDates = [];
+  } else if (sandwichLeaveRule && markedAbsentDateSet.size > 0) {
+    eligibleCLDates = approvedLeaveCLDates.filter((date) => {
+      const idx = workingDatesElapsed.indexOf(date);
+      const prevMarkedAbsent = idx > 0 && markedAbsentDateSet.has(workingDatesElapsed[idx - 1]);
+      const nextMarkedAbsent =
+        idx >= 0 && idx < workingDatesElapsed.length - 1 && markedAbsentDateSet.has(workingDatesElapsed[idx + 1]);
+      return !prevMarkedAbsent && !nextMarkedAbsent;
+    });
+  }
+
+  const approvedPaidCLDays = Math.min(eligibleCLDates.length, availableCLBalance);
+  const paidLeaveDates = new Set(eligibleCLDates.slice(0, approvedPaidCLDays));
   const unpaidApprovedLeaveDates = approvedLeaveCLDates.filter((date) => !paidLeaveDates.has(date));
   const paidCLDays = approvedPaidCLDays;
   const paidLeaveDays = approvedPaidCLDays;
@@ -376,28 +450,37 @@ export function calculateMonthlySalary(input: SalaryCalculationInput): SalaryRep
   const totalCLUsed = approvedPaidCLDays;
   const remainingCl = Math.max(0, clAllowanceThisMonth - approvedPaidCLDays);
 
-  const approvedLeaveCLDateSet = new Set(approvedLeaveCLDates);
-  const plainAbsentDates = workingDatesElapsed.filter((date) => !presentDateSet.has(date) && !approvedLeaveCLDateSet.has(date));
+  const unmarkedDates = deductOnlyMarkedAbsent
+    ? workingDatesElapsed.filter(
+        (date) => !presentDateSet.has(date) && !approvedLeaveCLDateSet.has(date) && !markedAbsentDateSet.has(date)
+      )
+    : [];
+  const plainAbsentDates = deductOnlyMarkedAbsent
+    ? markedAbsentDates
+    : workingDatesElapsed.filter((date) => !presentDateSet.has(date) && !approvedLeaveCLDateSet.has(date));
   const absentDates = sortDates([...plainAbsentDates, ...unpaidApprovedLeaveDates]);
   const unpaidAbsentDays = plainAbsentDates.length + excessCLDays;
   const absentDays = unpaidAbsentDays;
   const paidHolidayDays = 0;
   const earnedPaidDays = presentDates.length + approvedPaidCLDays + paidHolidayDays;
 
-  // Payroll is earned-days based; do not pay future or otherwise unpaid working days.
   const dailyRate = totalWorkingDates.length > 0 ? input.teacher.baseSalary / totalWorkingDates.length : 0;
-  // Late rule: every 3 late check-ins deduct one full day at the person's own
-  // daily rate (e.g. daily rate 400 + 3 lates = 400 deducted). No fixed-amount
-  // option — the deduction always scales with the individual's salary.
-  const lateDeductionDays = Math.floor(lateEntries / 3);
+  // Late rule: every N late check-ins deduct one full day at the person's daily rate when enabled.
+  const lateThreshold = Math.max(1, Math.floor(rules.afterLateCountDeductDays || 3));
+  const lateDeductionDays = lateDeductionEnabled ? Math.floor(lateEntries / lateThreshold) : 0;
   const lateDeductionAmount = lateDeductionDays * dailyRate;
   const absentDeduction = plainAbsentDates.length * dailyRate;
   const excessLeaveDeduction = excessCLDays * dailyRate;
   const salaryDeduction = unpaidAbsentDays * dailyRate + lateDeductionAmount;
-  const manualDeduction = Math.max(0, input.manualDeduction ?? settings.salaryRules.manualDeductionDefault);
-  const bonus = Math.max(0, input.bonus ?? settings.salaryRules.bonusDefault);
+  const manualDeduction = Math.max(0, input.manualDeduction ?? rules.manualDeductionDefault);
+  const bonus = Math.max(0, input.bonus ?? rules.bonusDefault);
   const totalDeduction = salaryDeduction + manualDeduction;
-  const grossEarnedSalary = earnedPaidDays * dailyRate;
+  // Option A ("standard_monthly", default): Net Payable = Base Salary - Attendance Deductions - Manual/Advance + Bonus
+  // Option B ("elapsed_till_date"): Net Payable = Earned Till Date - Excess/Late Deductions - Manual/Advance + Bonus
+  const grossEarnedSalary =
+    payrollCalculationMode === "elapsed_till_date" && !input.payrollFinalized
+      ? Math.max(0, earnedPaidDays * dailyRate - lateDeductionAmount)
+      : Math.max(0, input.teacher.baseSalary - salaryDeduction);
   const netPayable = Math.max(0, grossEarnedSalary + bonus - manualDeduction);
 
   // Development-only calculation trace (never runs in production builds).
@@ -466,8 +549,10 @@ export function calculateMonthlySalary(input: SalaryCalculationInput): SalaryRep
     paidHolidayDays,
     excessCLDays,
     plainAbsentDays: plainAbsentDates.length,
+    unmarkedDays: unmarkedDates.length,
     unpaidAbsentDays,
     unpaidDeductionDays: unpaidAbsentDays,
+    payrollCalculationMode,
     earnedPaidDays,
     grossEarnedSalary: roundedGrossEarnedSalary,
     approvedLeaveRequests: (input.leaveRequests ?? []).filter((leave) => leave.teacherId === input.teacher.id && leave.status === "approved"),
@@ -491,6 +576,7 @@ export function calculateMonthlySalary(input: SalaryCalculationInput): SalaryRep
     attendanceDataAvailable: true,
     presentDates,
     absentDates,
+    unmarkedDates,
     approvedLeaveDates,
     lateDates,
     calculationDebug: {
@@ -501,6 +587,8 @@ export function calculateMonthlySalary(input: SalaryCalculationInput): SalaryRep
       workingDaysElapsed: workingDatesElapsed.length,
       presentDates,
       absentDates,
+      unmarkedDays: unmarkedDates.length,
+      unmarkedDates,
       managementHolidayDates,
       approvedLeaveDates,
       attendedApprovedLeaveDates,

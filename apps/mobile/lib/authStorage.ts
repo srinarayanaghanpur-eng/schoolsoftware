@@ -30,10 +30,13 @@ export async function clearMobileAuthStorage() {
     key.includes("sriNarayana") ||
     key.includes("rememberedSession") ||
     key.includes("mobileSession") ||
-    // Queued attendance carries teacher/student PII and must not survive a
-    // sign-out on a shared device. "bypassed:" is the legacy prefix.
+    // Queued attendance and driver state carry account-scoped records and
+    // must not survive a sign-out on a shared device.
     key.startsWith("attendance_offline_queue:") ||
-    key.startsWith("bypassed:")
+    key.startsWith("bypassed:") ||
+    key === "@sri-narayana:login-return" ||
+    key === "@sri-narayana:app-lock-config" ||
+    key.startsWith("@sri-narayana:driver-")
   ));
 
   if (staleKeys.length > 0) {

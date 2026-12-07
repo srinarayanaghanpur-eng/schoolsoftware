@@ -1,0 +1,523 @@
+/* ==========================================================================
+   Screen-Specific Styles
+   ========================================================================== */
+
+/* ---- Login Screen (Editorial Institutional Auth) ---- */
+.auth-screen {
+  min-height: 100%;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 24px;
+  gap: 18px;
+}
+
+.auth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.auth-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-brand-row img {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.auth-title-block h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.auth-title-block p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.auth-form-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.check-box {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--brand-ink);
+}
+
+.check-box.checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.auth-quick-panel {
+  border-top: 1px dashed var(--border-strong);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-motto {
+  margin-top: auto;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+}
+
+/* ---- Interactive Bar Chart ---- */
+.chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chart-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  align-items: end;
+  gap: 7px;
+  height: 82px;
+  padding-top: 8px;
+}
+
+.chart-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  height: 100%;
+  cursor: pointer;
+}
+
+.chart-bar {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: height 0.25s var(--ease), background 0.15s;
+}
+
+.chart-col.peak .chart-bar,
+.chart-col.selected .chart-bar {
+  background: var(--ledger-accent);
+}
+
+.chart-lbl {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--ledger-mute);
+}
+
+.chart-col.selected .chart-lbl {
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+/* ---- Parent Child Switcher Strip ---- */
+.child-strip {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.child-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.child-pill.active {
+  background: var(--surface-tint);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.child-pill-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.child-pill.active .child-pill-dot {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+/* ---- Teacher Attendance Ring & Calendar ---- */
+.ring-panel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.ring-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ring-center {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.cal-head {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--mute);
+  padding-bottom: 4px;
+}
+
+.cal-cell {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.cal-cell.P { background: var(--ok-bg); color: var(--ok); }
+.cal-cell.A { background: var(--bad-bg); color: var(--bad); }
+.cal-cell.L { background: var(--warn-bg); color: var(--warn); }
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--brand); }
+
+.cal-legend {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--mute);
+}
+
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cal-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* ---- Month Navigator Pill ---- */
+.month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 4px 6px;
+}
+
+/* ---- Floating Action Button (Parent Messages) ---- */
+.fab-btn {
+  position: absolute;
+  right: 16px;
+  bottom: 76px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: var(--shadow-sm);
+  z-index: 12;
+}
+
+/* ---- Driver Swipe-to-Start & Timeline ---- */
+.swipe-track {
+  position: relative;
+  height: 52px;
+  border-radius: var(--r-pill);
+  background: var(--surface-tint);
+  border: 1px solid var(--brand-line);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.swipe-track.danger {
+  background: var(--bad-bg);
+  border-color: rgba(185, 28, 28, 0.25);
+}
+
+.swipe-track.disabled {
+  background: var(--surface-2);
+  border-color: var(--border);
+  opacity: 0.6;
+}
+
+.swipe-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--brand);
+  transform-origin: left;
+  width: 0;
+  pointer-events: none;
+}
+
+.swipe-track.danger .swipe-fill {
+  background: var(--bad);
+}
+
+.swipe-label {
+  position: relative;
+  z-index: 1;
+  padding-left: 58px;
+  padding-right: 16px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--brand);
+  pointer-events: none;
+}
+
+.swipe-track.danger .swipe-label { color: var(--bad); }
+.swipe-track.disabled .swipe-label { color: var(--mute); }
+
+.swipe-knob {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--brand-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  cursor: grab;
+}
+
+.swipe-track.danger .swipe-knob { background: var(--bad); color: #FFFFFF; }
+.swipe-track.disabled .swipe-knob { background: var(--faint); cursor: not-allowed; }
+
+.pulse-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulseHalo 1.5s infinite;
+}
+
+.timeline-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.timeline-row:last-child { border-bottom: none; }
+.timeline-row.next { background: var(--surface-tint); }
+
+.step-node {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.step-node.done { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.step-node.next { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+
+/* ---- Camera / Face Kiosk Viewfinder ---- */
+.viewfinder {
+  height: 230px;
+  border-radius: var(--r-md);
+  background: #0B0E14;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.face-oval {
+  width: 146px;
+  height: 188px;
+  border-radius: 999px;
+  border: 2px dashed rgba(255, 255, 255, 0.72);
+  position: relative;
+}
+
+.face-oval.ready {
+  border-style: solid;
+  border-color: #34D399;
+}
+
+.scan-line {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 0;
+  height: 2px;
+  background: #34D399;
+  box-shadow: 0 0 12px #34D399;
+  animation: scanSweep 1.6s infinite ease-in-out;
+}
+
+/* ---- Stepper Control (Driver Stop Count) ---- */
+.stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 8px 0;
+}
+
+.stepper-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--r-md);
+  background: var(--surface-tint);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stepper-val {
+  font-size: 40px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  min-width: 60px;
+  text-align: center;
+}
+
+/* ---- AppLock Screen & FunLoader ---- */
+.applock-screen {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  text-align: center;
+  gap: 14px;
+}
+
+.fun-loader {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  gap: 16px;
+}
+
+.fun-loader-logo {
+  width: 72px;
+  height: 72px;
+  animation: logoBounce 1.1s infinite ease-in-out;
+}

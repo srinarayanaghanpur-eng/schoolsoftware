@@ -12,12 +12,21 @@ type Props = {
   teacherId: string;
   event: AttendanceEvent;
   onCancel: () => void;
-  onUploaded: (storagePath: string) => void;
+  onUploaded: (result: { selfieStoragePath?: string; localSelfieUri?: string }) => void;
 };
+
+function isOfflineUploadError(err: unknown): boolean {
+  const code = (err as { code?: unknown })?.code;
+  if (typeof code === "string" && (code.includes("retry-limit") || code.includes("network"))) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : "";
+  return /network|offline|timed out|failed to fetch|retry/i.test(msg);
+}
 
 /**
  * School-policy selfie step for attendance. Captures with the front camera,
- * uploads to attendance-selfies/{teacherId}/ and hands back the storage path.
+ * uploads to attendance-selfies/{teacherId}/ and falls back to local URI if offline.
  */
 export function SelfieCaptureModal({ visible, teacherId, event, onCancel, onUploaded }: Props) {
   const { t } = useTheme();
@@ -39,12 +48,18 @@ export function SelfieCaptureModal({ visible, teacherId, event, onCancel, onUplo
     if (busy) return;
     setBusy(true);
     setError(null);
+    let capturedUri: string | undefined;
     try {
       const photo = await cameraRef.current?.takePictureAsync({ quality: 0.6 });
       if (!photo?.uri) throw new Error("Camera did not return a photo.");
+      capturedUri = photo.uri;
       const storagePath = await uploadAttendanceSelfie(teacherId, photo.uri, event);
-      onUploaded(storagePath);
+      onUploaded({ selfieStoragePath: storagePath });
     } catch (err) {
+      if (capturedUri && isOfflineUploadError(err)) {
+        onUploaded({ localSelfieUri: capturedUri });
+        return;
+      }
       setError(err instanceof Error ? err.message : "Unable to upload the selfie.");
     } finally {
       setBusy(false);
@@ -52,7 +67,13 @@ export function SelfieCaptureModal({ visible, teacherId, event, onCancel, onUplo
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={busy ? () => undefined : onCancel}
+      statusBarTranslucent
+    >
       <View
         style={{
           flex: 1,
@@ -72,7 +93,7 @@ export function SelfieCaptureModal({ visible, teacherId, event, onCancel, onUplo
               height: 340,
               borderRadius: radius.lg,
               overflow: "hidden",
-              backgroundColor: t.ink
+              backgroundColor: "#0B0F22"
             }}
           >
             {permission?.granted ? (
@@ -87,7 +108,7 @@ export function SelfieCaptureModal({ visible, teacherId, event, onCancel, onUplo
                   gap: space.md
                 }}
               >
-                <DSText variant="bodyMedium" tint={t.card} style={{ textAlign: "center" }}>
+                <DSText variant="bodyMedium" tint="#FFFFFF" style={{ textAlign: "center" }}>
                   Camera permission is required to take the attendance selfie.
                 </DSText>
                 <PillButton label="Allow camera" onPress={() => { void requestPermission(); }} />
@@ -103,13 +124,14 @@ export function SelfieCaptureModal({ visible, teacherId, event, onCancel, onUplo
 
           <View style={{ flexDirection: "row", gap: space.sm }}>
             <View style={{ flex: 1 }}>
-              <PillButton label="Cancel" block bg={t.card} fg={t.mute} onPress={onCancel} />
+              <PillButton label="Cancel" block bg={t.card} fg={t.mute} disabled={busy} onPress={onCancel} />
             </View>
             <View style={{ flex: 1 }}>
               <PillButton
                 label={busy ? "Uploading…" : "Take selfie"}
                 block
                 icon="photo-camera"
+                disabled={busy || !permission?.granted}
                 onPress={() => { void capture(); }}
               />
             </View>

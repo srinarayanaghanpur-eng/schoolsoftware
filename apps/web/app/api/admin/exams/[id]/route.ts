@@ -1,7 +1,8 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { examCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireAdminOrPrincipal, requirePermission, serializeDoc, json } from "@/lib/apiUtils";
+import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "exams";
 
@@ -22,7 +23,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 
 // PATCH /api/admin/exams/[id] — edit exam fields.
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const token = await requireAdminOrPrincipal(req);
+  const token = await requirePermission(req, "exams.edit");
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
   try {
@@ -30,6 +31,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const ref = adminDb().collection(COLLECTION).doc(params.id);
     if (!(await ref.get()).exists) return json({ ok: false, error: "Exam not found" }, { status: 404 });
     await ref.update({ ...parsed, updatedAt: FieldValue.serverTimestamp() });
+    await notifyManagementUpdate({
+      title: "Exam updated",
+      body: parsed.name ? String(parsed.name) : "Exam details were changed.",
+      category: "exams",
+      soundType: "update",
+      adminRoute: "/admin",
+      principalRoute: "/principal/exams"
+    });
     return json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to update exam";
@@ -39,7 +48,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
 // DELETE /api/admin/exams/[id] — remove exam and its marks.
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
-  const token = await requireAdminOrPrincipal(req);
+  const token = await requirePermission(req, "exams.delete");
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
   const db = adminDb();
@@ -54,6 +63,14 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     totalDeletedMarks += marks.size;
     if (marks.size < 500) break;
   }
+  await notifyManagementUpdate({
+    title: "Exam deleted",
+    body: "An exam record was deleted.",
+    category: "exams",
+    soundType: "update",
+    adminRoute: "/admin",
+    principalRoute: "/principal/exams"
+  });
   return json({ ok: true, deletedMarks: totalDeletedMarks });
 }
 

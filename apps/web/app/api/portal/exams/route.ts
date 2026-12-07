@@ -1,19 +1,23 @@
 import { NextResponse } from "next/server";
-import { hasPermission, type Role } from "@sri-narayana/shared";
-import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import { resolveRole } from "@/lib/apiUtils";
-import { getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
+import { adminDb } from "@/lib/firebaseAdmin";
+import {
+  authorizePortalRequest,
+  getPortalLinkedStudents,
+  verifyStudentLinked
+} from "@/lib/portalHelpers";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
-  const token = await verifyBearerToken(req);
-  if (!token) return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
-  const role = await resolveRole(token);
-  if (!hasPermission(role, "portal.view")) {
-    return NextResponse.json({ ok: false, error: "Portal access denied" }, { status: 403 });
+  const access = await authorizePortalRequest(req);
+  if (!access.ok) {
+    return NextResponse.json(
+      { ok: false, error: access.status === 401 ? "Authentication required" : "Portal access denied" },
+      { status: access.status }
+    );
   }
   const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.exams);
   if (disabled) return disabled;
+  const { token } = access;
 
   const db = adminDb();
   const { searchParams } = new URL(req.url);
@@ -23,10 +27,11 @@ export async function GET(req: Request) {
   if (linkedStudents.length === 0) {
     return NextResponse.json({ ok: false, error: "No student linked" }, { status: 404 });
   }
+  if (requestedStudentId && !linkedStudents.some((s) => s.id === requestedStudentId)) {
+    return NextResponse.json({ ok: false, error: "Access denied" }, { status: 403 });
+  }
 
-  const studentId = requestedStudentId && linkedStudents.some((s) => s.id === requestedStudentId)
-    ? requestedStudentId
-    : linkedStudents[0].id;
+  const studentId = requestedStudentId || linkedStudents[0].id;
 
   const valid = await verifyStudentLinked(token, studentId);
   if (!valid) {
@@ -38,33 +43,36 @@ export async function GET(req: Request) {
   const s = studentSnap.data() as Record<string, unknown>;
 
   const marksSnap = await db.collection("exam_marks").where("studentId", "==", studentId).limit(500).get();
-  const examIds = [...new Set(marksSnap.docs.map((d) => d.data().examId as string))];
+  const examIds = [...new Set(marksSnap.docs.map((d) => String(d.data().examId || "")).filter(Boolean))].slice(0, 50);
 
   const examsMap = new Map<string, { name: string; status: string; examType: string; startDate?: string; endDate?: string; className: string }>();
-  await Promise.all(
-    examIds.map(async (eid) => {
-      const ex = await db.collection("exams").doc(eid).get();
+  if (examIds.length > 0) {
+    const examDocs = await db.getAll(...examIds.map((eid) => db.collection("exams").doc(eid)));
+    examDocs.forEach((ex) => {
       if (ex.exists) {
         const d = ex.data() as Record<string, unknown>;
-        examsMap.set(eid, {
+        if (d.status !== "published") return;
+        examsMap.set(ex.id, {
           name: (d.name as string) || "",
           status: (d.status as string) || "",
           examType: (d.examType as string) || "",
           startDate: d.startDate ? String(d.startDate) : undefined,
           endDate: d.endDate ? String(d.endDate) : undefined,
-          className: (d.className as string) || "",
+          className: (d.className as string) || ""
         });
       }
-    })
-  );
+    });
+  }
 
   const allExams = await db.collection("exams")
-    .where("className", "==", s.class as string)
+    .where("className", "==", String(s.class || ""))
     .orderBy("startDate", "asc")
     .limit(200)
     .get();
 
-  const timetable = allExams.docs.map((doc) => {
+  const publishedExams = allExams.docs.filter((doc) => (doc.data() as Record<string, unknown>).status === "published");
+
+  const timetable = publishedExams.map((doc) => {
     const d = doc.data() as Record<string, unknown>;
     return {
       id: doc.id,
@@ -76,21 +84,23 @@ export async function GET(req: Request) {
     };
   });
 
-  const marks = marksSnap.docs.map((d) => {
-    const m = d.data();
-    const exam = examsMap.get(m.examId);
-    return {
-      id: d.id,
-      examId: m.examId,
-      examName: exam?.name || "",
-      examStatus: exam?.status || "",
-      subject: m.subject || "",
-      marksObtained: m.marksObtained || 0,
-      maxMarks: m.maxMarks || 0,
-      grade: m.grade || "",
-      remarks: m.remarks || "",
-    };
-  });
+  const marks = marksSnap.docs
+    .filter((d) => examsMap.has(String(d.data().examId || "")))
+    .map((d) => {
+      const m = d.data();
+      const exam = examsMap.get(String(m.examId || ""));
+      return {
+        id: d.id,
+        examId: m.examId,
+        examName: exam?.name || "",
+        examStatus: exam?.status || "",
+        subject: m.subject || "",
+        marksObtained: m.marksObtained || 0,
+        maxMarks: m.maxMarks || 0,
+        grade: m.grade || "",
+        remarks: m.remarks || "",
+      };
+    });
 
   const subjectPerformance: Record<string, { total: number; obtained: number; count: number }> = {};
   marks.forEach((m) => {
@@ -111,21 +121,17 @@ export async function GET(req: Request) {
       percentage: data.total > 0 ? Math.round((data.obtained / data.total) * 100) : 0,
       exams: data.count,
     })),
-    // Additive: published class exams with papers for the hall-ticket screen.
-    // Existing consumers (timetable/marks/subjectPerformance) are untouched.
-    exams: allExams.docs
-      .filter((doc) => (doc.data() as Record<string, unknown>).status === "published")
-      .map((doc) => {
-        const d = doc.data() as Record<string, unknown>;
-        return {
-          id: doc.id,
-          name: d.name || "",
-          examType: d.examType || "",
-          className: (d.className as string) || "",
-          startDate: d.startDate ? String(d.startDate) : "",
-          endDate: d.endDate ? String(d.endDate) : "",
-          timetable: (d.timetable as unknown[]) || []
-        };
-      })
+    exams: publishedExams.map((doc) => {
+      const d = doc.data() as Record<string, unknown>;
+      return {
+        id: doc.id,
+        name: d.name || "",
+        examType: d.examType || "",
+        className: (d.className as string) || "",
+        startDate: d.startDate ? String(d.startDate) : "",
+        endDate: d.endDate ? String(d.endDate) : "",
+        timetable: (d.timetable as unknown[]) || []
+      };
+    })
   });
 }

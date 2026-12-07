@@ -8,17 +8,24 @@ import {
 } from "@sri-narayana/shared";
 import { adminDb } from "./firebaseAdmin";
 import { decryptField } from "./crypto/fieldCipher";
+import { cached, invalidateServerCache } from "./serverCache";
+
+export function invalidateSchoolSettingsCache() {
+  invalidateServerCache("firestore:settings", "school");
+}
 
 export async function getSchoolSettings(): Promise<SchoolSettings> {
-  const snapshot = await adminDb().collection("settings").doc("school").get();
-  const settings = snapshot.exists ? ({ ...DEFAULT_SETTINGS, ...snapshot.data() } as SchoolSettings) : DEFAULT_SETTINGS;
-  const storedSecret = settings.biometricApiSecret
-    ? decryptField(settings.biometricApiSecret, "integration-secrets")
-    : undefined;
-  return {
-    ...settings,
-    biometricApiSecret: storedSecret || process.env.BIOMETRIC_API_SECRET
-  };
+  return cached("firestore:settings", "school", 30_000, async () => {
+    const snapshot = await adminDb().collection("settings").doc("school").get();
+    const settings = snapshot.exists ? ({ ...DEFAULT_SETTINGS, ...snapshot.data() } as SchoolSettings) : DEFAULT_SETTINGS;
+    const storedSecret = settings.biometricApiSecret
+      ? decryptField(settings.biometricApiSecret, "integration-secrets")
+      : undefined;
+    return {
+      ...settings,
+      biometricApiSecret: storedSecret || process.env.BIOMETRIC_API_SECRET
+    };
+  });
 }
 
 export async function getTeacherById(teacherId: string) {
@@ -45,9 +52,11 @@ export async function getAttendanceRecord(documentId: string) {
 /** Active holiday declared for a date (YYYY-MM-DD), or null. */
 export async function getHolidayByDate(date: string, branchId?: string): Promise<Holiday | null> {
   const dateKey = date.slice(0, 10);
-  const snapshot = await adminDb().collection("holidays").where("date", "==", dateKey).get();
-  const holidays = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Holiday));
-  return findHolidayForDate(holidays, dateKey, branchId) ?? null;
+  return cached("firestore:holiday", `${dateKey}:${branchId ?? ""}`, 60_000, async () => {
+    const snapshot = await adminDb().collection("holidays").where("date", "==", dateKey).get();
+    const holidays = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Holiday));
+    return findHolidayForDate(holidays, dateKey, branchId) ?? null;
+  });
 }
 
 export async function isHolidayDate(date: string, branchId?: string): Promise<boolean> {

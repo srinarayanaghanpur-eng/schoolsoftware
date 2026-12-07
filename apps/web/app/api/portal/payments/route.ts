@@ -28,6 +28,9 @@ export async function GET(req: Request) {
   if (linkedStudents.length === 0) {
     return NextResponse.json({ ok: false, error: "No student linked to this account" }, { status: 404 });
   }
+  if (requestedStudentId && !linkedStudents.some((s) => s.id === requestedStudentId)) {
+    return NextResponse.json({ ok: false, error: "Access denied" }, { status: 403 });
+  }
 
   const studentId = resolveLinkedStudentId(linkedStudents, requestedStudentId);
   if (!studentId) {

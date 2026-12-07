@@ -12,6 +12,7 @@ import { useTheme } from "@/lib/Theme";
 import { useTeacherAttendanceData } from "@/lib/useTeacherAttendanceData";
 import { TeacherShell } from "@/features/teacher/shell";
 import { formatTime, statusTone, useAttendanceSummary } from "@/features/teacher/hooks";
+import { formatSafeDate } from "@/lib/text";
 
 const FILTERS = ["All", "Present", "Late", "Absent"];
 
@@ -44,7 +45,7 @@ function TeacherHistory() {
   }, [records, filter]);
 
   if (loading && records.length === 0) return <SkeletonPage />;
-  if (error && records.length === 0) return <ErrorState message={error} />;
+  if (error && records.length === 0) return <ErrorState message={error} onRetry={refresh} />;
 
   // Virtualized: history holds up to 180 records, far too many to mount at once.
   return (
@@ -61,7 +62,7 @@ function TeacherHistory() {
                 <Icon name={style.icon} size={19} tint={style.fg} />
               </TonalTile>
             }
-            title={new Date(record.date).toLocaleDateString("en-IN", {
+            title={formatSafeDate(record.date, {
               weekday: "short",
               day: "numeric",
               month: "short"

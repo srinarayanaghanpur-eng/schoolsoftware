@@ -26,7 +26,9 @@ const QUICK_ACTIONS = [
   { key: "fees", icon: "payments" as const, label: "Finance", href: "/admin/fees", tone: "ok" as const },
   { key: "staff", icon: "groups" as const, label: "Staff", href: "/admin/staff", tone: "info" as const },
   { key: "approvals", icon: "fact-check" as const, label: "Approvals", href: "/admin/approvals", tone: "warn" as const },
-  { key: "notices", icon: "campaign" as const, label: "Notices", href: "/admin/notices", tone: "info" as const }
+  { key: "notices", icon: "campaign" as const, label: "Notices", href: "/admin/notices", tone: "info" as const },
+  { key: "holidays", icon: "event" as const, label: "Holidays", href: "/admin/holidays", tone: "warn" as const },
+  { key: "transport", icon: "directions-bus" as const, label: "Live Buses", href: "/admin/transport", tone: "ok" as const }
 ];
 
 export default function AdminHomeRoute() {
@@ -125,7 +127,7 @@ function AdminHome() {
             <DSText variant="caption" tint="rgba(255,255,255,0.8)">
               COLLECTED THIS MONTH
             </DSText>
-            <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney}>
+            <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney} numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(stats?.monthlyCollection)}
             </DSText>
           </View>

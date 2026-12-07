@@ -68,4 +68,5 @@ declare module "firebase/storage" {
     metadata?: UploadMetadata
   ): Promise<UploadResult>;
   export function getDownloadURL(reference: StorageReference): Promise<string>;
+  export function deleteObject(reference: StorageReference): Promise<void>;
 }

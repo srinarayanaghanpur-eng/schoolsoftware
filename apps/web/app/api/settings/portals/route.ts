@@ -1,9 +1,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import { errorMessage, json, requirePermission } from "@/lib/apiUtils";
+import { errorMessage, json, requirePermission, resolveRole } from "@/lib/apiUtils";
 import { normalizePortalConfig } from "@/lib/portalConfig";
 import { getPortalConfigServer, setPortalConfigServerCache } from "@/lib/portalConfigServer";
+import { getFaceAttendanceSettings } from "@/lib/faceAttendance";
+import { invalidateSchoolSettingsCache } from "@/lib/firestoreServer";
 import { getSchoolId } from "@/lib/schoolScope";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,9 @@ const portalConfigSchema = z.object({
   portals: boolMapSchema,
   parentTabs: boolMapSchema,
   teacherTabs: boolMapSchema,
-  modules: boolMapSchema
+  modules: boolMapSchema,
+  attendanceSources: boolMapSchema,
+  payrollPages: boolMapSchema
 });
 
 export async function GET(req: Request) {
@@ -25,10 +29,25 @@ export async function GET(req: Request) {
   if (!token) {
     return json({ ok: false, error: "Authentication required" }, { status: 401 });
   }
+  const role = await resolveRole(token);
+  if (!role) {
+    return json({ ok: false, error: "Access denied" }, { status: 403 });
+  }
 
   try {
-    const config = await getPortalConfigServer();
-    return json({ ok: true, config });
+    const [config, faceSettings] = await Promise.all([
+      getPortalConfigServer(),
+      getFaceAttendanceSettings()
+    ]);
+    // Single source of truth: always mirror faceAttendance.enabled into attendanceSources.faceAttendance.
+    const syncedConfig = normalizePortalConfig({
+      ...config,
+      attendanceSources: {
+        ...config.attendanceSources,
+        faceAttendance: faceSettings.enabled
+      }
+    });
+    return json({ ok: true, config: syncedConfig });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load portal settings") }, { status: 500 });
   }
@@ -41,21 +60,61 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const parsed = portalConfigSchema.parse(await req.json());
-    const nextConfig = normalizePortalConfig(parsed);
-    await adminDb()
-      .collection(COLLECTION)
-      .doc(DOC_ID)
-      .set(
-        {
-          ...nextConfig,
-          schoolId: getSchoolId(auth),
-          updatedBy: auth.uid,
-          updatedByName: String(auth.name || auth.email || ""),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        { merge: true }
-      );
+    const [parsed, existingConfig, actorRole] = await Promise.all([
+      portalConfigSchema.parseAsync(await req.json()),
+      getPortalConfigServer(),
+      resolveRole(auth)
+    ]);
+    const requested = normalizePortalConfig(parsed);
+    const isSettingsManager = actorRole === "settings_manager";
+
+    // Payroll module & page toggles are exclusive to Settings Manager.
+    const nextConfig = normalizePortalConfig({
+      ...requested,
+      teacherTabs: {
+        ...requested.teacherTabs,
+        salary: isSettingsManager ? requested.teacherTabs.salary : existingConfig.teacherTabs.salary
+      },
+      modules: {
+        ...requested.modules,
+        payroll: isSettingsManager ? requested.modules.payroll : existingConfig.modules.payroll
+      },
+      payrollPages: isSettingsManager ? requested.payrollPages : existingConfig.payrollPages
+    });
+
+    const db = adminDb();
+    const faceSettings = await getFaceAttendanceSettings();
+    const nextFaceEnabled = nextConfig.attendanceSources.faceAttendance;
+
+    await Promise.all([
+      db
+        .collection(COLLECTION)
+        .doc(DOC_ID)
+        .set(
+          {
+            ...nextConfig,
+            schoolId: getSchoolId(auth),
+            updatedBy: auth.uid,
+            updatedByName: String(auth.name || auth.email || ""),
+            updatedAt: FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        ),
+      // Keep school.faceAttendance.enabled synchronized as one single toggle source of truth.
+      db
+        .collection(COLLECTION)
+        .doc("school")
+        .set(
+          {
+            faceAttendance: {
+              ...faceSettings,
+              enabled: nextFaceEnabled
+            }
+          },
+          { merge: true }
+        )
+    ]);
+    invalidateSchoolSettingsCache();
     setPortalConfigServerCache(nextConfig);
     return json({ ok: true, config: nextConfig });
   } catch (error) {

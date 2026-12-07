@@ -290,6 +290,7 @@ async function notifyApprovers(entity: string, action: ChangeAction, requestedBy
     staff.length > 0
       ? sendPushToUsers(staff, {
           category: "approval",
+          soundType: "update",
           title: "Approval needed",
           body: what,
           route: "/admin/approvals"
@@ -298,6 +299,7 @@ async function notifyApprovers(entity: string, action: ChangeAction, requestedBy
     principals.length > 0
       ? sendPushToUsers(principals, {
           category: "approval",
+          soundType: "update",
           title: "Approval needed",
           body: what,
           route: "/principal/approvals"

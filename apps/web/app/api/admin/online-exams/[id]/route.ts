@@ -3,6 +3,11 @@ import { FieldValue } from "firebase-admin/firestore";
 import { onlineExamUpdateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { enforceBodyLimit, errorMessage, json, requirePermission, serializeDoc } from "@/lib/apiUtils";
+import {
+  getParentUidsForClass,
+  notifyManagementUpdate,
+  sendPushToUsers
+} from "@/lib/push/sendPush";
 
 const COLLECTION = "online_exams";
 
@@ -44,6 +49,41 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       update.totalMarks = parsed.questions.reduce((sum, question) => sum + (Number(question.marks) || 0), 0);
     }
     await ref.update(update);
+
+    const existing = snap.data() as Record<string, unknown>;
+    const examTitle = String(parsed.title ?? existing.title ?? "Online Exam");
+    const className = String(parsed.className ?? existing.className ?? "");
+    const nextStatus = String(parsed.status ?? existing.status ?? "");
+    const becamePublished = parsed.status === "published" && String(existing.status ?? "") !== "published";
+    await notifyManagementUpdate({
+      title: becamePublished ? "Online Exam Published" : "Online Exam Updated",
+      body: `${examTitle}${className ? ` · Class ${className}` : ""}`,
+      category: "exams",
+      soundType: becamePublished ? "alert" : "update",
+      routeSuffix: "/exams"
+    });
+    if (becamePublished && className) {
+      const parentUids = await getParentUidsForClass(className);
+      await sendPushToUsers(parentUids, {
+        title: "New Online Exam",
+        body: `${examTitle} is now live for Class ${className}.`,
+        category: "exams",
+        soundType: "alert",
+        route: "/parent/online-exams",
+        data: { examId: params.id }
+      });
+    } else if (nextStatus === "published" && className && (parsed.startAt || parsed.endAt)) {
+      const parentUids = await getParentUidsForClass(className);
+      await sendPushToUsers(parentUids, {
+        title: "Online Exam Updated",
+        body: `${examTitle} schedule updated for Class ${className}.`,
+        category: "exams",
+        soundType: "alert",
+        route: "/parent/online-exams",
+        data: { examId: params.id }
+      });
+    }
+
     return json({ ok: true });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to update online exam") }, { status: 400 });
@@ -57,6 +97,8 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
 
   try {
     const db = adminDb();
+    const snap = await db.collection(COLLECTION).doc(params.id).get();
+    const existing = (snap.data() ?? {}) as Record<string, unknown>;
     await db.collection(COLLECTION).doc(params.id).delete();
     let deletedAttempts = 0;
     for (;;) {
@@ -68,6 +110,13 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
       deletedAttempts += attempts.size;
       if (attempts.size < 500) break;
     }
+    await notifyManagementUpdate({
+      title: "Online Exam Deleted",
+      body: `${String(existing.title || "Online Exam")}${existing.className ? ` · Class ${String(existing.className)}` : ""}`,
+      category: "exams",
+      soundType: "update",
+      routeSuffix: "/exams"
+    });
     return json({ ok: true, deletedAttempts });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to delete online exam") }, { status: 500 });

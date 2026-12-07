@@ -32,7 +32,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { employeeIdToInternalEmail } from "@sri-narayana/shared";
 import { auth } from "@/lib/firebase";
-import { clearMobileAuthStorage, REMEMBER_CHOICE_KEY } from "@/lib/authStorage";
+import { REMEMBER_CHOICE_KEY } from "@/lib/authStorage";
 import { useMobileSession } from "@/lib/mobileSession";
 import { LOGIN_RETURN_KEY } from "@/lib/WorkspaceGuard";
 import { useToast } from "@/design-system/components";
@@ -248,7 +248,12 @@ export default function Login() {
       try {
         const saved = await AsyncStorage.getItem(LOGIN_RETURN_KEY).catch(() => null);
         await AsyncStorage.removeItem(LOGIN_RETURN_KEY).catch(() => undefined);
-        if (typeof saved === "string" && saved.startsWith("/") && !saved.startsWith("/login")) {
+        if (
+          typeof saved === "string" &&
+          saved.startsWith("/") &&
+          !saved.startsWith("/login") &&
+          (saved === fallback || saved.startsWith(`${fallback}/`) || saved === "/support")
+        ) {
           router.replace(saved as never);
           return;
         }
@@ -260,6 +265,7 @@ export default function Login() {
   }, [router, session.profile, session.status]);
 
   const login = async () => {
+    if (loading) return;
     if (!employeeId.trim() || !password.trim()) {
       setErrorMessage("Please enter your Login ID and password.");
       shake();
@@ -279,18 +285,9 @@ export default function Login() {
       setErrorMessage(friendlyAuthMessage(error));
       shake();
       setLoading(false);
+      // Only clear any partial Firebase auth state on failed sign-in; never
+      // wipe attendance_offline_queue:* from a password typo or offline failure.
       await signOut(auth).catch(() => undefined);
-      await clearMobileAuthStorage().catch(() => undefined);
-      // Best-effort: clear per-teacher offline queue on logout to prevent cross-account data leak.
-      // The key format is "attendance_offline_queue:{teacherId}" or "attendance_offline_queue:bypassed".
-      // We'll try to remove any matching keys.
-      try {
-        const keys = await AsyncStorage.getAllKeys();
-        const queueKeys = keys.filter(k => k.startsWith("attendance_offline_queue:"));
-        await AsyncStorage.multiRemove(queueKeys).catch(() => undefined);
-      } catch {
-        // best-effort only; logout must not fail if storage is unavailable
-      }
     }
   };
 

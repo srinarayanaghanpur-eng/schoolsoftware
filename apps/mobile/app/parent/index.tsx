@@ -17,7 +17,6 @@ import { ParentShell } from "@/features/parent/shell";
 import { ChildSwitcher } from "@/features/parent/ChildSwitcher";
 import { useSelectChild, useSelectedChildId, useSelectedChildRaw } from "@/features/parent/SelectedChild";
 import { formatDue, formatMoney, greeting, initials, subjectCode, useParentHomework, useParentSummary } from "@/features/parent/hooks";
-import { openWebsite } from "@/lib/openWebsite";
 import type { Palette } from "@/lib/Theme";
 
 function tileFor(code: string, t: Palette): { bg: string; fg: string } {
@@ -47,7 +46,7 @@ function ParentHome() {
   const select = useSelectChild();
   const { homework } = useParentHomework(activeId);
 
-  if (loading && !summary) return <SkeletonRows count={3} />;
+  if (loading && !summary) return <View style={styles.page}><SkeletonRows count={3} /></View>;
   if (error && !summary) return <ErrorState message={error} onRetry={refresh} />;
   if (!summary) return <ErrorState message="No student is linked to this account yet. Please contact the school office." />;
 
@@ -91,7 +90,7 @@ function ParentHome() {
           <View style={styles.heroCircle} pointerEvents="none" />
           <View style={{ flex: 1, minWidth: 0 }}>
             <DSText variant="caption" tint="rgba(255,255,255,0.8)">FEES DUE</DSText>
-            <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney} numberOfLines={1}>
+            <DSText variant="display" tint="#FFFFFF" style={styles.heroMoney} numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(fees.due)}
             </DSText>
             <DSText variant="label" tint="rgba(255,255,255,0.8)">Pay at the school office or web portal</DSText>
@@ -121,7 +120,7 @@ function ParentHome() {
           </PressableScale>
           <PressableScale
             accessibilityLabel="Report card"
-            onPress={() => openWebsite("/portal/exams", "Report card")}
+            onPress={() => router.push("/parent/exams" as never)}
             style={[styles.serviceTile, { backgroundColor: t.card, borderColor: t.line }]}
           >
             <TonalTile bg={t.okBg} size={38}>
@@ -130,14 +129,34 @@ function ParentHome() {
             <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Report card</DSText>
           </PressableScale>
           <PressableScale
-            accessibilityLabel="Timetable"
-            onPress={() => openWebsite("/portal/calendar", "Timetable")}
+            accessibilityLabel="Calendar"
+            onPress={() => router.push("/parent/calendar" as never)}
             style={[styles.serviceTile, { backgroundColor: t.card, borderColor: t.line }]}
           >
             <TonalTile bg={t.warnBg} size={38}>
               <Icon name="calendar-month" size={20} tint={t.warn} />
             </TonalTile>
-            <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Timetable</DSText>
+            <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Calendar</DSText>
+          </PressableScale>
+          <PressableScale
+            accessibilityLabel="Online MCQ"
+            onPress={() => router.push("/parent/online-exams" as never)}
+            style={[styles.serviceTile, { backgroundColor: t.card, borderColor: t.line }]}
+          >
+            <TonalTile bg={t.tint} size={38}>
+              <Icon name="quiz" size={20} tint={t.blue} />
+            </TonalTile>
+            <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Online MCQ</DSText>
+          </PressableScale>
+          <PressableScale
+            accessibilityLabel="Bus track"
+            onPress={() => router.push("/parent/transport" as never)}
+            style={[styles.serviceTile, { backgroundColor: t.card, borderColor: t.line }]}
+          >
+            <TonalTile bg={t.okBg} size={38}>
+              <Icon name="directions-bus" size={20} tint={t.ok} />
+            </TonalTile>
+            <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Bus track</DSText>
           </PressableScale>
           <PressableScale
             accessibilityLabel="Message"
@@ -158,6 +177,16 @@ function ParentHome() {
               <Icon name="badge" size={20} tint={t.blue} />
             </TonalTile>
             <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Hall ticket</DSText>
+          </PressableScale>
+          <PressableScale
+            accessibilityLabel="Campus"
+            onPress={() => router.push("/parent/campus" as never)}
+            style={[styles.serviceTile, { backgroundColor: t.card, borderColor: t.line }]}
+          >
+            <TonalTile bg={t.warnBg} size={38}>
+              <Icon name="photo-library" size={20} tint={t.warn} />
+            </TonalTile>
+            <DSText variant="caption" tint={t.mute} style={styles.serviceLabel}>Campus & Docs</DSText>
           </PressableScale>
         </View>
       </View>
@@ -281,9 +310,11 @@ const styles = StyleSheet.create({
   },
   heroMoney: { fontSize: 26, fontWeight: "800" },
   servicesLabel: { marginBottom: space.sm },
-  servicesGrid: { flexDirection: "row", gap: 10 },
+  servicesGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   serviceTile: {
-    flex: 1,
+    minWidth: "29%",
+    flexGrow: 1,
+    flexBasis: "30%",
     borderWidth: 1,
     borderRadius: radius.lg,
     paddingVertical: space.md + 2,

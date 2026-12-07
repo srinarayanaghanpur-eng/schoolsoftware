@@ -6,6 +6,11 @@ import { enforceBodyLimit, errorMessage, json, requirePermission, serializeDoc }
 import { examWindowState } from "@/lib/examSchedule";
 import { readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
+import {
+  getParentUidsForClass,
+  notifyManagementUpdate,
+  sendPushToUsers
+} from "@/lib/push/sendPush";
 
 const COLLECTION = "online_exams";
 
@@ -89,6 +94,26 @@ export async function POST(req: Request) {
       createdAt: now,
       updatedAt: now
     });
+
+    await notifyManagementUpdate({
+      title: parsed.status === "published" ? "Online Exam Published" : "Online Exam Saved",
+      body: `${parsed.title} · Class ${parsed.className}`,
+      category: "exams",
+      soundType: parsed.status === "published" ? "alert" : "update",
+      routeSuffix: "/exams"
+    });
+    if (parsed.status === "published" && parsed.className) {
+      const parentUids = await getParentUidsForClass(parsed.className);
+      await sendPushToUsers(parentUids, {
+        title: "New Online Exam",
+        body: `${parsed.title} is now live for Class ${parsed.className}.`,
+        category: "exams",
+        soundType: "alert",
+        route: "/parent/online-exams",
+        data: { examId: ref.id }
+      });
+    }
+
     return json({ ok: true, id: ref.id });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to create online exam") }, { status: 400 });

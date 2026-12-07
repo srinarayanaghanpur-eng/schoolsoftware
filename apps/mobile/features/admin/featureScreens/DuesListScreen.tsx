@@ -115,7 +115,7 @@ export function DuesListScreen() {
         />
       )}
       renderSectionHeader={({ section }) => (
-        <View style={styles.dueSectionHeader}>
+        <View style={[styles.dueSectionHeader, { backgroundColor: t.bg }]}>
           <DSText variant="overline" style={{ flex: 1 }}>{section.title}</DSText>
           <DSText variant="caption" tint={t.bad}>{formatMoney(section.total)}</DSText>
         </View>
@@ -140,7 +140,7 @@ export function DuesListScreen() {
               <TonalTile bg={t.badBg} size={34}>
                 <Icon name="schedule" size={18} tint={t.bad} />
               </TonalTile>
-              <DSText variant="display" style={styles.moneyValue} numberOfLines={1}>{formatMoneyShort(outstanding)}</DSText>
+              <DSText variant="display" style={styles.moneyValue} numberOfLines={1} adjustsFontSizeToFit>{formatMoneyShort(outstanding)}</DSText>
               <DSText variant="overline" style={styles.moneyLabel}>DUE</DSText>
             </Card>
             <Card style={styles.moneyCard}>
@@ -154,7 +154,7 @@ export function DuesListScreen() {
               <TonalTile bg={t.tint} size={34}>
                 <Icon name="functions" size={18} tint={t.blue} />
               </TonalTile>
-              <DSText variant="display" style={styles.moneyValue} numberOfLines={1}>{formatMoneyShort(averageDue)}</DSText>
+              <DSText variant="display" style={styles.moneyValue} numberOfLines={1} adjustsFontSizeToFit>{formatMoneyShort(averageDue)}</DSText>
               <DSText variant="overline" style={styles.moneyLabel}>AVG DUE</DSText>
             </Card>
           </View>

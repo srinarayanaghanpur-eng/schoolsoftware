@@ -7,7 +7,7 @@
  * the login screen consumes after sign-in.
  */
 import React, { useEffect, useState } from "react";
-import { useRouter, useSegments } from "expo-router";
+import { useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Role } from "@sri-narayana/shared";
 import { useMobileSession } from "@/lib/mobileSession";
@@ -21,9 +21,20 @@ export function WorkspaceGuard({ allowed, children }: { allowed: Role[]; childre
   const session = useMobileSession();
   const router = useRouter();
   const segments = useSegments();
+  const pathname = usePathname();
+  const searchParams = useGlobalSearchParams();
   const [ok, setOk] = useState(false);
   const allowedKey = allowed.join(",");
-  const path = `/${segments.join("/")}`;
+  const fallbackPath = `/${segments.join("/")}`;
+  const queryString = Object.entries(searchParams)
+    .flatMap(([key, val]) => {
+      if (val === undefined) return [];
+      const first = Array.isArray(val) ? val[0] : val;
+      return first ? [`${encodeURIComponent(key)}=${encodeURIComponent(first)}`] : [];
+    })
+    .join("&");
+  const basePath = pathname && pathname.startsWith("/") ? pathname : fallbackPath;
+  const path = queryString ? `${basePath}?${queryString}` : basePath;
 
   useEffect(() => {
     if (session.status === "checking") return;

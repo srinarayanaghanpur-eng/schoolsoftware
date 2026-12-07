@@ -45,6 +45,8 @@ type UserRow = {
   status?: string;
   role?: Role;
   driverId?: string;
+  teacherId?: string;
+  biometricUserId?: string;
   studentIds?: string[];
 };
 
@@ -118,6 +120,16 @@ export default function UsersRolesPage() {
   const [studentSearch, setStudentSearch] = useState("");
   const [linkingUser, setLinkingUser] = useState<UserRow | null>(null);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [attendanceUser, setAttendanceUser] = useState<UserRow | null>(null);
+  const [attendanceForm, setAttendanceForm] = useState({
+    fullName: "",
+    employeeId: "",
+    biometricUserId: "",
+    subject: "",
+    employmentType: "full_time" as "full_time" | "part_time_morning" | "part_time_afternoon",
+    baseSalary: "0",
+    excludeFromPayroll: false
+  });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -329,6 +341,67 @@ export default function UsersRolesPage() {
     setStudentSearch("");
     setError(null);
     setMessage(null);
+  };
+
+  const openAttendanceLink = (user: UserRow) => {
+    setAttendanceUser(user);
+    setAttendanceForm({
+      fullName: user.displayName || "",
+      employeeId: user.employeeId || `${(user.role || "STF").slice(0, 3).toUpperCase()}${user.uid.slice(0, 4).toUpperCase()}`,
+      biometricUserId: user.biometricUserId || "",
+      subject: user.role === "teacher" ? "General" : ROLE_LABELS[user.role ?? "admin"],
+      employmentType: "full_time",
+      baseSalary: "0",
+      excludeFromPayroll: user.role === "super_admin"
+    });
+    setError(null);
+    setMessage(null);
+  };
+
+  const saveAttendanceLink = async () => {
+    if (!attendanceUser) return;
+    setPendingUid(attendanceUser.uid);
+    setError(null);
+    try {
+      const result = await adminApiRequest<{ ok: true; uid: string; teacherId: string; employeeId: string }>(
+        `/api/admin/users/${attendanceUser.uid}/attendance-link`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: attendanceForm.fullName,
+            employeeId: attendanceForm.employeeId,
+            biometricUserId: attendanceForm.biometricUserId,
+            subject: attendanceForm.subject,
+            employmentType: attendanceForm.employmentType,
+            baseSalary: Number(attendanceForm.baseSalary || 0),
+            excludeFromPayroll: attendanceForm.excludeFromPayroll
+          })
+        }
+      );
+      setUsers((current) =>
+        current.map((u) =>
+          u.uid === attendanceUser.uid
+            ? {
+                ...u,
+                teacherId: result.teacherId,
+                employeeId: result.employeeId,
+                biometricUserId: attendanceForm.biometricUserId
+              }
+            : u
+        )
+      );
+      setAttendanceUser(null);
+      popup.success(
+        "Attendance profile linked",
+        `${attendanceForm.fullName} can now punch via eSSL Biometric, Face Kiosk, and My Attendance while keeping their ${ROLE_LABELS[attendanceUser.role ?? "admin"]} role.`
+      );
+    } catch (err) {
+      const msg = err instanceof AdminApiError ? err.message : "Unable to link attendance profile.";
+      setError(msg);
+      popup.error("Attendance link failed", msg);
+    } finally {
+      setPendingUid(null);
+    }
   };
 
   const toggleStudent = (studentId: string) => {
@@ -920,6 +993,17 @@ export default function UsersRolesPage() {
                                   <Link2 size={15} /> {user.studentIds?.length ? `${user.studentIds.length} linked` : "Link students"}
                                 </button>
                               )}
+                              {user.role && user.role !== "parent" && user.role !== "driver" && (
+                                <button
+                                  className="btn-secondary"
+                                  type="button"
+                                  onClick={() => openAttendanceLink(user)}
+                                  disabled={!sessionHasPermission("users.edit")}
+                                  title="Link eSSL Biometric ID, Face Attendance & My Attendance while preserving role"
+                                >
+                                  <Link2 size={15} /> {user.teacherId ? `Att: ${user.employeeId || "Linked"}` : "Link Attendance"}
+                                </button>
+                              )}
                               {sessionHasPermission("users.delete") && (
                                 <button
                                   type="button"
@@ -954,6 +1038,112 @@ export default function UsersRolesPage() {
           </>
         )}
       </section>
+
+      {attendanceUser && (
+        <OverlayPortal>
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#10122d]/50 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-2xl md:p-6">
+              <div className="mb-4 flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-extrabold text-foreground">
+                    <Link2 size={19} className="text-primary" /> Link Staff Attendance Profile
+                  </h2>
+                  <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                    Links {attendanceUser.displayName} ({ROLE_LABELS[attendanceUser.role ?? "admin"]}) for My Attendance, eSSL Biometric &amp; Face Kiosk without changing their role.
+                  </p>
+                </div>
+                <button
+                  className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground hover:bg-muted"
+                  type="button"
+                  onClick={() => setAttendanceUser(null)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="grid gap-3">
+                <label className="space-y-1 text-xs font-bold text-foreground">
+                  <span>Full Name</span>
+                  <input
+                    className="field"
+                    value={attendanceForm.fullName}
+                    onChange={(e) => setAttendanceForm((f) => ({ ...f, fullName: e.target.value }))}
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="space-y-1 text-xs font-bold text-foreground">
+                    <span>Employee ID</span>
+                    <input
+                      className="field uppercase"
+                      value={attendanceForm.employeeId}
+                      onChange={(e) => setAttendanceForm((f) => ({ ...f, employeeId: e.target.value }))}
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs font-bold text-foreground">
+                    <span>eSSL Biometric User ID</span>
+                    <input
+                      className="field"
+                      placeholder="e.g. 101"
+                      value={attendanceForm.biometricUserId}
+                      onChange={(e) => setAttendanceForm((f) => ({ ...f, biometricUserId: e.target.value }))}
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="space-y-1 text-xs font-bold text-foreground">
+                    <span>Shift</span>
+                    <select
+                      className="field"
+                      value={attendanceForm.employmentType}
+                      onChange={(e) =>
+                        setAttendanceForm((f) => ({
+                          ...f,
+                          employmentType: e.target.value as "full_time" | "part_time_morning" | "part_time_afternoon"
+                        }))
+                      }
+                    >
+                      <option value="full_time">Full-time</option>
+                      <option value="part_time_morning">Part-time Morning</option>
+                      <option value="part_time_afternoon">Part-time Afternoon</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs font-bold text-foreground">
+                    <span>Base Salary (₹)</span>
+                    <input
+                      className="field"
+                      type="number"
+                      min="0"
+                      value={attendanceForm.baseSalary}
+                      onChange={(e) => setAttendanceForm((f) => ({ ...f, baseSalary: e.target.value }))}
+                    />
+                  </label>
+                </div>
+                <label className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs font-bold text-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[#3033a1]"
+                    checked={attendanceForm.excludeFromPayroll}
+                    onChange={(e) => setAttendanceForm((f) => ({ ...f, excludeFromPayroll: e.target.checked }))}
+                  />
+                  Exclude from Monthly Salary Payroll (track attendance &amp; biometrics only)
+                </label>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button className="btn-secondary" type="button" onClick={() => setAttendanceUser(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="btn-primary"
+                  type="button"
+                  disabled={pendingUid === attendanceUser.uid || !attendanceForm.fullName.trim() || !attendanceForm.employeeId.trim()}
+                  onClick={() => void saveAttendanceLink()}
+                >
+                  <Link2 size={16} /> {pendingUid === attendanceUser.uid ? "Linking…" : "Save Attendance Link"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </OverlayPortal>
+      )}
 
       {linkingUser && (
         <OverlayPortal>

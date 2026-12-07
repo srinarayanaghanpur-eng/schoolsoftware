@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import {
   Avatar, Card, DSText, EmptyState, ErrorState, Icon, ListRow,
-  PageTitle, SectionCard, SkeletonPage, TonalTile
+  PageTitle, SectionCard, SkeletonPage, TonalTile, useToast
 } from "@/design-system/components";
 import { space } from "@/design-system/tokens";
 import { useTheme } from "@/lib/Theme";
@@ -27,6 +27,7 @@ export default function ParentHallTicketRoute() {
 
 function ParentHallTicketScreen() {
   const { t } = useTheme();
+  const toast = useToast();
   const rawChoice = useSelectedChildRaw();
   const { summary, linkedStudents, loading, error, refresh } = useParentSummary(rawChoice);
   const activeId = useSelectedChildId(linkedStudents);
@@ -69,8 +70,9 @@ function ParentHallTicketScreen() {
     try {
       const result = await fetchHallTicket(examId, activeId);
       setTickets((prev) => ({ ...prev, [`${activeId}:${examId}`]: result.hallTicket }));
-    } catch {
+    } catch (err) {
       setOpenId(null);
+      toast.show(err instanceof Error ? err.message : "Unable to load hall ticket.");
     } finally {
       setLoadingTicket(null);
     }

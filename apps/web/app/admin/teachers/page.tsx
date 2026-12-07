@@ -13,6 +13,14 @@ import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
 import RowContextMenu, { type ContextMenuItem } from "@/components/RowContextMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { payrollSessionHeaders } from "@/lib/payrollSessionClient";
+import { adminApiRequest } from "@/lib/adminApiClient";
+
+type ExtendedTeacher = Teacher & {
+  loginLinked?: boolean;
+  linkedAccountEmail?: string;
+  linkedAccountUid?: string;
+  missingTeacherProfile?: boolean;
+};
 
 type TeacherFormState = {
   fullName: string;
@@ -79,11 +87,14 @@ export default function TeachersPage() {
   const canManageTeachers = role === "super_admin";
   const hideSalary = role === "accountant" || role === "principal";
   const [query, setQuery] = useState("");
-  const [teachers, setTeachers] = useState<Teacher[]>(!isFirebaseConfigured && DEMO_DATA_ENABLED ? demoTeachers : []);
+  const [includeLinked, setIncludeLinked] = useState(true);
+  const [includeSupport, setIncludeSupport] = useState(false);
+  const [teachers, setTeachers] = useState<ExtendedTeacher[]>(!isFirebaseConfigured && DEMO_DATA_ENABLED ? demoTeachers : []);
   const [form, setForm] = useState<TeacherFormState>(blankForm);
-  const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
+  const [editingTeacher, setEditingTeacher] = useState<ExtendedTeacher | null>(null);
+  const [linkingUid, setLinkingUid] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [resetTeacher, setResetTeacher] = useState<Teacher | null>(null);
+  const [resetTeacher, setResetTeacher] = useState<ExtendedTeacher | null>(null);
   const [resetPassword, setResetPassword] = useState({ password: "", confirmPassword: "" });
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -93,7 +104,7 @@ export default function TeachersPage() {
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(query), 300);
+    const timer = setTimeout(() => setDebouncedQuery(query), 150);
     return () => clearTimeout(timer);
   }, [query]);
 
@@ -101,58 +112,44 @@ export default function TeachersPage() {
     const q = debouncedQuery.trim().toLowerCase();
     if (!q) return teachers;
     return teachers.filter((teacher) =>
-      teacher.fullName.toLowerCase().includes(q) ||
-      teacher.employeeId.toLowerCase().includes(q) ||
-      (teacher.subject ?? "").toLowerCase().includes(q) ||
-      (teacher.phone ?? "").toLowerCase().includes(q)
+      `${teacher.fullName} ${teacher.employeeId} ${teacher.subject ?? ""} ${teacher.phone ?? ""} ${teacher.biometricUserId ?? ""} ${teacher.email ?? ""} ${teacher.linkedAccountEmail ?? ""} ${teacher.uid ?? ""}`
+        .toLowerCase()
+        .includes(q)
     );
   }, [teachers, debouncedQuery]);
 
   const apiRequest = async <T,>(path: string, init?: RequestInit): Promise<T> => {
-    const token = await auth.currentUser?.getIdToken();
-    if (!token) throw new Error("Please sign in as admin again.");
-    const response = await fetch(path, {
-      ...init,
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-        ...(init?.headers ?? {})
-      }
-    });
-    const result = await response.json();
-    if (!response.ok || result.ok === false) throw new Error(result.error ?? "Request failed");
-    return result;
+    return adminApiRequest<T>(path, init, init?.method && init.method !== "GET" ? undefined : { fresh: false });
   };
 
-  const loadTeachers = async (cursor?: string | null, append = false) => {
+  const loadTeachers = async (_cursor?: string | null, _append = false, fresh = false) => {
     if (!isFirebaseConfigured) return;
-    if (append) {
-      if (loadingMore || !hasMore) return;
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
+    setLoading(true);
     try {
-      const params = new URLSearchParams({ pageSize: "50", excludeDrivers: "1" });
-      if (debouncedQuery) params.set("q", debouncedQuery);
-      if (append && cursor) params.set("cursor", cursor);
-      const result = await apiRequest<{ teachers: Teacher[]; nextCursor?: string | null; hasMore?: boolean }>(
-        `/api/admin/teachers?${params}`
+      const params = new URLSearchParams({
+        pageSize: "300",
+        excludeDrivers: "1",
+        includeLinked: includeLinked ? "1" : "0",
+        includeNonTeaching: includeSupport ? "1" : "0"
+      });
+      const result = await adminApiRequest<{ teachers: ExtendedTeacher[]; nextCursor?: string | null; hasMore?: boolean }>(
+        `/api/admin/teachers?${params}`,
+        undefined,
+        fresh ? { fresh: true } : undefined
       );
-      setTeachers((prev) => (append ? [...prev, ...(result.teachers ?? [])] : (result.teachers ?? [])));
+      setTeachers(result.teachers ?? []);
       setNextCursor(result.nextCursor ?? null);
       setHasMore(Boolean(result.hasMore));
     } catch (err) {
-      if (!append) toast.error("Unable to load teachers", err instanceof Error ? err.message : undefined);
+      toast.error("Unable to load teachers", err instanceof Error ? err.message : undefined);
     } finally {
-      if (append) setLoadingMore(false);
-      else setLoading(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     void loadTeachers();
-  }, [debouncedQuery]);
+  }, [includeLinked, includeSupport]);
   useRefreshOnFocus(() => { void loadTeachers(); });
 
   const startCreate = () => {
@@ -162,8 +159,37 @@ export default function TeachersPage() {
     setShowForm(true);
   };
 
-  const startEdit = (teacher: Teacher) => {
+  const createProfileForLinkedAccount = async (teacher: ExtendedTeacher) => {
+    const uid = teacher.linkedAccountUid || teacher.uid;
+    if (!uid) return;
+    setLinkingUid(uid);
+    try {
+      await apiRequest(`/api/admin/users/${uid}/attendance-link`, {
+        method: "POST",
+        body: JSON.stringify({
+          fullName: teacher.fullName,
+          employeeId: teacher.employeeId || `TCH${uid.slice(0, 6).toUpperCase()}`,
+          subject: teacher.subject && teacher.subject !== "Unassigned" ? teacher.subject : "General",
+          biometricUserId: teacher.biometricUserId || "",
+          employmentType: "full_time",
+          baseSalary: 0
+        })
+      });
+      toast.success("Teacher profile linked cleanly.");
+      await loadTeachers(null, false, true);
+    } catch (err) {
+      toast.error("Unable to link profile", err instanceof Error ? err.message : undefined);
+    } finally {
+      setLinkingUid(null);
+    }
+  };
+
+  const startEdit = (teacher: ExtendedTeacher) => {
     if (!canManageTeachers) return;
+    if (teacher.missingTeacherProfile) {
+      void createProfileForLinkedAccount(teacher);
+      return;
+    }
     setEditingTeacher(teacher);
     setForm(formFromTeacher(teacher));
     setShowForm(true);
@@ -431,15 +457,38 @@ export default function TeachersPage() {
           </form>
         )}
 
-        <div className="card p-4">
-          <div className="relative max-w-md">
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="relative min-w-[260px] flex-1 max-w-md">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8490b9]" />
             <input
               className="field pl-10"
-              placeholder="Search by Employee ID, name, or subject"
+              placeholder="Search name, Emp ID, subject, Bio ID, email, or linked account"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-[#4b5375]">
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#3033a1]"
+                checked={includeLinked}
+                onChange={(e) => setIncludeLinked(e.target.checked)}
+              />
+              Include Linked Login Accounts
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#3033a1]"
+                checked={includeSupport}
+                onChange={(e) => setIncludeSupport(e.target.checked)}
+              />
+              Include Office/Support
+            </label>
+            <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => void loadTeachers(null, false, true)} disabled={loading}>
+              <RotateCw size={13} /> Refresh
+            </button>
           </div>
         </div>
 
@@ -509,7 +558,21 @@ export default function TeachersPage() {
             <tbody>
               {filteredTeachers.map((teacher) => (
                 <tr key={teacher.id} className="border-t border-stone-100" onContextMenu={(e) => handleTeacherContextMenu(e, teacher)}>
-                  <td className="px-4 py-3 font-medium">{teacher.fullName}</td>
+                  <td className="px-4 py-3 font-medium">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{teacher.fullName}</span>
+                      {teacher.missingTeacherProfile && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                          Linked Account (No Profile)
+                        </span>
+                      )}
+                      {teacher.loginLinked && !teacher.missingTeacherProfile && (
+                        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                          Login Linked
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">{teacher.employeeId}</td>
                   <td className="px-4 py-3">{teacher.subject}</td>
                   <td className="px-4 py-3">{teacher.phone || "--"}</td>
@@ -521,7 +584,20 @@ export default function TeachersPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {canManageTeachers ? (
+                    {teacher.missingTeacherProfile ? (
+                      canManageTeachers ? (
+                        <button
+                          type="button"
+                          className="btn-primary !py-1.5 text-xs"
+                          disabled={linkingUid === (teacher.linkedAccountUid || teacher.uid)}
+                          onClick={() => void createProfileForLinkedAccount(teacher)}
+                        >
+                          {linkingUid === (teacher.linkedAccountUid || teacher.uid) ? "Linking…" : "Create / Link Profile"}
+                        </button>
+                      ) : (
+                        <span className="text-xs font-semibold text-amber-700">Profile missing</span>
+                      )
+                    ) : canManageTeachers ? (
                       <div className="flex flex-wrap gap-2">
                         <button className="btn-secondary" onClick={() => startEdit(teacher)} disabled={!isFirebaseConfigured || loading}>
                           <Edit3 size={15} /> Edit

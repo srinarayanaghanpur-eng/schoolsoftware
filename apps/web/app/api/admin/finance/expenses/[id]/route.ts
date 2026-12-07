@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { expenseCreateSchema, expenseStatusUpdateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, json } from "@/lib/apiUtils";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "expenses";
 
@@ -21,9 +22,23 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (isApproval) {
       const { status } = expenseStatusUpdateSchema.parse(body);
       await ref.update({ status, approvedBy: token.uid, updatedAt: FieldValue.serverTimestamp() });
+      await notifyManagementUpdate({
+        title: `Expense ${status}`,
+        body: `An expense voucher was ${status}.`,
+        category: "fees",
+        soundType: "update",
+        routeSuffix: "/expenses"
+      });
     } else {
       const parsed = expenseCreateSchema.partial().parse(body);
       await ref.update({ ...parsed, updatedAt: FieldValue.serverTimestamp() });
+      await notifyManagementUpdate({
+        title: "Expense updated",
+        body: "An expense record was edited.",
+        category: "fees",
+        soundType: "update",
+        routeSuffix: "/expenses"
+      });
     }
     return json({ ok: true });
   } catch (error) {
@@ -37,6 +52,13 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   const token = await requirePermission(req, "fees.edit");
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
   await adminDb().collection(COLLECTION).doc(params.id).delete();
+  await notifyManagementUpdate({
+    title: "Expense deleted",
+    body: "An expense record was deleted.",
+    category: "fees",
+    soundType: "update",
+    routeSuffix: "/expenses"
+  });
   return json({ ok: true });
 }
 

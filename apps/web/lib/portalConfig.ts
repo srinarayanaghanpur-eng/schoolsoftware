@@ -50,6 +50,17 @@ export type PortalConfig = {
     templatesStudio: boolean;
     multiSchool: boolean;
   };
+  attendanceSources: {
+    esslBiometric: boolean;
+    faceAttendance: boolean;
+    gpsCheckIn: boolean;
+  };
+  payrollPages: {
+    salaryGeneration: boolean;
+    salaryAdvances: boolean;
+    salaryApprovals: boolean;
+    salarySlipsPrint: boolean;
+  };
 };
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
@@ -103,6 +114,17 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
     academicYears: true,
     templatesStudio: true,
     multiSchool: false
+  },
+  attendanceSources: {
+    esslBiometric: true,
+    faceAttendance: false,
+    gpsCheckIn: true
+  },
+  payrollPages: {
+    salaryGeneration: true,
+    salaryAdvances: true,
+    salaryApprovals: true,
+    salarySlipsPrint: true
   }
 };
 
@@ -123,7 +145,9 @@ export function normalizePortalConfig(raw: unknown): PortalConfig {
     portals: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.portals, source.portals),
     parentTabs: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.parentTabs, source.parentTabs),
     teacherTabs: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.teacherTabs, source.teacherTabs),
-    modules: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.modules, source.modules)
+    modules: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.modules, source.modules),
+    attendanceSources: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.attendanceSources, source.attendanceSources),
+    payrollPages: mergeBoolGroup(DEFAULT_PORTAL_CONFIG.payrollPages, source.payrollPages)
   };
 }
 

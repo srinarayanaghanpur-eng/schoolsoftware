@@ -2,6 +2,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { errorMessage, requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { docCursor, readLimit } from "@/lib/firestoreReadLogger";
 import { createDebitVoucherFromExpense } from "@/lib/debitVoucherService";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "expenses";
 
@@ -56,7 +57,16 @@ export async function POST(req: Request) {
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
   try {
-    const result = await createDebitVoucherFromExpense(await req.json(), token, { expenseStatus: "pending" });
+    const raw = (await req.json()) as Record<string, unknown>;
+    const result = await createDebitVoucherFromExpense(raw as Parameters<typeof createDebitVoucherFromExpense>[0], token, { expenseStatus: "pending" });
+    const amountNum = Number(raw?.amount ?? 0);
+    await notifyManagementUpdate({
+      title: "Expense recorded",
+      body: `₹${Number.isFinite(amountNum) ? amountNum.toLocaleString("en-IN") : "0"} expense submitted${result.voucherNo ? ` (#${result.voucherNo})` : ""}`,
+      category: "fees",
+      soundType: "update",
+      routeSuffix: "/expenses"
+    });
     return json({ ok: true, id: result.expenseId, ...result });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to record expense") }, { status: 400 });

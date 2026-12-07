@@ -27,6 +27,39 @@ function withoutUndefined<T extends Record<string, unknown>>(value: T) {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Partial<T>;
 }
 
+function maxNonSundayDaysInMonth(month: string): number {
+  if (!/^\d{4}-\d{2}$/.test(month)) return 0;
+  const [y, m] = month.split("-").map(Number);
+  const days = new Date(y, m, 0).getDate();
+  let count = 0;
+  for (let d = 1; d <= days; d += 1) {
+    if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== 0) count += 1;
+  }
+  return count;
+}
+
+function sanitizeStoredReportForDisplay(report: SalaryReport, holidaysInMonth: number): SalaryReport {
+  const nonSunday = maxNonSundayDaysInMonth(report.month);
+  if (nonSunday <= 0) return normalizeSalaryReport(report);
+  const effectiveWorkingCap = Math.max(1, nonSunday - Math.max(0, holidaysInMonth));
+  const rawWorking = Number(report.totalWorkingDaysInMonth ?? report.workingDays ?? effectiveWorkingCap);
+  const clampedTotalWorking =
+    Number.isFinite(rawWorking) && rawWorking > effectiveWorkingCap ? effectiveWorkingCap : rawWorking;
+  const rawUnpaid = Number(report.unpaidAbsentDays ?? report.absentDays ?? 0);
+  const repairedLegacyInvalid =
+    report.salaryStatus === "Invalid" &&
+    (rawWorking > effectiveWorkingCap ||
+      rawUnpaid > effectiveWorkingCap ||
+      (report.presentDays ?? 0) > 0 ||
+      rawUnpaid > 0 ||
+      (report.unmarkedDays ?? 0) > 0);
+  return normalizeSalaryReport({
+    ...report,
+    totalWorkingDaysInMonth: clampedTotalWorking,
+    salaryStatus: repairedLegacyInvalid ? "Ready" : report.salaryStatus
+  });
+}
+
 export async function GET(req: Request) {
   const totalTimer = startTimer();
   try {
@@ -91,14 +124,21 @@ export async function GET(req: Request) {
     }
 
     const dbTimer = startTimer();
-    const [snapshot, teachersSnapshot, driversSnap, driverUsersSnap] = await Promise.all([
+    const [snapshot, teachersSnapshot, driversSnap, driverUsersSnap, holidaysCountSnap] = await Promise.all([
       db.collection("salary_reports").where("month", "==", month).limit(1000).get(),
       db.collection("teachers").where("status", "==", "active").limit(1000).get(),
       db.collection("drivers").limit(500).get().catch(() => null),
-      db.collection("users").where("role", "==", "driver").limit(200).get().catch(() => null)
+      db.collection("users").where("role", "==", "driver").limit(200).get().catch(() => null),
+      db.collection("holidays").where("date", ">=", `${month}-01`).where("date", "<=", `${month}-31`).limit(100).get().catch(() => null)
     ]);
+    const holidaysInMonth = (holidaysCountSnap?.docs ?? []).filter((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return data.isActive !== false;
+    }).length;
     const dbMs = dbTimer();
-    const activeTeachers = teachersSnapshot.docs.map((doc) => serializeDoc<Teacher>(doc));
+    const activeTeachers = teachersSnapshot.docs
+      .map((doc) => serializeDoc<Teacher>(doc))
+      .filter((teacher) => !teacher.excludeFromPayroll);
     const activeTeacherIds = new Set(activeTeachers.map((teacher) => teacher.id));
     const activeTeacherById = new Map(activeTeachers.map((teacher) => [teacher.id, teacher]));
     const activeTeacherNames = new Map(activeTeachers.map((teacher) => [teacher.id, teacher.fullName]));
@@ -127,19 +167,16 @@ export async function GET(req: Request) {
     });
 
     // normalizeSalaryReport recomputes deduction/netPayable from the safety
-    // formula. This protects against legacy stored docs where a teacher had
-    // 0 present days but netPayable was saved as full base salary — those now
-    // display with the correct deduction (or "Attendance Missing"/"Invalid"
-    // status) instead of the stored wrong number.
+    // formula & caps absent days against actual working days (excluding Sundays/holidays).
     const reports = snapshot.docs
-      .map((doc) => normalizeSalaryReport(serializeDoc<SalaryReport>(doc)))
+      .map((doc) => sanitizeStoredReportForDisplay(serializeDoc<SalaryReport>(doc), holidaysInMonth))
       .filter((report) => activeTeacherIds.has(report.teacherId))
       .map((report) => {
         const teacher = activeTeacherById.get(report.teacherId);
         const teacherName = activeTeacherNames.get(report.teacherId);
         const namedReport =
           teacherName && report.teacherName !== teacherName
-            ? normalizeSalaryReport({ ...report, teacherName })
+            ? sanitizeStoredReportForDisplay({ ...report, teacherName }, holidaysInMonth)
             : report;
         const empLower = String(namedReport.employeeId ?? teacher?.employeeId ?? "").trim().toLowerCase();
         const isLinkedDriver =
@@ -215,7 +252,9 @@ export async function POST(req: Request) {
     ]);
     const dbMs = dbTimer();
 
-    const teachers = teachersSnapshot.docs.map((doc) => serializeDoc<Teacher>(doc));
+    const teachers = teachersSnapshot.docs
+      .map((doc) => serializeDoc<Teacher>(doc))
+      .filter((teacher) => !teacher.excludeFromPayroll);
     const holidays = holidaysSnapshot.docs.map((doc) => serializeDoc<Holiday>(doc));
     // Keep only approved leave whose range overlaps the selected month.
     const monthStart = `${month}-01`;

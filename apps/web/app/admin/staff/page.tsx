@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ResponsiveTable, type Column } from "@/components/ResponsiveTable";
 import { PaginationControls } from "@/components/PaginationControls";
 import { useAdminSession } from "@/components/AdminSessionContext";
+import { usePopup } from "@/components/CenterPopup";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 
 type StaffDirectoryRow = Record<string, unknown> & {
@@ -67,8 +68,11 @@ function rowKey(row: StaffDirectoryRow): string {
 }
 
 export default function UnifiedStaffDirectoryPage() {
-  const { hasPermission } = useAdminSession();
+  const { role, hasPermission } = useAdminSession();
+  const popup = usePopup();
   const canView = hasPermission("staff.view");
+  const canReclassify = role === "super_admin" || role === "admin";
+  const [busyStaffId, setBusyStaffId] = useState<string | null>(null);
 
   const [tab, setTab] = useState<StaffTab>("teachers");
   const [search, setSearch] = useState("");
@@ -243,8 +247,63 @@ export default function UnifiedStaffDirectoryPage() {
         }
       }
     ];
+    if (canReclassify && (tab === "office" || tab === "teachers")) {
+      base.push({
+        key: "reclassify",
+        header: "Category",
+        cell: (row) => {
+          const staffId = text(row.id);
+          if (!staffId || tab === "office" && !row.employeeId && !row.subject && !row.department) {
+            return <span className="text-xs text-[#969fbe]">Role account</span>;
+          }
+          const target = tab === "office" ? "teacher" : "support";
+          return (
+            <button
+              type="button"
+              disabled={busyStaffId === staffId}
+              onClick={() => void handleReclassify(staffId, target, rowDisplayName(row))}
+              className="rounded-lg border border-[#dfe3f1] bg-white px-2.5 py-1 text-xs font-bold text-[#3033a1] hover:bg-[#f4f6ff] disabled:opacity-50"
+            >
+              {busyStaffId === staffId
+                ? "Updating…"
+                : tab === "office"
+                  ? "Move to Teachers"
+                  : "Move to Support"}
+            </button>
+          );
+        }
+      });
+    }
     return base;
-  }, [tab]);
+  }, [busyStaffId, canReclassify, tab]);
+
+  const handleReclassify = async (
+    staffId: string,
+    targetCategory: "teacher" | "support",
+    displayName: string
+  ) => {
+    const ok = await popup.confirm(
+      targetCategory === "teacher" ? `Move ${displayName} to Teachers?` : `Move ${displayName} to Office & Support?`,
+      targetCategory === "teacher"
+        ? "They will appear in Teacher Management and Teaching Faculty lists."
+        : "They will appear under Office & Support Staff.",
+      { okLabel: "Update Category" }
+    );
+    if (!ok) return;
+    setBusyStaffId(staffId);
+    try {
+      await adminApiRequest("/api/admin/staff/reclassify", {
+        method: "POST",
+        body: JSON.stringify({ staffId, targetCategory })
+      });
+      popup.success("Category updated", `${displayName} moved to ${targetCategory === "teacher" ? "Teachers" : "Office & Support"}.`);
+      await loadDirectory();
+    } catch (err) {
+      popup.error("Update failed", err instanceof AdminApiError ? err.message : "Could not update category.");
+    } finally {
+      setBusyStaffId(null);
+    }
+  };
 
   if (!canView) {
     return (

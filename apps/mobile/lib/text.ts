@@ -16,7 +16,8 @@ export function asText(value: unknown, fallback = ""): string {
   return fallback;
 }
 
-/** Firestore Timestamp-shaped payloads ({_seconds/_nanoseconds}) to ISO date. */export function asDateString(value: unknown, fallback = ""): string {
+/** Firestore Timestamp-shaped payloads ({_seconds/_nanoseconds}) to ISO date. */
+export function asDateString(value: unknown, fallback = ""): string {
   if (typeof value === "string") return value;
   if (
     !!value &&
@@ -32,6 +33,19 @@ export function asText(value: unknown, fallback = ""): string {
     if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
   }
   return fallback;
+}
+
+/** Safe locale date formatter: avoids rendering "Invalid Date" on missing/malformed inputs. */
+export function formatSafeDate(
+  value: unknown,
+  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" },
+  fallback = "—"
+): string {
+  const raw = asDateString(value, "");
+  if (!raw) return fallback;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw || fallback;
+  return parsed.toLocaleDateString("en-IN", options);
 }
 
 // Internal staff/parent addresses live under this domain (mirrors

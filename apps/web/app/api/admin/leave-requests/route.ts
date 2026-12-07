@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdminOrPrincipal, serializeDoc, json } from "@/lib/apiUtils";
 import { reviewLeaveRequest } from "@/lib/leaveReview";
 import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
+import { notifyManagementUpdate, sendPushToUsers } from "@/lib/push/sendPush";
 
 export async function GET(req: Request) {
   try {
@@ -46,6 +47,26 @@ export async function PATCH(req: Request) {
       decision: parsed.status,
       actorName: decodedToken.name ?? decodedToken.uid,
       channelLabel: "Web / Desktop ERP"
+    });
+
+    const dateSummary =
+      result.startDate && result.endDate ? ` (${result.startDate} to ${result.endDate})` : "";
+    const statusLabel = parsed.status === "approved" ? "Approved" : "Rejected";
+    if (result.teacherUid) {
+      await sendPushToUsers([result.teacherUid], {
+        title: `Leave ${statusLabel}`,
+        body: `Your leave request${dateSummary} was ${parsed.status}.${parsed.adminNote ? ` Note: ${parsed.adminNote}` : ""}`,
+        category: "approval",
+        soundType: "alert",
+        route: result.staffRole === "driver" ? "/driver/logs" : "/teacher/leaves"
+      });
+    }
+    await notifyManagementUpdate({
+      title: `Leave ${statusLabel}`,
+      body: `${result.teacherName || "Teacher"} leave request${dateSummary} was ${parsed.status}.`,
+      category: "approval",
+      soundType: "update",
+      routeSuffix: "/approvals"
     });
 
     return json({ ok: true, message: `Leave request ${parsed.status}.` });

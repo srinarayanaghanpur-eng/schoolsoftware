@@ -56,7 +56,7 @@ function ParentAttendanceScreen() {
   const currentMonth = `${new Date().getFullYear()}-${new Date().getMonth() + 1 < 10 ? "0" : ""}${new Date().getMonth() + 1}`;
   const canGoNext = month < currentMonth;
 
-  if (loading && !record && !summary) return <SkeletonRows count={3} />;
+  if (loading && !record && !summary) return <View style={styles.page}><SkeletonRows count={3} /></View>;
   if ((summaryError && !summary) || (!loading && !summary)) {
     return <ErrorState message={summaryError || "No student is linked to this account yet."} onRetry={refresh} />;
   }

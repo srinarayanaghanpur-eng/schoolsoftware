@@ -16,7 +16,6 @@ import { workspaceLabel } from "@/lib/roleRouting";
 import { TeacherShell } from "@/features/teacher/shell";
 import { initials, useAttendanceSummary } from "@/features/teacher/hooks";
 import { displayLoginContact } from "@/lib/text";
-import { openWebsite } from "@/lib/openWebsite";
 
 export default function TeacherProfileRoute() {
   return (
@@ -133,11 +132,25 @@ function TeacherProfile() {
           onPress={() => router.push("/teacher/tasks" as never)}
         />
         <ListRow
-          leading={<TonalTile bg={t.warnBg}><Icon name="description" size={19} tint={t.warn} /></TonalTile>}
-          title="Documents & payslips"
-          subtitle="Opens the website in your browser"
+          leading={<TonalTile bg={t.okBg}><Icon name="fact-check" size={19} tint={t.ok} /></TonalTile>}
+          title="Student roll call"
+          subtitle="Mark daily class attendance"
           chevron
-          onPress={() => openWebsite("/teacher/salary", "Documents & payslips")}
+          onPress={() => router.push("/teacher/student-attendance" as never)}
+        />
+        <ListRow
+          leading={<TonalTile bg={t.warnBg}><Icon name="event-busy" size={19} tint={t.warn} /></TonalTile>}
+          title="Leave requests"
+          subtitle="Apply & track approval status"
+          chevron
+          onPress={() => router.push("/teacher/leaves" as never)}
+        />
+        <ListRow
+          leading={<TonalTile bg={t.okBg}><Icon name="payments" size={19} tint={t.ok} /></TonalTile>}
+          title="Salary slip"
+          subtitle="Monthly payslip & attendance breakdown"
+          chevron
+          onPress={() => router.push("/teacher/salary" as never)}
         />
         <ListRow
           leading={<TonalTile bg={t.badBg}><Icon name="help-outline" size={19} tint={t.bad} /></TonalTile>}

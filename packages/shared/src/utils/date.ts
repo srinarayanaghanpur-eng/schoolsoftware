@@ -46,3 +46,23 @@ export function minutesFromClock(clock: string) {
 export function daysInMonth(year: number, monthNumber: number) {
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 }
+
+export function formatTime12Hour(clock: string): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(clock ?? "").trim());
+  if (!match) return clock || "—";
+  const hour24 = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour24) || !Number.isFinite(minute) || hour24 < 0 || hour24 > 23 || minute < 0 || minute > 59) {
+    return clock || "—";
+  }
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
+}
+
+export function isSundayDateKey(dateKey: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return false;
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return dt.getUTCDay() === 0;
+}

@@ -1,4 +1,7 @@
+import { toDateKey } from "@sri-narayana/shared";
 import { errorMessage, json, requireDriver } from "@/lib/apiUtils";
+import { normalizeAutoBusTracking } from "@/lib/autoBusTracking";
+import { getSchoolSettings, isHolidayDate } from "@/lib/firestoreServer";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 import {
   DriverAssignmentError,
@@ -14,8 +17,15 @@ export async function GET(req: Request) {
   if (disabled) return disabled;
 
   try {
-    const { driver, vehicle, route, mode } = await resolveDriverAssignment(token.uid);
-    const baseline = await loadBaseline(route.id);
+    const [{ driver, vehicle, route, mode }, settings] = await Promise.all([
+      resolveDriverAssignment(token.uid),
+      getSchoolSettings()
+    ]);
+    const todayKey = toDateKey(new Date(), settings.timezone || "Asia/Kolkata");
+    const [baseline, holidayToday] = await Promise.all([
+      loadBaseline(route.id),
+      isHolidayDate(todayKey)
+    ]);
     const routeKm = route.km ?? route.totalKm;
 
     return json({
@@ -35,7 +45,15 @@ export async function GET(req: Request) {
         routeKm,
         mode,
         baselineDate: baseline?.baselineDate,
-        stops: routeStops(route)
+        stops: routeStops(route),
+        schoolCampus: {
+          latitude: settings.campusLatitude,
+          longitude: settings.campusLongitude,
+          radiusMeters: settings.geofenceRadiusMeters || 150,
+          timezone: settings.timezone || "Asia/Kolkata"
+        },
+        autoTracking: normalizeAutoBusTracking(settings.autoBusTracking),
+        isHolidayToday: holidayToday
       }
     });
   } catch (error) {

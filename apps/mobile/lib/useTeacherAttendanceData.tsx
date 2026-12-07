@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   collection,
@@ -163,12 +163,12 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
+  const runIdRef = useRef(0);
   const refresh = useCallback(() => setGeneration((g) => g + 1), []);
 
   useEffect(() => {
     let disposed = false;
-    let runId = 0;
-    const currentRunId = ++runId;
+    const currentRunId = ++runIdRef.current;
 
     const load = async () => {
       if (liveStatus === "checking") {
@@ -176,43 +176,53 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
         return;
       }
 
-      setTeacher(null);
-      setRecords([]);
-      setHolidays([]);
       setError(null);
 
       if (!liveUser) {
+        setTeacher(null);
+        setRecords([]);
+        setHolidays([]);
         setLoading(false);
         setError("Please sign in to continue.");
         return;
       }
 
+      const isForcedRefresh = generation > 0;
+      let hasCached = false;
+      let cacheFresh = false;
       const initialCacheKey = teacherDataCacheKey(liveTeacherId ?? liveUser.uid);
-      const initialCached = await mobileCache.get<CachedTeacherData>(initialCacheKey);
-      if (disposed || currentRunId !== runId) return;
-      if (initialCached?.teacher) {
-        setTeacher(initialCached.teacher);
-        setRecords(initialCached.records);
-        setHolidays(initialCached.holidays);
-        setLoading(false);
+      if (!isForcedRefresh) {
+        const initialCached = await mobileCache.getStale<CachedTeacherData>(initialCacheKey);
+        if (disposed || currentRunId !== runIdRef.current) return;
+        if (initialCached?.data?.teacher) {
+          hasCached = true;
+          cacheFresh = !initialCached.expired;
+          setTeacher(initialCached.data.teacher);
+          setRecords(initialCached.data.records);
+          setHolidays(initialCached.data.holidays);
+          setLoading(false);
+          if (cacheFresh) return;
+        }
       }
 
-      setLoading(true);
+      if (!hasCached) setLoading(true);
       try {
         const teacherId = liveTeacherId ?? (await resolveTeacherId(liveUser));
         if (!teacherId) {
           throw new Error("Teacher profile not found.");
         }
-        if (disposed || currentRunId !== runId) return;
+        if (disposed || currentRunId !== runIdRef.current) return;
 
-        if (teacherDataCacheKey(teacherId) !== initialCacheKey) {
-          const resolvedCached = await mobileCache.get<CachedTeacherData>(teacherDataCacheKey(teacherId));
-          if (disposed || currentRunId !== runId) return;
-          if (resolvedCached?.teacher) {
-            setTeacher(resolvedCached.teacher);
-            setRecords(resolvedCached.records);
-            setHolidays(resolvedCached.holidays);
+        if (!isForcedRefresh && teacherDataCacheKey(teacherId) !== initialCacheKey) {
+          const resolvedCached = await mobileCache.getStale<CachedTeacherData>(teacherDataCacheKey(teacherId));
+          if (disposed || currentRunId !== runIdRef.current) return;
+          if (resolvedCached?.data?.teacher) {
+            hasCached = true;
+            setTeacher(resolvedCached.data.teacher);
+            setRecords(resolvedCached.data.records);
+            setHolidays(resolvedCached.data.holidays);
             setLoading(false);
+            if (!resolvedCached.expired) return;
           }
         }
 
@@ -228,7 +238,7 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
           ),
           getDocs(query(collection(db, "holidays"), orderBy("date", "desc"), limit(30)))
         ]);
-        if (disposed || currentRunId !== runId) return;
+        if (disposed || currentRunId !== runIdRef.current) return;
 
         const nextTeacher = teacherSnapshot.exists()
           ? normalizeTeacher(teacherSnapshot.id, asRecord(teacherSnapshot.data()))
@@ -257,11 +267,11 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
           ).catch(() => undefined);
         }
       } catch (err) {
-        if (!disposed && currentRunId === runId) {
+        if (!disposed && currentRunId === runIdRef.current) {
           setError(err instanceof Error ? err.message : "Unable to load attendance data.");
         }
       } finally {
-        if (!disposed && currentRunId === runId) {
+        if (!disposed && currentRunId === runIdRef.current) {
           setLoading(false);
         }
       }
@@ -271,7 +281,6 @@ export function TeacherDataProvider({ children }: { children: React.ReactNode })
 
     return () => {
       disposed = true;
-      runId += 1;
     };
   }, [liveStatus, liveUser, liveTeacherId, generation]);
 

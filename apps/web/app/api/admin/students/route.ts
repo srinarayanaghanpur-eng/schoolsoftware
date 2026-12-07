@@ -8,6 +8,7 @@ import { getSchoolId } from "@/lib/schoolScope";
 import { blindIndex, decryptField, encryptFieldIfConfigured } from "@/lib/crypto/fieldCipher";
 import { markSummaryDirty } from "@/lib/markSummaryDirty";
 import { buildFeeFields, feeHeadsTotals } from "@/lib/feeModel";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 import { createHash } from "node:crypto";
 
 function normalizeText(value: unknown) {
@@ -480,6 +481,13 @@ export async function POST(request: NextRequest) {
     }
 
     await markSummaryDirty("student:create");
+    await notifyManagementUpdate({
+      title: "New Student Admission",
+      body: `${studentName} · Class ${classStr}-${section} (${admissionNumber})`,
+      category: "approval",
+      soundType: "update",
+      routeSuffix: "/students"
+    });
 
     return json({
       success: true,

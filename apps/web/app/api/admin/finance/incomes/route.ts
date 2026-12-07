@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { invalidateFinanceDashboardCache } from "@/lib/financeDashboardCache";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "incomes";
 
@@ -74,6 +75,13 @@ export async function POST(req: Request) {
       return incomeRef.id;
     });
     invalidateFinanceDashboardCache();
+    await notifyManagementUpdate({
+      title: "Income Recorded",
+      body: `₹${Number(parsed.amount).toLocaleString("en-IN")} · ${parsed.description}`,
+      category: "fees",
+      soundType: "update",
+      routeSuffix: "/finance"
+    });
     return json({ ok: true, id: incomeId });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to record income";

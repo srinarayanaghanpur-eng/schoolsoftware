@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
-import { hasPermission, type Role } from "@sri-narayana/shared";
-import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
-import { resolveRole } from "@/lib/apiUtils";
-import { getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
+import { adminDb } from "@/lib/firebaseAdmin";
+import { authorizePortalRequest, getPortalLinkedStudents, verifyStudentLinked } from "@/lib/portalHelpers";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 
 export async function GET(req: Request) {
-  const token = await verifyBearerToken(req);
-  if (!token) return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
-  const role = await resolveRole(token);
-  if (!hasPermission(role, "portal.view")) {
-    return NextResponse.json({ ok: false, error: "Portal access denied" }, { status: 403 });
+  const access = await authorizePortalRequest(req);
+  if (!access.ok) {
+    return NextResponse.json(
+      { ok: false, error: access.status === 401 ? "Authentication required" : "Portal access denied" },
+      { status: access.status }
+    );
   }
   const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.notices);
   if (disabled) return disabled;
+  const { token, role } = access;
 
   const db = adminDb();
   const { searchParams } = new URL(req.url);
@@ -24,10 +24,11 @@ export async function GET(req: Request) {
   if (linkedStudents.length === 0) {
     return NextResponse.json({ ok: false, error: "No student linked" }, { status: 404 });
   }
+  if (requestedStudentId && !linkedStudents.some((s) => s.id === requestedStudentId)) {
+    return NextResponse.json({ ok: false, error: "Access denied" }, { status: 403 });
+  }
 
-  const studentId = requestedStudentId && linkedStudents.some((s) => s.id === requestedStudentId)
-    ? requestedStudentId
-    : linkedStudents[0].id;
+  const studentId = requestedStudentId || linkedStudents[0].id;
 
   const valid = await verifyStudentLinked(token, studentId);
   if (!valid) {

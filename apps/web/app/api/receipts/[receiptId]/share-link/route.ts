@@ -3,7 +3,7 @@ import { verifyBearerToken } from "@/lib/firebaseAdmin";
 import { getLinkedStudentIds } from "@/lib/portalHelpers";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { getOrCreateReceiptShareToken, getReceiptById } from "@/lib/receiptService";
-import { roleHasPermission } from "@/lib/rbacAdmin";
+import { roleHasAnyPermission, roleHasPermission } from "@/lib/rbacAdmin";
 
 function configuredBaseUrl() {
   const raw = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
@@ -37,9 +37,9 @@ export async function POST(req: Request, { params }: { params: { receiptId: stri
   if (!token) return json({ ok: false, error: "Authentication required" }, { status: 401 });
 
   const role = await resolveRole(token);
-  const canViewFees = await roleHasPermission(role, "fees.view");
-  const canViewPortal = canViewFees ? true : await roleHasPermission(role, "portal.view");
-  if (!canViewFees && !canViewPortal) {
+  const canShareForStaff = await roleHasAnyPermission(role, ["fees.create", "fees.edit"]);
+  const canViewPortal = canShareForStaff ? true : await roleHasPermission(role, "portal.view");
+  if (!canShareForStaff && !canViewPortal) {
     return json({ ok: false, error: "Access denied" }, { status: 403 });
   }
 
@@ -53,7 +53,7 @@ export async function POST(req: Request, { params }: { params: { receiptId: stri
   const receipt = await getReceiptById(params.receiptId);
   if (!receipt) return json({ ok: false, error: "Receipt not found" }, { status: 404 });
 
-  if (!canViewFees) {
+  if (!canShareForStaff) {
     const linkedStudentIds = await getLinkedStudentIds(token);
     if (!linkedStudentIds.includes(receipt.studentId)) {
       return json({ ok: false, error: "Access denied" }, { status: 403 });

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Modal, View } from "react-native";
+import { ActivityIndicator, AppState, Modal, Platform, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { DSText, Icon, PillButton } from "@/design-system/components";
 import { radius, space } from "@/design-system/tokens";
@@ -14,12 +14,13 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<AppLockConfig | null>(null);
   const [locked, setLocked] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const backgroundAt = useRef<number | null>(null);
   const prompted = useRef(false);
 
   const applies = Boolean(
-    config?.enabled && profile && config.roles.includes(profile.role)
+    Platform.OS !== "web" && config?.enabled && profile && config.roles.includes(profile.role)
   );
 
   const uid = profile?.uid;
@@ -29,15 +30,16 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     let startupHandled = false;
 
-    if (status !== "authenticated" || !uid || !userRole) {
+    if (Platform.OS === "web" || status !== "authenticated" || !uid || !userRole) {
       setConfig(null);
       setLocked(false);
+      setSigningOut(false);
       setError(null);
       return;
     }
 
     void (async () => {
-      const cached = await readCachedAppLock();
+      const cached = await readCachedAppLock(uid);
       if (cancelled) return;
       if (cached) {
         setConfig(cached);
@@ -51,7 +53,7 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
         const fresh = await getAppLockConfig();
         if (cancelled) return;
         setConfig(fresh);
-        void writeCachedAppLock(fresh);
+        void writeCachedAppLock(fresh, uid);
         if (!startupHandled && fresh.enabled && fresh.roles.includes(userRole) && fresh.lockOnStartup) {
           setLocked(true);
         }
@@ -176,14 +178,15 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
               block
             />
             <PillButton
-              label="Sign out"
+              label={signingOut ? "Signing out..." : "Sign out"}
               bg="transparent"
               fg={t.mute}
               onPress={() => {
-                setLocked(false);
-                void logout();
+                if (signingOut) return;
+                setSigningOut(true);
+                void logout().finally(() => setSigningOut(false));
               }}
-              disabled={unlocking}
+              disabled={unlocking || signingOut}
               block
             />
           </View>

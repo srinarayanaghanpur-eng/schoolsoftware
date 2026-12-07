@@ -5,6 +5,7 @@ import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
 import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 function timeValue(value: unknown) {
   if (value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") return value.toMillis();
@@ -179,6 +180,14 @@ export async function POST(request: NextRequest) {
         concessionAmount ? `Amount: ₹${Number(concessionAmount).toLocaleString("en-IN")}` : "",
         concessionPercent ? `Percent: ${Number(concessionPercent)}%` : ""
       ].filter(Boolean)
+    });
+
+    await notifyManagementUpdate({
+      title: "Fee concession requested",
+      body: `${studentLabel} · ${String(concessionType)}`,
+      category: "approval",
+      soundType: "update",
+      routeSuffix: "/approvals"
     });
 
     return json(

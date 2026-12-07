@@ -8,13 +8,15 @@ import { SalaryAdvancesPanel } from "@/components/SalaryAdvancesPanel";
 import { SalarySlipPrint } from "@/components/salary/SalarySlipPrint";
 import { auth } from "@sri-narayana/shared/firebase/client";
 import {
+  DEFAULT_SETTINGS,
   formatLabel,
   getApprovedPaidCLDays,
   getSalaryPaymentBlockedReason,
   getUnpaidAbsentDays,
   isSalaryPaymentBlocked,
   normalizeSalaryReport,
-  type SalaryReport
+  type SalaryReport,
+  type SalaryRules
 } from "@sri-narayana/shared";
 import {
   AlertCircle,
@@ -34,13 +36,14 @@ import {
   Users,
   X
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RowContextMenu, { type ContextMenuItem } from "@/components/RowContextMenu";
 import { usePopup } from "@/components/CenterPopup";
 import OverlayPortal from "@/components/OverlayPortal";
 import Link from "next/link";
 import { payrollSessionHeaders } from "@/lib/payrollSessionClient";
 import { localYearMonth } from "@/lib/utils/localDate";
+import { usePortalConfig } from "@/lib/usePortalConfig";
 
 type TabId = "payroll" | "pending" | "paid" | "advances" | "approvals" | "slips" | "settings";
 
@@ -109,6 +112,18 @@ function statusConfig(report: SalaryReport) {
 
 export default function SalaryPage() {
   const { role } = useAdminSession();
+  const { config: portalConfig } = usePortalConfig();
+  const payrollPages = portalConfig.payrollPages;
+  const visibleTabs = useMemo(
+    () =>
+      TABS.filter((tab) => {
+        if (tab.id === "advances" && !payrollPages.salaryAdvances) return false;
+        if (tab.id === "approvals" && !payrollPages.salaryApprovals) return false;
+        if (tab.id === "slips" && !payrollPages.salarySlipsPrint) return false;
+        return true;
+      }),
+    [payrollPages.salaryAdvances, payrollPages.salaryApprovals, payrollPages.salarySlipsPrint]
+  );
   const popup = usePopup();
   const isAccountant = role === "accountant";
   const hideSalaryFigures = role === "accountant" || role === "principal";
@@ -117,6 +132,7 @@ export default function SalaryPage() {
   const [activeTab, setActiveTab] = useState<TabId>("payroll");
   const [staffFilter, setStaffFilter] = useState<"all" | StaffCategory>("all");
   const [reports, setReports] = useState<SalaryReport[]>([]);
+  const [salaryRules, setSalaryRules] = useState<SalaryRules>(DEFAULT_SETTINGS.salaryRules);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -235,6 +251,11 @@ export default function SalaryPage() {
     if (!role) return;
     if (isAccountant) void loadPayrollAccess();
     if (canReviewPayrollAccess) void loadApprovalRequests();
+    apiRequest<{ salaryRules?: SalaryRules }>("/api/settings/payroll", undefined, true)
+      .then((res) => {
+        if (res?.salaryRules) setSalaryRules({ ...DEFAULT_SETTINGS.salaryRules, ...res.salaryRules });
+      })
+      .catch(() => undefined);
   }, [role]);
 
   useEffect(() => {
@@ -566,16 +587,48 @@ export default function SalaryPage() {
             <button className="btn-secondary" onClick={handleExport} disabled={loading || !filteredReports.length}>
               <Download size={15} /> Export
             </button>
-            <button
-              className="btn-primary"
-              onClick={() => void openGenerateModal()}
-              disabled={generating || isFutureMonth}
-              title={isFutureMonth ? "Cannot generate payroll for a future month." : ""}
-            >
-              {generating ? <Loader2 size={16} className="animate-spin" /> : <RotateCw size={16} />}
-              {generating ? "Generating..." : "Generate Monthly Salary"}
-            </button>
+            {payrollPages.salaryGeneration && (
+              <button
+                className="btn-primary"
+                onClick={() => void openGenerateModal()}
+                disabled={generating || isFutureMonth}
+                title={isFutureMonth ? "Cannot generate payroll for a future month." : ""}
+              >
+                {generating ? <Loader2 size={16} className="animate-spin" /> : <RotateCw size={16} />}
+                {generating ? "Generating..." : "Generate Monthly Salary"}
+              </button>
+            )}
           </div>
+        </div>
+
+        {/* Active Synced Payroll Policy Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-extrabold uppercase tracking-wider text-[#475569]">Active Payroll Rules:</span>
+            <span className="rounded-full bg-white px-2.5 py-0.5 font-bold text-[#1e293b] border border-[#e2e8f0]">
+              {(salaryRules.payrollCalculationMode ?? "standard_monthly") === "standard_monthly"
+                ? "Option A: Base Salary − Deductions"
+                : "Option B: Elapsed Till Date"}
+            </span>
+            <span className="rounded-full bg-white px-2.5 py-0.5 font-bold text-[#1e293b] border border-[#e2e8f0]">
+              Unmarked Days: {salaryRules.deductOnlyMarkedAbsent !== false ? "No Deduction" : "Deducted"}
+            </span>
+            <span className="rounded-full bg-white px-2.5 py-0.5 font-bold text-[#1e293b] border border-[#e2e8f0]">
+              CL @ 0 Present: {salaryRules.blockPaidClWhenZeroPresent !== false ? "Unpaid" : "Paid"}
+            </span>
+            {salaryRules.sandwichLeaveRule && (
+              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-bold text-amber-800 border border-amber-200">
+                Sandwich Rule: ON
+              </span>
+            )}
+          </div>
+          {role === "settings_manager" ? (
+            <Link href="/admin/portal#payroll-switches" className="font-bold text-[#2563eb] hover:underline">
+              Edit Switches →
+            </Link>
+          ) : (
+            <span className="font-semibold text-[#64748b]">Managed by Settings Manager</span>
+          )}
         </div>
 
         {/* Approval Alert */}
@@ -593,7 +646,7 @@ export default function SalaryPage() {
 
         {/* Tabs */}
         <div className="flex gap-1 overflow-x-auto border-b border-[#e2e8f0]">
-          {TABS.map((tab) => (
+          {visibleTabs.map((tab) => (
             <button
               key={tab.id}
               className={`whitespace-nowrap px-4 py-2.5 text-sm font-bold transition border-b-2 -mb-px ${
@@ -745,11 +798,21 @@ export default function SalaryPage() {
         ) : activeTab === "settings" ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center shadow-sm">
             <FileText size={40} className="text-[#cbd5e1]" />
-            <h3 className="text-base font-extrabold text-[#1e293b]">Payroll Settings</h3>
-            <p className="text-sm font-medium text-[#64748b]">Payroll settings live with the rest of the school configuration.</p>
-            <Link href="/admin/settings" className="btn-secondary mt-1">
-              Open main Settings
-            </Link>
+            <h3 className="text-base font-extrabold text-[#1e293b]">Payroll Rules &amp; Switches</h3>
+            <p className="text-sm font-medium text-[#64748b]">
+              Payroll calculation mode, unmarked-day rules, zero-present CL rule, and payroll page toggles are managed exclusively by the Settings Manager.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {role === "settings_manager" ? (
+                <Link href="/admin/portal#payroll-switches" className="btn-primary mt-1">
+                  Open Settings Manager Payroll Switches
+                </Link>
+              ) : (
+                <Link href="/admin/settings" className="btn-secondary mt-1">
+                  Open main Settings
+                </Link>
+              )}
+            </div>
           </div>
         ) : filteredReports.length === 0 && !loading ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center shadow-sm">
@@ -813,6 +876,9 @@ export default function SalaryPage() {
                       <span className="text-[#16a34a]">P: {report.presentDays}</span>
                       {paidCL > 0 && <span className="text-[#d97706]">CL: {paidCL}</span>}
                       {unpaid > 0 && <span className="text-[#dc2626]">A: {unpaid}</span>}
+                      {(report.unmarkedDays ?? 0) > 0 && (
+                        <span className="text-[#475569]">Unmarked: {report.unmarkedDays}</span>
+                      )}
                       {report.lateEntries > 0 && <span className="text-[#64748b]">Late: {report.lateEntries}</span>}
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -827,13 +893,17 @@ export default function SalaryPage() {
                       </button>
                     </div>
                     {isExpanded && (
-                      <div className="mt-3 rounded-xl bg-[#f8fafc] p-3 text-xs">
+                      <div className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-xs">
+                        <p className="mb-2 border-b border-[#e2e8f0] pb-1.5 text-xs font-extrabold text-[#1e293b]">
+                          Salary Breakdown for: {report.teacherName} ({report.employeeId})
+                        </p>
                         <div className="grid grid-cols-2 gap-2">
                           <span>Working days: <b>{report.totalWorkingDaysInMonth ?? report.workingDays}</b></span>
                           <span>Elapsed: <b>{report.workingDaysElapsed ?? report.workingDays}</b></span>
                           <span>Present: <b>{report.presentDays}</b></span>
                           <span>Paid CL: <b>{paidCL}</b></span>
-                          <span>Unpaid absent: <b className="text-[#dc2626]">{unpaid}</b></span>
+                          <span>Unpaid absent (LOP): <b className="text-[#dc2626]">{unpaid}</b></span>
+                          <span>Unmarked days: <b>{report.unmarkedDays ?? 0}</b></span>
                           <span>Late entries: <b>{report.lateEntries}</b></span>
                           {!hideSalaryFigures && (
                             <span>Daily rate: <b>₹{money(report.perDaySalary)}</b></span>
@@ -876,171 +946,189 @@ export default function SalaryPage() {
                     const status = statusConfig(report);
                     const isBlocked = !report.paid && isSalaryPaymentBlocked(report);
                     return (
-                      <tr
-                        key={report.teacherId}
-                        className="border-t border-[#f1f5f9]"
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          setRowMenu({ x: e.clientX, y: e.clientY, items: rowMenuFor(report) });
-                        }}
-                      >
-                        <td className="px-4 py-3">
-                          <button
-                            className="rounded p-1 hover:bg-[#f1f5f9]"
-                            onClick={() => setExpandedId(isExpanded ? null : report.teacherId)}
-                          >
-                            {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                          </button>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="font-bold text-[#1e293b]">{report.teacherName}</p>
-                            {(() => {
-                              const cat = getReportStaffCategory(report);
-                              const badgeStyle =
-                                cat === "driver"
-                                  ? "bg-amber-50 text-amber-700 border-amber-200"
-                                  : cat === "support"
-                                    ? "bg-slate-100 text-slate-700 border-slate-200"
-                                    : "bg-indigo-50 text-indigo-700 border-indigo-200";
-                              return (
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${badgeStyle}`}>
-                                  {staffCategoryLabel(cat)}
-                                </span>
-                              );
-                            })()}
-                          </div>
-                          <p className="text-xs text-[#64748b]">{report.employeeId}</p>
-                        </td>
-                        <td className="px-4 py-3 text-[#64748b]">{report.subject || "--"}</td>
-                        {!hideSalaryFigures && <td className="px-4 py-3 font-semibold">₹{money(report.baseSalary)}</td>}
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1.5 text-xs">
-                            <span className="rounded-md bg-[#f0fdf4] px-2 py-0.5 font-bold text-[#16a34a]">P: {report.presentDays}</span>
-                            {paidCL > 0 && (
-                              <span className="rounded-md bg-[#fffbeb] px-2 py-0.5 font-bold text-[#d97706]">CL: {paidCL}</span>
-                            )}
-                            <span className={`rounded-md px-2 py-0.5 font-bold ${unpaid > 0 ? "bg-[#fef2f2] text-[#dc2626]" : "bg-[#f1f5f9] text-[#64748b]"}`}>
-                              A: {unpaid}
-                            </span>
-                            {report.lateEntries > 0 && (
-                              <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 font-bold text-[#64748b]">Late: {report.lateEntries}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className={`px-4 py-3 font-semibold ${report.salaryDeduction > 0 ? "text-[#dc2626]" : "text-[#64748b]"}`}>
-                          ₹{money(report.salaryDeduction)}
-                        </td>
-                        <td className="px-4 py-3 text-[#64748b]">
-                          {getAdvanceDeduction(report) > 0 ? (
-                            <span className="font-semibold text-[#dc2626]">-₹{money(getAdvanceDeduction(report))}</span>
-                          ) : (
-                            "--"
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-extrabold text-[#1e293b]">{hideSalaryFigures ? "Restricted" : `₹${money(report.netPayable)}`}</td>
-                        <td className="px-4 py-3">
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${status.bg} ${status.text}`}>
-                            {status.label}
-                          </span>
-                          {isBlocked && (
-                            <p className="mt-1 text-[11px] font-semibold text-[#dc2626]">
-                              {report.salaryStatus === "Attendance Missing" ? "Missing data" : "Invalid calc"}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex justify-end gap-1.5">
+                      <Fragment key={report.teacherId}>
+                        <tr
+                          className="border-t border-[#f1f5f9]"
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setRowMenu({ x: e.clientX, y: e.clientY, items: rowMenuFor(report) });
+                          }}
+                        >
+                          <td className="px-4 py-3">
                             <button
-                              className="btn-secondary text-xs"
+                              className="rounded p-1 hover:bg-[#f1f5f9]"
                               onClick={() => setExpandedId(isExpanded ? null : report.teacherId)}
                             >
-                              {isExpanded ? "Hide" : "View"}
+                              {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                             </button>
-                            <button
-                              className="btn-secondary text-xs"
-                              disabled={loading || isBlocked}
-                              onClick={() => togglePaid(report)}
-                            >
-                              <CheckCircle size={13} /> {report.paid ? "Paid" : "Pay"}
-                            </button>
-                            <button className="btn-secondary text-xs" onClick={() => openSlip(report)}>
-                              <FileText size={13} /> Slip
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-bold text-[#1e293b]">{report.teacherName}</p>
+                              {(() => {
+                                const cat = getReportStaffCategory(report);
+                                const badgeStyle =
+                                  cat === "driver"
+                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                    : cat === "support"
+                                      ? "bg-slate-100 text-slate-700 border-slate-200"
+                                      : "bg-indigo-50 text-indigo-700 border-indigo-200";
+                                return (
+                                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${badgeStyle}`}>
+                                    {staffCategoryLabel(cat)}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                            <p className="text-xs text-[#64748b]">{report.employeeId}</p>
+                          </td>
+                          <td className="px-4 py-3 text-[#64748b]">{report.subject || "--"}</td>
+                          {!hideSalaryFigures && <td className="px-4 py-3 font-semibold">₹{money(report.baseSalary)}</td>}
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1.5 text-xs">
+                              <span className="rounded-md bg-[#f0fdf4] px-2 py-0.5 font-bold text-[#16a34a]">P: {report.presentDays}</span>
+                              {paidCL > 0 && (
+                                <span className="rounded-md bg-[#fffbeb] px-2 py-0.5 font-bold text-[#d97706]">CL: {paidCL}</span>
+                              )}
+                              <span className={`rounded-md px-2 py-0.5 font-bold ${unpaid > 0 ? "bg-[#fef2f2] text-[#dc2626]" : "bg-[#f1f5f9] text-[#64748b]"}`}>
+                                A: {unpaid}
+                              </span>
+                              {(report.unmarkedDays ?? 0) > 0 && (
+                                <span className="rounded-md bg-[#eef2ff] px-2 py-0.5 font-bold text-[#4338ca]">
+                                  Unmarked: {report.unmarkedDays}
+                                </span>
+                              )}
+                              {report.lateEntries > 0 && (
+                                <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 font-bold text-[#64748b]">Late: {report.lateEntries}</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className={`px-4 py-3 font-semibold ${report.salaryDeduction > 0 ? "text-[#dc2626]" : "text-[#64748b]"}`}>
+                            ₹{money(report.salaryDeduction)}
+                          </td>
+                          <td className="px-4 py-3 text-[#64748b]">
+                            {getAdvanceDeduction(report) > 0 ? (
+                              <span className="font-semibold text-[#dc2626]">-₹{money(getAdvanceDeduction(report))}</span>
+                            ) : (
+                              "--"
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-extrabold text-[#1e293b]">{hideSalaryFigures ? "Restricted" : `₹${money(report.netPayable)}`}</td>
+                          <td className="px-4 py-3">
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${status.bg} ${status.text}`}>
+                              {status.label}
+                            </span>
+                            {isBlocked && (
+                              <p className="mt-1 text-[11px] font-semibold text-[#dc2626]">
+                                {report.salaryStatus === "Attendance Missing" ? "Missing data" : "Invalid calc"}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                className="btn-secondary text-xs"
+                                onClick={() => setExpandedId(isExpanded ? null : report.teacherId)}
+                              >
+                                {isExpanded ? "Hide" : "View"}
+                              </button>
+                              <button
+                                className="btn-secondary text-xs"
+                                disabled={loading || isBlocked}
+                                onClick={() => togglePaid(report)}
+                              >
+                                <CheckCircle size={13} /> {report.paid ? "Paid" : "Pay"}
+                              </button>
+                              <button className="btn-secondary text-xs" onClick={() => openSlip(report)}>
+                                <FileText size={13} /> Slip
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr key={`detail-${report.teacherId}`} className="border-t border-[#e2e8f0] bg-[#f8fafc]">
+                            <td colSpan={hideSalaryFigures ? 9 : 10} className="px-6 py-4">
+                              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
+                                <p className="text-sm font-extrabold text-[#1e293b]">
+                                  Salary Breakdown for: {report.teacherName} ({report.employeeId})
+                                </p>
+                                {!hideSalaryFigures && (
+                                  <p className="text-xs font-semibold text-[#475569]">
+                                    Formula: Base ₹{money(report.baseSalary)} − Deductions ₹{money(report.salaryDeduction)}
+                                    {getAdvanceDeduction(report) > 0 ? ` − Advances ₹${money(getAdvanceDeduction(report))}` : ""}
+                                    {report.bonus > 0 ? ` + Bonus ₹${money(report.bonus)}` : ""} = <b>₹{money(report.netPayable)}</b>
+                                  </p>
+                                )}
+                              </div>
+                              <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Total Working Days</p>
+                                  <p className="font-bold text-[#1e293b]">{report.totalWorkingDaysInMonth ?? report.workingDays}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Elapsed Working Days</p>
+                                  <p className="font-bold text-[#1e293b]">{report.workingDaysElapsed ?? report.workingDays}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Present Days</p>
+                                  <p className="font-bold text-[#16a34a]">{report.presentDays}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Approved Paid Leave / CL</p>
+                                  <p className="font-bold text-[#d97706]">{paidCL}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Unpaid Absent Days</p>
+                                  <p className={`font-bold ${unpaid > 0 ? "text-[#dc2626]" : "text-[#16a34a]"}`}>{unpaid}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Unmarked Days</p>
+                                  <p className="font-bold text-[#4338ca]">{report.unmarkedDays ?? 0}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Late Count</p>
+                                  <p className="font-bold text-[#1e293b]">{report.lateEntries}</p>
+                                </div>
+                                {!hideSalaryFigures && (
+                                  <div>
+                                    <p className="text-[11px] font-semibold uppercase text-[#64748b]">Daily Rate</p>
+                                    <p className="font-bold text-[#1e293b]">₹{money(report.perDaySalary)}</p>
+                                  </div>
+                                )}
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Attendance Deduction</p>
+                                  <p className={`font-bold ${report.salaryDeduction > 0 ? "text-[#dc2626]" : "text-[#16a34a]"}`}>
+                                    -₹{money(report.salaryDeduction)}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Bonus</p>
+                                  <p className="font-bold text-[#16a34a]">+₹{money(report.bonus)}</p>
+                                </div>
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Advance Deduction</p>
+                                  <p className={`font-bold ${getAdvanceDeduction(report) > 0 ? "text-[#dc2626]" : "text-[#64748b]"}`}>
+                                    {getAdvanceDeduction(report) > 0 ? `-₹${money(getAdvanceDeduction(report))}` : "₹0"}
+                                  </p>
+                                </div>
+                                <div className="sm:col-span-2 lg:col-span-2">
+                                  <p className="text-[11px] font-semibold uppercase text-[#64748b]">Final Net Payable</p>
+                                  <p className="text-2xl font-extrabold text-[#1e293b]">{hideSalaryFigures ? "Restricted" : `₹${money(report.netPayable)}`}</p>
+                                </div>
+                              </div>
+                              {report.absentDates && report.absentDates.length > 0 && (
+                                <p className="mt-3 text-xs font-medium text-[#64748b]">
+                                  Absent dates: {report.absentDates.join(", ")}
+                                </p>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
               </table>
-
-              {/* Expanded details */}
-              {filteredReports.filter((r) => expandedId === r.teacherId).map((report) => {
-                const paidCL = getApprovedPaidCLDays(report);
-                const unpaid = getUnpaidAbsentDays(report);
-                return (
-                  <div key={`detail-${report.teacherId}`} className="border-t border-[#e2e8f0] bg-[#f8fafc] px-6 py-4">
-                    <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Total Working Days</p>
-                        <p className="font-bold text-[#1e293b]">{report.totalWorkingDaysInMonth ?? report.workingDays}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Elapsed Working Days</p>
-                        <p className="font-bold text-[#1e293b]">{report.workingDaysElapsed ?? report.workingDays}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Present Days</p>
-                        <p className="font-bold text-[#16a34a]">{report.presentDays}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Approved Paid Leave / CL</p>
-                        <p className="font-bold text-[#d97706]">{paidCL}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Unpaid Absent Days</p>
-                        <p className={`font-bold ${unpaid > 0 ? "text-[#dc2626]" : "text-[#16a34a]"}`}>{unpaid}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Late Count</p>
-                        <p className="font-bold text-[#1e293b]">{report.lateEntries}</p>
-                      </div>
-                      {!hideSalaryFigures && (
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Daily Rate</p>
-                        <p className="font-bold text-[#1e293b]">₹{money(report.perDaySalary)}</p>
-                      </div>
-                      )}
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Attendance Deduction</p>
-                        <p className={`font-bold ${report.salaryDeduction > 0 ? "text-[#dc2626]" : "text-[#16a34a]"}`}>
-                          -₹{money(report.salaryDeduction)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Bonus</p>
-                        <p className="font-bold text-[#16a34a]">+₹{money(report.bonus)}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Advance Deduction</p>
-                        <p className={`font-bold ${getAdvanceDeduction(report) > 0 ? "text-[#dc2626]" : "text-[#64748b]"}`}>
-                          {getAdvanceDeduction(report) > 0 ? `-₹${money(getAdvanceDeduction(report))}` : "₹0"}
-                        </p>
-                      </div>
-                      <div className="sm:col-span-2 lg:col-span-2">
-                        <p className="text-[11px] font-semibold uppercase text-[#64748b]">Final Net Payable</p>
-                        <p className="text-2xl font-extrabold text-[#1e293b]">{hideSalaryFigures ? "Restricted" : `₹${money(report.netPayable)}`}</p>
-                      </div>
-                    </div>
-                    {report.absentDates && report.absentDates.length > 0 && (
-                      <p className="mt-3 text-xs font-medium text-[#64748b]">
-                        Absent dates: {report.absentDates.join(", ")}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           </>
         )}

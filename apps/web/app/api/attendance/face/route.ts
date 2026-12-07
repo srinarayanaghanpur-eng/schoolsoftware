@@ -238,9 +238,26 @@ export async function POST(req: Request) {
     const accuracyFlagged = shouldFlagAccuracy(payload.accuracyMeters);
     const date = toDateKey(effectiveTimestamp, settings.timezone);
     const attendanceDocumentId = createAttendanceDocumentId(teacher.id, date);
+    const db = adminDb();
+    const idemKey =
+      typeof payload.clientRequestId === "string" && /^[\w-]{8,100}$/.test(payload.clientRequestId)
+        ? payload.clientRequestId
+        : null;
+    const idemRef = idemKey ? db.collection("attendance_idempotency").doc(idemKey) : null;
 
-    if (payload.clientRequestId) {
-      const dupeSnap = await adminDb()
+    if (idemRef) {
+      const idemEarly = await idemRef.get().catch(() => null);
+      if (idemEarly?.exists) {
+        const current = await getAttendanceRecord(attendanceDocumentId);
+        return NextResponse.json({
+          ok: true,
+          attendance: current,
+          teacher: { id: teacher.id, fullName: teacher.fullName, employeeId: teacher.employeeId },
+          deduped: true
+        });
+      }
+    } else if (payload.clientRequestId) {
+      const dupeSnap = await db
         .collection("attendance_logs")
         .where("clientRequestId", "==", payload.clientRequestId)
         .limit(1)
@@ -257,48 +274,71 @@ export async function POST(req: Request) {
       }
     }
 
-    const existing = await getAttendanceRecord(attendanceDocumentId);
     const employmentType = teacher.employmentType ?? "full_time";
-    const attendance = mergeAttendanceEvent(
-      existing,
-      {
-        teacherId: teacher.id,
-        timestamp: effectiveTimestamp,
-        source: "biometric",
-        eventType: payload.eventType,
-        gps,
-        distanceFromCampus,
-        deviceInfo: payload.deviceInfo,
-        biometricDeviceId: payload.deviceId
-      },
-      settings,
-      employmentType
-    );
-
-    const db = adminDb();
     const attendanceRef = db.collection("attendance").doc(attendanceDocumentId);
     const teacherRef = db.collection("teachers").doc(teacher.id);
     const schoolId = getSchoolId(decodedToken);
     const academicYearId = await getActiveAcademicYearId();
-    const attendancePayload = removeUndefinedFields({
-      ...attendance,
-      schoolId,
-      academicYearId,
-      capturedAt: payload.capturedAt,
-      syncedAt: offlineSync ? nowIso() : undefined,
-      syncedLate: offlineSync ? true : undefined,
-      accuracyFlagged: accuracyFlagged || undefined,
-      isMockLocation: payload.isMockLocation,
-      faceDeviceId: payload.deviceId,
-      faceMatchConfidence: match.confidence,
-      faceLivenessScore: payload.livenessScore,
-      faceModelVersion: payload.modelVersion
-    });
+
+    let attendance: ReturnType<typeof mergeAttendanceEvent> | undefined;
+    let dedupedInTxn = false;
 
     await db.runTransaction(async (transaction) => {
-      const teacherSnap = await transaction.get(teacherRef);
+      const [teacherSnap, attendanceSnap, idemSnap] = await Promise.all([
+        transaction.get(teacherRef),
+        transaction.get(attendanceRef),
+        idemRef ? transaction.get(idemRef) : Promise.resolve(null)
+      ]);
+
+      if (idemSnap?.exists) {
+        dedupedInTxn = true;
+        attendance = attendanceSnap.exists ? (attendanceSnap.data() as ReturnType<typeof mergeAttendanceEvent>) : undefined;
+        return;
+      }
+
+      const existing = attendanceSnap.exists ? (attendanceSnap.data() as Parameters<typeof mergeAttendanceEvent>[0]) : undefined;
+      attendance = mergeAttendanceEvent(
+        existing,
+        {
+          teacherId: teacher.id,
+          timestamp: effectiveTimestamp,
+          source: "biometric",
+          eventType: payload.eventType,
+          gps,
+          distanceFromCampus,
+          deviceInfo: payload.deviceInfo,
+          biometricDeviceId: payload.deviceId
+        },
+        settings,
+        employmentType
+      );
+
+      const attendancePayload = removeUndefinedFields({
+        ...attendance,
+        schoolId,
+        academicYearId,
+        capturedAt: payload.capturedAt,
+        syncedAt: offlineSync ? nowIso() : undefined,
+        syncedLate: offlineSync ? true : undefined,
+        accuracyFlagged: accuracyFlagged || undefined,
+        isMockLocation: payload.isMockLocation,
+        faceDeviceId: payload.deviceId,
+        faceMatchConfidence: match.confidence,
+        faceLivenessScore: payload.livenessScore,
+        faceModelVersion: payload.modelVersion
+      });
+
       const latest = teacherSnap.data() ?? {};
       transaction.set(attendanceRef, attendancePayload, { merge: true });
+      if (idemRef) {
+        transaction.set(idemRef, {
+          teacherId: teacher.id,
+          date,
+          eventType: payload.eventType,
+          attendanceDocumentId,
+          createdAt: nowIso()
+        });
+      }
 
       const clUpdate: Record<string, unknown> = { updatedAt: nowIso() };
       if (attendance.status === "late" || attendance.status === "short_hours") {
@@ -319,6 +359,15 @@ export async function POST(req: Request) {
       }
       transaction.set(teacherRef, clUpdate, { merge: true });
     });
+
+    if (dedupedInTxn) {
+      return NextResponse.json({
+        ok: true,
+        attendance,
+        teacher: { id: teacher.id, fullName: teacher.fullName, employeeId: teacher.employeeId },
+        deduped: true
+      });
+    }
 
     const logPayload = removeUndefinedFields({
       teacherId: teacher.id,

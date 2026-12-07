@@ -83,11 +83,23 @@ export function firstNameOf(fullName: unknown): string {
   return parts[0] ?? "";
 }
 
+export type PushSoundType = "alert" | "update";
+
+export const PUSH_CHANNEL_ALERT = "alerts_v3";
+export const PUSH_CHANNEL_UPDATE = "updates_v2";
+export const PUSH_SOUND_ALERT = "alert_chime.wav";
+export const PUSH_SOUND_UPDATE = "update_chime.wav";
+
 export type PushMessage = {
   title: string;
   body: string;
   route?: string;
   data?: Record<string, string | number | boolean>;
+  /**
+   * "alert" plays the alert chime (notices/messages/tasks to teachers, drivers, accountant);
+   * "update" plays the normal chime (additions, deletions, fee updates, changes to admin/principal).
+   */
+  soundType?: PushSoundType;
   /**
    * Preference category. When set, users who switched this category OFF in
    * their push preferences are skipped (default for every category is ON).
@@ -129,14 +141,43 @@ export function chunkTokens<T>(items: T[], size: number = PUSH_CHUNK_SIZE): T[][
   return chunks;
 }
 
+export function resolvePushAudio(message: Pick<PushMessage, "soundType" | "category">): {
+  soundType: PushSoundType;
+  channelId: string;
+  sound: string;
+} {
+  const inferred: PushSoundType =
+    message.soundType ??
+    (message.category === "notices" || message.category === "tasks" ? "alert" : "update");
+  if (inferred === "alert") {
+    return {
+      soundType: "alert",
+      channelId: PUSH_CHANNEL_ALERT,
+      sound: PUSH_SOUND_ALERT
+    };
+  }
+  return {
+    soundType: "update",
+    channelId: PUSH_CHANNEL_UPDATE,
+    sound: PUSH_SOUND_UPDATE
+  };
+}
+
 function buildPayload(token: string, message: PushMessage): Record<string, unknown> {
+  const audio = resolvePushAudio(message);
   return {
     to: token,
     title: message.title,
     body: message.body,
-    data: { ...(message.data ?? {}), ...(message.route ? { route: message.route } : {}) },
-    // Matches the Android channel the client creates at startup.
-    channelId: "default"
+    sound: audio.sound,
+    priority: "high",
+    data: {
+      ...(message.data ?? {}),
+      ...(message.route ? { route: message.route } : {}),
+      soundType: audio.soundType
+    },
+    // Matches the Android channel created by pushNotifications.ts at startup.
+    channelId: audio.channelId
   };
 }
 
@@ -176,10 +217,9 @@ export type PrefsMap = Record<string, { pushPrefs?: PushPrefs } | null>;
 async function defaultResolvePrefs(uids: string[]): Promise<PrefsMap> {
   const db = adminDb();
   const map: PrefsMap = {};
-  for (const uidChunk of chunkTokens(uids, 25)) {
-    const snaps = await Promise.all(
-      uidChunk.map((uid) => db.collection("users").doc(uid).get().catch(() => null))
-    );
+  for (const uidChunk of chunkTokens(uids, 50)) {
+    const refs = uidChunk.map((uid) => db.collection("users").doc(uid));
+    const snaps = await db.getAll(...refs).catch(() => uidChunk.map(() => null));
     snaps.forEach((snap, index) => {
       map[uidChunk[index]] =
         snap && snap.exists ? ((snap.data() as Record<string, unknown>) as { pushPrefs?: PushPrefs }) : null;
@@ -436,4 +476,130 @@ export async function getTeacherUids(limit: number = MAX_TEACHER_SCAN): Promise<
     if (typeof uid === "string" && uid) uids.add(uid);
   }
   return [...uids];
+}
+
+const STAFF_CACHE_TTL_MS = 60_000;
+let staffCache: {
+  expiresAt: number;
+  uids: string[];
+} | null = null;
+
+/**
+ * Active staff UIDs (teacher, driver, accountant) cached 60s for school-wide
+ * urgent alerts such as holidays or emergency notices. Never throws.
+ */
+export async function getAllStaffAlertUids(): Promise<string[]> {
+  const now = Date.now();
+  if (staffCache && staffCache.expiresAt > now) {
+    return staffCache.uids;
+  }
+  try {
+    const snap = await adminDb()
+      .collection("users")
+      .where("role", "in", ["teacher", "driver", "accountant"])
+      .limit(300)
+      .get();
+    const uids: string[] = [];
+    for (const doc of snap.docs) {
+      const data = doc.data() as Record<string, unknown>;
+      if (String(data.status ?? "").toLowerCase() === "inactive") continue;
+      uids.push(doc.id);
+    }
+    staffCache = {
+      expiresAt: now + STAFF_CACHE_TTL_MS,
+      uids
+    };
+    return uids;
+  } catch {
+    return [];
+  }
+}
+
+const MANAGEMENT_CACHE_TTL_MS = 60_000;
+let managementCache: {
+  expiresAt: number;
+  adminUids: string[];
+  principalUids: string[];
+} | null = null;
+
+async function getManagementUids(): Promise<{ adminUids: string[]; principalUids: string[] }> {
+  const now = Date.now();
+  if (managementCache && managementCache.expiresAt > now) {
+    return { adminUids: managementCache.adminUids, principalUids: managementCache.principalUids };
+  }
+  try {
+    const snap = await adminDb()
+      .collection("users")
+      .where("role", "in", ["super_admin", "admin", "principal"])
+      .limit(50)
+      .get();
+    const adminUids: string[] = [];
+    const principalUids: string[] = [];
+    for (const doc of snap.docs) {
+      const data = doc.data() as Record<string, unknown>;
+      if (String(data.status ?? "").toLowerCase() === "inactive") continue;
+      const role = String(data.role ?? "").toLowerCase();
+      if (role === "principal") principalUids.push(doc.id);
+      else adminUids.push(doc.id);
+    }
+    managementCache = {
+      expiresAt: now + MANAGEMENT_CACHE_TTL_MS,
+      adminUids,
+      principalUids
+    };
+    return { adminUids, principalUids };
+  } catch {
+    return { adminUids: [], principalUids: [] };
+  }
+}
+
+/**
+ * Notify active admin/super_admin and principal devices about additions,
+ * deletions, fee collections, or record changes using the normal update chime
+ * by default. Never throws.
+ */
+export async function notifyManagementUpdate(input: {
+  title: string;
+  body: string;
+  category?: PushCategory;
+  routeSuffix?: string;
+  adminRoute?: string;
+  principalRoute?: string;
+  soundType?: PushSoundType;
+  data?: Record<string, string | number | boolean>;
+}): Promise<void> {
+  try {
+    const { adminUids, principalUids } = await getManagementUids();
+    if (adminUids.length === 0 && principalUids.length === 0) return;
+    const suffix = input.routeSuffix ?? "";
+    const soundType = input.soundType ?? "update";
+    const sends: Promise<unknown>[] = [];
+    if (adminUids.length > 0) {
+      sends.push(
+        sendPushToUsers(adminUids, {
+          title: input.title,
+          body: input.body.slice(0, 180),
+          category: input.category,
+          soundType,
+          route: input.adminRoute ?? (suffix ? `/admin${suffix}` : "/admin"),
+          data: input.data
+        })
+      );
+    }
+    if (principalUids.length > 0) {
+      sends.push(
+        sendPushToUsers(principalUids, {
+          title: input.title,
+          body: input.body.slice(0, 180),
+          category: input.category,
+          soundType,
+          route: input.principalRoute ?? (suffix ? `/principal${suffix}` : "/principal"),
+          data: input.data
+        })
+      );
+    }
+    await Promise.all(sends);
+  } catch {
+    // Notification delivery must never fail the primary action.
+  }
 }

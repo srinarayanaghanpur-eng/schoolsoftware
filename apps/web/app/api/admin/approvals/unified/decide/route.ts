@@ -4,6 +4,7 @@ import { decideTelegramApproval } from "@/lib/telegram/telegramApprovals";
 import { syncTelegramApprovalCards } from "@/lib/telegram/telegramBot";
 import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
 import type { TelegramApprovalSource } from "@/lib/telegram/telegramTypes";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const VALID_SOURCES = new Set<TelegramApprovalSource>([
   "approval",
@@ -61,6 +62,16 @@ export async function POST(req: Request) {
       actorName: formatRequesterWithRole(actorName, erpRole),
       channelLabel: "Web / Desktop ERP"
     });
+
+    if (source !== "leave_request") {
+      await notifyManagementUpdate({
+        title: `Approval ${decision === "approved" ? "Approved" : "Rejected"}`,
+        body: outcome.title || outcome.message,
+        category: "approval",
+        soundType: "update",
+        routeSuffix: "/approvals"
+      });
+    }
 
     return json({
       ok: true,

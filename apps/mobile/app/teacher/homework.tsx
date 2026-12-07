@@ -17,18 +17,19 @@ import {
   type HomeworkItem
 } from "@/features/admin/api";
 import { asText } from "@/lib/text";
+import { localDateKey } from "@/features/teacher/hooks";
 
 const CLASSES = ["Nur", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 const SECTIONS = ["A", "B", "C", "D", "E"];
 
 function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDateKey();
 }
 
 function tomorrowKey(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return localDateKey(d);
 }
 
 export default function TeacherHomeworkRoute() {
@@ -91,11 +92,11 @@ function TeacherHomework() {
     } finally {
       setLoadingList(false);
     }
-  }, [teacher?.subject]);
+  }, []);
 
   useEffect(() => {
     void loadPosted();
-  }, []);
+  }, [loadPosted]);
 
   const canPost = useMemo(
     () =>

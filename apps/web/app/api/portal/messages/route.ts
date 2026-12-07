@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { parentMessageCreateSchema } from "@sri-narayana/shared";
-import { adminDb } from "@/lib/firebaseAdmin";
-import { verifyBearerToken } from "@/lib/firebaseAdmin";
+import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { resolveRole } from "@/lib/apiUtils";
 import { verifyStudentLinked } from "@/lib/portalHelpers";
+import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { requirePortalFeature } from "@/lib/portalConfigServer";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "parent_messages";
 
@@ -19,11 +21,22 @@ export async function POST(req: Request) {
     if (role !== "parent") {
       return NextResponse.json({ ok: false, error: "Only parents can submit messages." }, { status: 403 });
     }
+    const disabled = await requirePortalFeature((c) => c.portals.parentPortal && c.parentTabs.contact);
+    if (disabled) return disabled;
+
+    const limit = await checkRateLimit({
+      key: `portal-message:${decodedToken.uid}`,
+      maxRequests: 20,
+      windowMinutes: 10
+    });
+    if (!limit.allowed) {
+      return NextResponse.json({ ok: false, error: "Too many messages. Please try again later." }, { status: 429 });
+    }
 
     const body = await req.json();
     const parsed = parentMessageCreateSchema.parse(body);
 
-    if (parsed.parentUid !== decodedToken.uid) {
+    if (parsed.parentUid && parsed.parentUid !== decodedToken.uid) {
       return NextResponse.json({ ok: false, error: "parentUid must match your account." }, { status: 403 });
     }
 
@@ -51,7 +64,7 @@ export async function POST(req: Request) {
 
     const now = FieldValue.serverTimestamp();
     const ref = await db.collection(COLLECTION).add({
-      parentUid: parsed.parentUid,
+      parentUid: decodedToken.uid,
       parentName: (parentData.displayName as string) ?? "",
       studentId: parsed.studentId,
       studentName,
@@ -62,6 +75,14 @@ export async function POST(req: Request) {
       reply: "",
       createdAt: now,
       updatedAt: now
+    });
+
+    await notifyManagementUpdate({
+      title: "Parent Enquiry Received",
+      body: `${(parentData.displayName as string) || "Parent"}: ${parsed.subject}`,
+      category: "notices",
+      soundType: "alert",
+      routeSuffix: "/approvals"
     });
 
     return NextResponse.json({ ok: true, id: ref.id, message: "Message sent successfully." });

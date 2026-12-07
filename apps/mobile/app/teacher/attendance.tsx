@@ -38,7 +38,7 @@ function TeacherAttendance() {
   const { teacher, records, loading, refresh } = useTeacherAttendanceData();
   const summary = useAttendanceSummary(records);
   const teacherId = teacher?.id ?? profile?.teacherId;
-  const marking = useAttendanceMarking(teacherId);
+  const marking = useAttendanceMarking(teacherId, refresh);
   const [selfieEvent, setSelfieEvent] = useState<AttendanceEvent | null>(null);
 
   // Plain-language location state. Raw metres/accuracy stay in the request
@@ -128,11 +128,11 @@ function TeacherAttendance() {
     return result;
   }, [records, year, month]);
 
-  async function submit(event: AttendanceEvent, selfieStoragePath?: string) {
-    const result = await marking.mark(
-      event,
-      selfieStoragePath ? { selfieStoragePath } : undefined
-    );
+  async function submit(
+    event: AttendanceEvent,
+    selfie?: { selfieStoragePath?: string; localSelfieUri?: string }
+  ) {
+    const result = await marking.mark(event, selfie);
     toast.show(result.message);
   }
 
@@ -329,10 +329,10 @@ function TeacherAttendance() {
         teacherId={teacherId ?? ""}
         event={selfieEvent ?? "checkin"}
         onCancel={() => setSelfieEvent(null)}
-        onUploaded={(storagePath) => {
+        onUploaded={(result) => {
           const event = selfieEvent;
           setSelfieEvent(null);
-          if (event) void submit(event, storagePath);
+          if (event) void submit(event, result);
         }}
       />
     </ScrollView>

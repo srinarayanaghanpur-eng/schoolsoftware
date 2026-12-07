@@ -4,6 +4,7 @@ import { requireStrictPermission, resolveRole, json } from "@/lib/apiUtils";
 import { firestoreErrorResponse } from "@/lib/firebaseErrors";
 import { writeAuditLog } from "@/lib/auditLog";
 import { sendSecurityAlert } from "@/lib/security/securityAlerts";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const MAX_IDS = 300;
 const BATCH_LIMIT = 400;
@@ -80,6 +81,14 @@ export async function POST(request: NextRequest) {
     } catch (auditError) {
       console.error("Bulk student delete: audit log write failed:", auditError);
     }
+
+    await notifyManagementUpdate({
+      title: "Students Bulk Deleted",
+      body: `${ids.length} student record(s) removed.`,
+      category: "approval",
+      soundType: "update",
+      routeSuffix: "/students"
+    });
 
     return json({ success: true, deleted: ids.length, summariesDeleted });
   } catch (error) {

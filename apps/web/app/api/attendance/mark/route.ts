@@ -196,12 +196,23 @@ export async function POST(req: Request) {
 
     const date = toDateKey(effectiveTimestamp, settings.timezone);
     const attendanceDocumentId = createAttendanceDocumentId(payload.teacherId, date);
+    const db = adminDb();
+    const idemKey =
+      typeof payload.clientRequestId === "string" && /^[\w-]{8,100}$/.test(payload.clientRequestId)
+        ? payload.clientRequestId
+        : null;
+    const idemRef = idemKey ? db.collection("attendance_idempotency").doc(idemKey) : null;
 
-    // Idempotent retry: the mobile client re-sends the same clientRequestId
-    // on network retries. A matching log row means this exact event was
-    // already processed — return the current record without writing again.
-    if (payload.clientRequestId) {
-      const dupeSnap = await adminDb().collection("attendance_logs")
+    // Fast-fail idempotent check; the transaction below also checks idemRef
+    // atomically so concurrent retries cannot double-deduct CL balance.
+    if (idemRef) {
+      const idemEarly = await idemRef.get().catch(() => null);
+      if (idemEarly?.exists) {
+        const current = await getAttendanceRecord(attendanceDocumentId);
+        return NextResponse.json({ ok: true, attendance: current, gpsRequired, deduped: true });
+      }
+    } else if (payload.clientRequestId) {
+      const dupeSnap = await db.collection("attendance_logs")
         .where("clientRequestId", "==", payload.clientRequestId)
         .limit(1)
         .get()
@@ -212,48 +223,71 @@ export async function POST(req: Request) {
       }
     }
 
-    const existing = await getAttendanceRecord(attendanceDocumentId);
-    const attendance = mergeAttendanceEvent(
-      existing,
-      {
-        teacherId: payload.teacherId,
-        timestamp: effectiveTimestamp,
-        source: "mobile",
-        eventType: payload.eventType,
-        gps,
-        distanceFromCampus,
-        deviceInfo: payload.deviceInfo
-      },
-      settings,
-      employmentType
-    );
-
-    const db = adminDb();
     const attendanceRef = db.collection("attendance").doc(attendanceDocumentId);
     const teacherRef = db.collection("teachers").doc(payload.teacherId);
     const schoolId = getSchoolId(decodedToken);
     const academicYearId = await getActiveAcademicYearId();
-    const attendancePayload = removeUndefinedFields({
-      ...attendance,
-      schoolId,
-      academicYearId,
-      // Offline-sync provenance for admin review (live marks omit these).
-      capturedAt: payload.capturedAt,
-      syncedAt: offlineSync ? nowIso() : undefined,
-      syncedLate: offlineSync ? true : undefined,
-      // Anti-fraud review signals (flag, never block).
-      accuracyFlagged: accuracyFlagged || undefined,
-      selfieStoragePath: payload.selfieStoragePath,
-      isMockLocation: payload.isMockLocation
-    });
 
-    // Use a transaction so the CL deduction reads the freshest late-entry count atomically
+    let attendance: ReturnType<typeof mergeAttendanceEvent> | undefined;
+    let dedupedInTxn = false;
+
+    // Transactional idempotency + attendance merge + CL balance update so
+    // concurrent identical retries never double-deduct lateEntries/CL.
     await db.runTransaction(async (transaction) => {
-      // Firestore requires all transaction reads before writes.
-      const teacherSnap = await transaction.get(teacherRef);
+      const [teacherSnap, attendanceSnap, idemSnap] = await Promise.all([
+        transaction.get(teacherRef),
+        transaction.get(attendanceRef),
+        idemRef ? transaction.get(idemRef) : Promise.resolve(null)
+      ]);
+
+      if (idemSnap?.exists) {
+        dedupedInTxn = true;
+        attendance = attendanceSnap.exists ? (attendanceSnap.data() as ReturnType<typeof mergeAttendanceEvent>) : undefined;
+        return;
+      }
+
+      const existing = attendanceSnap.exists ? (attendanceSnap.data() as Parameters<typeof mergeAttendanceEvent>[0]) : undefined;
+      attendance = mergeAttendanceEvent(
+        existing,
+        {
+          teacherId: payload.teacherId,
+          timestamp: effectiveTimestamp,
+          source: "mobile",
+          eventType: payload.eventType,
+          gps,
+          distanceFromCampus,
+          deviceInfo: payload.deviceInfo
+        },
+        settings,
+        employmentType
+      );
+
+      const attendancePayload = removeUndefinedFields({
+        ...attendance,
+        schoolId,
+        academicYearId,
+        // Offline-sync provenance for admin review (live marks omit these).
+        capturedAt: payload.capturedAt,
+        syncedAt: offlineSync ? nowIso() : undefined,
+        syncedLate: offlineSync ? true : undefined,
+        // Anti-fraud review signals (flag, never block).
+        accuracyFlagged: accuracyFlagged || undefined,
+        selfieStoragePath: payload.selfieStoragePath,
+        isMockLocation: payload.isMockLocation
+      });
+
       const latest = teacherSnap.data() ?? {};
 
       transaction.set(attendanceRef, attendancePayload, { merge: true });
+      if (idemRef) {
+        transaction.set(idemRef, {
+          teacherId: payload.teacherId,
+          date,
+          eventType: payload.eventType,
+          attendanceDocumentId,
+          createdAt: nowIso()
+        });
+      }
 
       const clUpdate: Record<string, unknown> = { updatedAt: nowIso() };
 
@@ -277,6 +311,10 @@ export async function POST(req: Request) {
 
       transaction.set(teacherRef, clUpdate, { merge: true });
     });
+
+    if (dedupedInTxn) {
+      return NextResponse.json({ ok: true, attendance, gpsRequired, deduped: true });
+    }
 
     // Best-effort attendance log outside the transaction (no critical data)
     await db.collection("attendance_logs").add(removeUndefinedFields({

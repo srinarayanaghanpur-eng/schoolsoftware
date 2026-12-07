@@ -4,7 +4,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { useAdminSession } from "@/components/AdminSessionContext";
 import { LiveDriverMap, type LiveMapDriver } from "@/components/transport/LiveDriverMap";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { Bus, MapPin, Radio, RefreshCw } from "lucide-react";
+import { formatTime12Hour, type AutoBusTrackingSettings } from "@sri-narayana/shared";
+import { Bus, MapPin, Power, Radio, RefreshCw, SatelliteDish } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type LiveResponse = {
@@ -12,6 +13,24 @@ type LiveResponse = {
   locations: LiveMapDriver[];
   serverTime: number;
   onlineWindowMs: number;
+};
+
+type GpsControlBus = {
+  driverId: string;
+  driverName: string;
+  vehicleRegNo: string;
+  routeName: string;
+  gpsState: "live" | "gps_off" | "permission_denied" | "offline" | string;
+  direction: string;
+  autoStarted: boolean;
+  lastSeenMs: number | null;
+  speedKmh: number | null;
+};
+
+type GpsControlResponse = {
+  ok: boolean;
+  autoTracking: AutoBusTrackingSettings;
+  buses: GpsControlBus[];
 };
 
 const POLL_MS = 30_000;
@@ -77,10 +96,24 @@ function formatAccuracy(accuracy: number | null | undefined): string {
 }
 
 export default function LiveMapPage() {
-  const { hasPermission } = useAdminSession();
+  const { hasPermission, role } = useAdminSession();
   const canView = hasPermission("transport.view");
+  const isSuperAdmin = role === "super_admin";
 
   const [liveDrivers, setLiveDrivers] = useState<LiveMapDriver[]>([]);
+  const [fleetBuses, setFleetBuses] = useState<GpsControlBus[]>([]);
+  const [autoCfg, setAutoCfg] = useState<AutoBusTrackingSettings>({
+    enabled: true,
+    morningStart: "06:30",
+    morningEnd: "09:30",
+    dropStart: "15:30",
+    dropEnd: "18:30",
+    minSpeedKmh: 12,
+    idleStopMinutes: 15
+  });
+  const [wakingId, setWakingId] = useState<string | null>(null);
+  const [savingAuto, setSavingAuto] = useState(false);
+  const [controlMsg, setControlMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [demo, setDemo] = useState(false);
@@ -91,12 +124,15 @@ export default function LiveMapPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await adminApiRequest<LiveResponse>(
-        "/api/admin/transport/live-locations",
-        undefined,
-        { fresh: true }
-      );
+      const [res, controlRes] = await Promise.all([
+        adminApiRequest<LiveResponse>("/api/admin/transport/live-locations", undefined, { fresh: true }),
+        adminApiRequest<GpsControlResponse>("/api/admin/transport/gps-control", undefined, { fresh: true }).catch(() => null)
+      ]);
       setLiveDrivers(Array.isArray(res.locations) ? res.locations : []);
+      if (controlRes) {
+        setFleetBuses(Array.isArray(controlRes.buses) ? controlRes.buses : []);
+        if (controlRes.autoTracking) setAutoCfg(controlRes.autoTracking);
+      }
       setLoadedAt(Date.now());
       setError("");
     } catch (err) {
@@ -158,6 +194,44 @@ export default function LiveMapPage() {
     );
   }
 
+  const saveAutoConfig = async (next: AutoBusTrackingSettings) => {
+    if (!isSuperAdmin || savingAuto) return;
+    setSavingAuto(true);
+    setControlMsg("");
+    try {
+      const res = await adminApiRequest<{ ok: boolean; autoTracking: AutoBusTrackingSettings }>(
+        "/api/admin/transport/gps-control",
+        { method: "PATCH", body: JSON.stringify(next) },
+        { fresh: true }
+      );
+      setAutoCfg(res.autoTracking);
+      setControlMsg(res.autoTracking.enabled ? "Auto bus GPS enabled." : "Auto bus GPS paused.");
+    } catch (err) {
+      setError(err instanceof AdminApiError ? err.message : "Unable to update Auto-GPS setting");
+    } finally {
+      setSavingAuto(false);
+    }
+  };
+
+  const triggerWake = async (driverId?: string) => {
+    if (!isSuperAdmin || wakingId) return;
+    setWakingId(driverId ?? "all");
+    setControlMsg("");
+    try {
+      const res = await adminApiRequest<{ ok: boolean; message?: string }>(
+        "/api/admin/transport/gps-control",
+        { method: "POST", body: JSON.stringify(driverId ? { driverId } : {}) },
+        { fresh: true }
+      );
+      setControlMsg(res.message || "Wake signal sent to bus phones.");
+      void load();
+    } catch (err) {
+      setError(err instanceof AdminApiError ? err.message : "Unable to wake bus GPS");
+    } finally {
+      setWakingId(null);
+    }
+  };
+
   const drivers = demo ? demoDrivers : liveDrivers;
   const onlineCount = drivers.filter((driver) => driver.online !== false).length;
   const refreshLabel = loadedAt ? formatAgo(loadedAt, now) : "not yet";
@@ -216,6 +290,121 @@ export default function LiveMapPage() {
             {demo ? "Demo simulation (no server data)" : `Updated ${refreshLabel}`}
           </span>
         </div>
+
+        {isSuperAdmin && !demo ? (
+          <div className="card space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-foreground">Super Admin · Auto Bus GPS & Remote Wake</h3>
+                <p className="text-xs text-muted-foreground">
+                  Morning: {formatTime12Hour(autoCfg.morningStart)} – {formatTime12Hour(autoCfg.morningEnd)} · Drop: {formatTime12Hour(autoCfg.dropStart)} – {formatTime12Hour(autoCfg.dropEnd)} (skips Sundays &amp; holidays)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingAuto}
+                  onClick={() => void saveAutoConfig({ ...autoCfg, enabled: !autoCfg.enabled })}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold ${
+                    autoCfg.enabled ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  <Power size={14} /> {autoCfg.enabled ? "Auto-GPS: ON" : "Auto-GPS: OFF"}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(wakingId)}
+                  onClick={() => void triggerWake()}
+                  className="btn-primary text-xs"
+                >
+                  <SatelliteDish size={14} /> {wakingId === "all" ? "Waking Buses..." : "Turn On All Bus GPS Now"}
+                </button>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Morning Start ({formatTime12Hour(autoCfg.morningStart)})
+                <input
+                  type="time"
+                  value={autoCfg.morningStart}
+                  onChange={(e) => setAutoCfg((c) => ({ ...c, morningStart: e.target.value }))}
+                  className="mt-1 block w-full rounded-lg border px-2.5 py-1.5 text-sm text-foreground"
+                />
+              </label>
+              <label className="text-xs font-semibold text-muted-foreground">
+                Morning End ({formatTime12Hour(autoCfg.morningEnd)})
+                <input
+                  type="time"
+                  value={autoCfg.morningEnd}
+                  onChange={(e) => setAutoCfg((c) => ({ ...c, morningEnd: e.target.value }))}
+                  className="mt-1 block w-full rounded-lg border px-2.5 py-1.5 text-sm text-foreground"
+                />
+              </label>
+              <label className="text-xs font-semibold text-muted-foreground">
+                Drop Start ({formatTime12Hour(autoCfg.dropStart)})
+                <input
+                  type="time"
+                  value={autoCfg.dropStart}
+                  onChange={(e) => setAutoCfg((c) => ({ ...c, dropStart: e.target.value }))}
+                  className="mt-1 block w-full rounded-lg border px-2.5 py-1.5 text-sm text-foreground"
+                />
+              </label>
+              <label className="text-xs font-semibold text-muted-foreground">
+                Drop End ({formatTime12Hour(autoCfg.dropEnd)})
+                <input
+                  type="time"
+                  value={autoCfg.dropEnd}
+                  onChange={(e) => setAutoCfg((c) => ({ ...c, dropEnd: e.target.value }))}
+                  className="mt-1 block w-full rounded-lg border px-2.5 py-1.5 text-sm text-foreground"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {controlMsg ? <span className="text-xs font-semibold text-emerald-700">{controlMsg}</span> : <span />}
+              <button
+                type="button"
+                disabled={savingAuto}
+                onClick={() => void saveAutoConfig(autoCfg)}
+                className="btn-secondary text-xs"
+              >
+                {savingAuto ? "Saving..." : "Save Duty Schedule"}
+              </button>
+            </div>
+            {fleetBuses.length > 0 ? (
+              <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+                {fleetBuses.map((b) => (
+                  <div key={b.driverId} className="flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-foreground">{b.vehicleRegNo || "Bus"} · {b.driverName}</p>
+                      <p className="truncate text-muted-foreground">{b.routeName || "Route"} · {b.lastSeenMs ? formatDateTime(b.lastSeenMs) : "No ping"}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        b.gpsState === "live"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : b.gpsState === "gps_off" || b.gpsState === "permission_denied"
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-amber-100 text-amber-700"
+                      }`}>
+                        {b.gpsState === "gps_off" ? "GPS OFF" : b.gpsState}
+                      </span>
+                      {b.gpsState !== "live" ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(wakingId)}
+                          onClick={() => void triggerWake(b.driverId)}
+                          className="rounded-lg bg-[#3033a1] px-2 py-1 text-[10px] font-bold text-white"
+                        >
+                          Wake
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <LiveDriverMap drivers={drivers} height={480} focusRequest={focusRequest} />
 

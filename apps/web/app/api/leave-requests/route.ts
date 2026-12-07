@@ -5,6 +5,7 @@ import { requireAuthenticated, resolveRole, serializeDoc } from "@/lib/apiUtils"
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
 import { sendTelegramApprovalAlert } from "@/lib/telegram/telegramBot";
 import { formatRequesterWithRole } from "@/lib/telegram/telegramFormatting";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 async function getTeacherForToken(uid: string, teacherId?: unknown) {
   const db = adminDb();
@@ -73,6 +74,7 @@ export async function POST(req: Request) {
     await adminDb().runTransaction(async (transaction) => {
       transaction.set(requestRef, {
         teacherId: teacher.id,
+        teacherUid: decodedToken.uid,
         teacherName: String(teacherData.fullName ?? ""),
         employeeId: String(teacherData.employeeId ?? ""),
         startDate: parsed.startDate,
@@ -102,6 +104,14 @@ export async function POST(req: Request) {
       requestedBy: formatRequesterWithRole(teacherLabel, "teacher"),
       description: parsed.reason,
       details: [`Dates: ${parsed.startDate} to ${parsed.endDate}`]
+    });
+
+    await notifyManagementUpdate({
+      title: "New Leave Request",
+      body: `${teacherLabel} requested leave (${parsed.startDate} to ${parsed.endDate}).`,
+      category: "approval",
+      soundType: "alert",
+      routeSuffix: "/approvals"
     });
 
     return NextResponse.json({ ok: true, requestId: requestRef.id, message: "Leave request sent to admin." });

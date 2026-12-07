@@ -88,7 +88,12 @@ export const DEFAULT_SETTINGS: SchoolSettings = {
     fixedLateDeductionAmount: 100,
     afterLateCountDeductDays: 3,
     manualDeductionDefault: 0,
-    bonusDefault: 0
+    bonusDefault: 0,
+    payrollCalculationMode: "standard_monthly",
+    deductOnlyMarkedAbsent: true,
+    blockPaidClWhenZeroPresent: true,
+    sandwichLeaveRule: false,
+    lateDeductionEnabled: true
   },
   timezone: "Asia/Kolkata",
   requireSelfie: false,
@@ -106,5 +111,14 @@ export const DEFAULT_SETTINGS: SchoolSettings = {
     allowSharedDevices: true,
     allowSelfOnUnapprovedDevices: true,
     modelVersion: "mobilefacenet-192-v1"
+  },
+  autoBusTracking: {
+    enabled: true,
+    morningStart: "06:30",
+    morningEnd: "09:30",
+    dropStart: "15:30",
+    dropEnd: "18:30",
+    minSpeedKmh: 12,
+    idleStopMinutes: 15
   }
 };

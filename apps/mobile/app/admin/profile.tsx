@@ -106,18 +106,24 @@ export function WorkspaceProfileScreen() {
     workspace === "accountant"
       ? [
           { icon: "receipt-long", title: "Collections", href: `${base}/collections` },
-          { icon: "schedule", title: "Outstanding dues", href: `${base}/dues` }
+          { icon: "schedule", title: "Outstanding dues", href: `${base}/dues` },
+          { icon: "wallet", title: "Expenses", href: `${base}/expenses` },
+          { icon: "campaign", title: "Notices", href: `${base}/notices` }
         ]
       : workspace === "principal"
         ? [
             { icon: "groups", title: "Staff directory", href: `${base}/staff` },
-            { icon: "fact-check", title: "Leave approvals", href: `${base}/approvals` }
+            { icon: "fact-check", title: "Leave approvals", href: `${base}/approvals` },
+            { icon: "event", title: "Holidays", href: `${base}/holidays` },
+            { icon: "directions-bus", title: "Live bus fleet", href: `${base}/transport` }
           ]
         : [
             { icon: "groups", title: "Staff directory", href: `${base}/staff` },
             { icon: "fact-check", title: "Leave approvals", href: `${base}/approvals` },
-            { icon: "payments", title: "Fee collection", href: `${base}/fees` },
-            { icon: "campaign", title: "Notices", href: `${base}/notices` }
+            { icon: "payments", title: "Finance summary", href: `${base}/fees` },
+            { icon: "campaign", title: "Notices", href: `${base}/notices` },
+            { icon: "event", title: "Holidays", href: `${base}/holidays` },
+            { icon: "directions-bus", title: "Live bus fleet", href: `${base}/transport` }
           ];
 
   const tileForIndex = (index: number) => {

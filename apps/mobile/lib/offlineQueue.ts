@@ -20,6 +20,8 @@ export type QueuedAttempt = {
   lat?: number;
   lng?: number;
   accuracy?: number;
+  /** Local photo URI retained for offline selfie uploads until drained. */
+  localSelfieUri?: string;
   /** Full POST body minus volatile keys (clientRequestId/capturedAt added at sync). */
   payload: Record<string, unknown>;
 };
@@ -27,8 +29,12 @@ export type QueuedAttempt = {
 /** Max queued attempts; oldest-first eviction keeps the store bounded. */
 export const OFFLINE_QUEUE_CAP = 20;
 
-/** RFC 4122 v4 uuid without any dependency. */
+/** RFC 4122 v4 uuid using Web Crypto when available, with pure fallback. */
 export function newUuid(): string {
+  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
+    return cryptoApi.randomUUID();
+  }
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = Math.floor(Math.random() * 16);
     const v = c === "x" ? r : (r & 0x3) | 0x8;

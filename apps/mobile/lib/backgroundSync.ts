@@ -24,8 +24,12 @@ let backgroundTaskRegistered = false;
 // Define background task once at module level
 TaskManager.defineTask(TASK_PREFIX + 'sync', async () => {
   if (__DEV__) console.log('[MobileSync] Background task executing');
-  await mobileBackgroundSync.startSync();
-  return BackgroundFetch.BackgroundFetchResult.NewData;
+  try {
+    await mobileBackgroundSync.startSync(true);
+    return BackgroundFetch.BackgroundFetchResult.NewData;
+  } catch {
+    return BackgroundFetch.BackgroundFetchResult.Failed;
+  }
 });
 
 class MobileBackgroundSyncManager {
@@ -75,8 +79,8 @@ class MobileBackgroundSyncManager {
   /**
    * Start syncing all tasks
    */
-  async startSync(): Promise<void> {
-    if (this.syncing || this.appState !== 'active') {
+  async startSync(fromBackground = false): Promise<void> {
+    if (this.syncing || (!fromBackground && this.appState !== 'active')) {
       return;
     }
 

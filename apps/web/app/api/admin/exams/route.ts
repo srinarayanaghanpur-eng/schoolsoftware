@@ -1,9 +1,10 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { examCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { requireAdminOrPrincipal, requirePermission, serializeDoc, json } from "@/lib/apiUtils";
+import { requirePermission, serializeDoc, json } from "@/lib/apiUtils";
 import { docCursor, logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getSchoolId } from "@/lib/schoolScope";
+import { notifyManagementUpdate } from "@/lib/push/sendPush";
 
 const COLLECTION = "exams";
 
@@ -69,14 +70,21 @@ export async function GET(req: Request) {
 
 // POST /api/admin/exams — create an exam.
 export async function POST(req: Request) {
-  // Admin and principal both manage exams from the mobile app.
-  const token = await requireAdminOrPrincipal(req);
+  const token = await requirePermission(req, "exams.create");
   if (!token) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
   try {
     const parsed = examCreateSchema.parse(await req.json());
     const now = FieldValue.serverTimestamp();
     const ref = await adminDb().collection(COLLECTION).add({ ...parsed, schoolId: getSchoolId(token), createdAt: now, updatedAt: now });
+    await notifyManagementUpdate({
+      title: "Exam scheduled",
+      body: parsed.name ? String(parsed.name) : "A new exam was added.",
+      category: "exams",
+      soundType: "update",
+      adminRoute: "/admin",
+      principalRoute: "/principal/exams"
+    });
     return json({ ok: true, id: ref.id });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to create exam";

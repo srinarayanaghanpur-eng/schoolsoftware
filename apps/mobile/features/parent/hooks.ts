@@ -3,7 +3,7 @@
  * One summary fetch feeds Home, Messages (notices) and Profile, keeping
  * Firestore reads to the server-aggregated minimum.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mobileCache } from "@/lib/cache/mobileCache";
 import { asDateString, asText } from "@/lib/text";
 import {
@@ -112,22 +112,36 @@ export function useParentSummary(studentId?: string) {
     loading: true,
     error: null
   });
+  const runRef = useRef(0);
+  const lastStudentRef = useRef<string | undefined>(studentId);
 
   const load = useCallback(async (force = false) => {
+    const runId = ++runRef.current;
+    const switchedChild = lastStudentRef.current !== studentId;
+    lastStudentRef.current = studentId;
     const cacheKey = `portal-summary:${studentId ?? "default"}`;
-    setState({ data: null, loading: true, error: null });
+    setState((s) => ({
+      data: switchedChild ? null : s.data,
+      loading: switchedChild || s.data === null,
+      error: null
+    }));
     try {
+      let hasStale = false;
       if (!force) {
-        const cached = await mobileCache.get<{ summary: PortalSummary; linkedStudents: PortalStudent[] }>(cacheKey);
-        if (cached) {
-          setState({ data: normalizeSummaryPayload(cached), loading: false, error: null });
-          return;
+        const cached = await mobileCache.getStale<{ summary: PortalSummary; linkedStudents: PortalStudent[] }>(cacheKey);
+        if (runId !== runRef.current) return;
+        if (cached?.data) {
+          hasStale = true;
+          setState({ data: normalizeSummaryPayload(cached.data), loading: false, error: null });
+          if (!cached.expired) return;
         }
       }
       const fresh = await fetchSummary(studentId);
+      if (runId !== runRef.current) return;
       setState({ data: normalizeSummaryPayload(fresh), loading: false, error: null });
       void mobileCache.set(cacheKey, fresh, SUMMARY_TTL_MIN).catch(() => undefined);
     } catch (err) {
+      if (runId !== runRef.current) return;
       setState((s) => ({
         data: s.data,
         loading: false,
@@ -149,23 +163,35 @@ export function useParentSummary(studentId?: string) {
 
 export function useParentHomework(studentId?: string) {
   const [state, setState] = useState<AsyncState<PortalHomework[]>>({ data: null, loading: true, error: null });
+  const runRef = useRef(0);
+  const lastStudentRef = useRef<string | undefined>(studentId);
 
   const load = useCallback(async (force = false) => {
     if (!studentId) return;
+    const runId = ++runRef.current;
+    const switchedChild = lastStudentRef.current !== studentId;
+    lastStudentRef.current = studentId;
     const cacheKey = `portal-homework:${studentId}`;
-    setState((s) => ({ ...s, loading: s.data === null, error: null }));
+    setState((s) => ({
+      data: switchedChild ? null : s.data,
+      loading: switchedChild || s.data === null,
+      error: null
+    }));
     try {
       if (!force) {
-        const cached = await mobileCache.get<PortalHomework[]>(cacheKey);
-        if (cached) {
-          setState({ data: cached, loading: false, error: null });
-          return;
+        const cached = await mobileCache.getStale<PortalHomework[]>(cacheKey);
+        if (runId !== runRef.current) return;
+        if (cached?.data) {
+          setState({ data: normalizeHomeworkList(cached.data), loading: false, error: null });
+          if (!cached.expired) return;
         }
       }
       const fresh = await fetchHomework(studentId);
+      if (runId !== runRef.current) return;
       setState({ data: normalizeHomeworkList(fresh.homework), loading: false, error: null });
       void mobileCache.set(cacheKey, fresh.homework, HOMEWORK_TTL_MIN).catch(() => undefined);
     } catch (err) {
+      if (runId !== runRef.current) return;
       setState((s) => ({
         data: s.data,
         loading: false,
@@ -184,23 +210,37 @@ export function useParentHomework(studentId?: string) {
   }), [state, load, studentId]);
 }
 
-export function useParentPayments(studentId?: string) {  const [state, setState] = useState<AsyncState<PortalPaymentFull[]>>({ data: null, loading: true, error: null });
+export function useParentPayments(studentId?: string) {
+  const [state, setState] = useState<AsyncState<PortalPaymentFull[]>>({ data: null, loading: true, error: null });
+  const runRef = useRef(0);
+  const lastStudentRef = useRef<string | undefined>(studentId);
 
   const load = useCallback(async (force = false) => {
-    const cacheKey = `portal-payments:${studentId ?? "default"}`;
-    setState((s) => ({ ...s, loading: s.data === null, error: null }));
+    if (!studentId) return;
+    const runId = ++runRef.current;
+    const switchedChild = lastStudentRef.current !== studentId;
+    lastStudentRef.current = studentId;
+    const cacheKey = `portal-payments:${studentId}`;
+    setState((s) => ({
+      data: switchedChild ? null : s.data,
+      loading: switchedChild || s.data === null,
+      error: null
+    }));
     try {
       if (!force) {
-        const cached = await mobileCache.get<PortalPaymentFull[]>(cacheKey);
-        if (cached !== null) {
-          setState({ data: cached.map(normalizePaymentLike), loading: false, error: null });
-          return;
+        const cached = await mobileCache.getStale<PortalPaymentFull[]>(cacheKey);
+        if (runId !== runRef.current) return;
+        if (cached?.data !== undefined) {
+          setState({ data: cached.data.map(normalizePaymentLike), loading: false, error: null });
+          if (!cached.expired) return;
         }
       }
       const fresh = await fetchPayments(studentId);
+      if (runId !== runRef.current) return;
       setState({ data: fresh.payments.map(normalizePaymentLike), loading: false, error: null });
       void mobileCache.set(cacheKey, fresh.payments, PAYMENTS_TTL_MIN).catch(() => undefined);
     } catch (err) {
+      if (runId !== runRef.current) return;
       setState((s) => ({
         data: s.data,
         loading: false,
@@ -225,24 +265,37 @@ export function useParentAttendance(studentId?: string, month?: string) {
     loading: true,
     error: null
   });
+  const runRef = useRef(0);
+  const lastKeyRef = useRef<string>(`${studentId ?? ""}:${month ?? "current"}`);
 
   const load = useCallback(async (force = false) => {
     if (!studentId) return;
+    const runId = ++runRef.current;
     const monthKey = month ?? "current";
+    const fullKey = `${studentId}:${monthKey}`;
+    const switched = lastKeyRef.current !== fullKey;
+    lastKeyRef.current = fullKey;
     const cacheKey = `portal-attendance:${studentId}:${monthKey}`;
-    setState((s) => ({ ...s, loading: s.data === null, error: null }));
+    setState((s) => ({
+      data: switched ? null : s.data,
+      loading: switched || s.data === null,
+      error: null
+    }));
     try {
       if (!force) {
-        const cached = await mobileCache.get<PortalAttendanceResponse>(cacheKey);
-        if (cached !== null) {
-          setState({ data: normalizeAttendanceRecord(cached), loading: false, error: null });
-          return;
+        const cached = await mobileCache.getStale<PortalAttendanceResponse>(cacheKey);
+        if (runId !== runRef.current) return;
+        if (cached?.data !== undefined) {
+          setState({ data: normalizeAttendanceRecord(cached.data), loading: false, error: null });
+          if (!cached.expired) return;
         }
       }
       const fresh = await fetchAttendance(studentId, month);
+      if (runId !== runRef.current) return;
       setState({ data: normalizeAttendanceRecord(fresh), loading: false, error: null });
       void mobileCache.set(cacheKey, fresh, ATTENDANCE_TTL_MIN).catch(() => undefined);
     } catch (err) {
+      if (runId !== runRef.current) return;
       setState((s) => ({
         data: s.data,
         loading: false,

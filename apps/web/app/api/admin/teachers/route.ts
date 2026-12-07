@@ -10,6 +10,7 @@ import {
   serializeTeacherDoc
 } from "@/lib/teacherAdmin";
 import { isTeachingStaff } from "@/lib/staffCategory";
+import { cached, invalidateServerCache } from "@/lib/serverCache";
 
 export async function GET(req: Request) {
   try {
@@ -26,42 +27,29 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const query = searchParams.get("q")?.trim().toLowerCase() ?? "";
-    // Strict category separation: Teachers API returns strictly teaching staff unless
-    // `?includeNonTeaching=1` is explicitly requested (keeps Drivers & Office staff separated).
     const includeNonTeaching = searchParams.get("includeNonTeaching") === "1";
+    const includeLinked = searchParams.get("includeLinked") !== "0";
     const excludeDrivers = !includeNonTeaching || searchParams.get("excludeDrivers") === "1";
-    const rawPageSize = Number(searchParams.get("pageSize") ?? searchParams.get("limit") ?? "50");
-    const limit = Math.min(Math.max(Number.isFinite(rawPageSize) ? rawPageSize : 50, 1), 200);
-    const cursor = searchParams.get("cursor")?.trim() ?? "";
+    const rawPageSize = Number(searchParams.get("pageSize") ?? searchParams.get("limit") ?? "200");
+    const limit = Math.min(Math.max(Number.isFinite(rawPageSize) ? rawPageSize : 200, 1), 300);
 
     const db = adminDb();
-    let baseQuery = db
-      .collection("teachers")
-      .orderBy("fullName");
-
-    if (query) {
-      // Prefix range on the ordered field keeps the read bounded server-side.
-      baseQuery = baseQuery.startAt(query).endAt(query + "\uf8ff");
-    }
-    if (cursor) {
-      const cursorSnap = await db.collection("teachers").doc(cursor).get();
-      if (cursorSnap.exists) baseQuery = baseQuery.startAfter(cursorSnap);
-    }
-    const snapshot = await baseQuery.limit(limit + 1).get();
-
-    const driverUids = new Set<string>();
-    const driverIds = new Set<string>();
-    const driverEmployeeIds = new Set<string>();
-    if (excludeDrivers) {
-      const [driverUsersSnap, driversSnap] = await Promise.all([
+    const dataset = await cached("admin:teachers-directory", "default", 60_000, async () => {
+      const [teachersSnap, teacherUsersSnap, driverUsersSnap, driversSnap] = await Promise.all([
+        db.collection("teachers").limit(300).get(),
+        db.collection("users").where("role", "==", "teacher").limit(300).get().catch(() => null),
         db.collection("users").where("role", "==", "driver").limit(200).get().catch(() => null),
         db.collection("drivers").limit(200).get().catch(() => null)
       ]);
+
+      const driverUids = new Set<string>();
+      const driverIds = new Set<string>();
+      const driverEmpIds = new Set<string>();
       driverUsersSnap?.docs.forEach((doc) => {
         driverUids.add(doc.id);
         const data = doc.data() as Record<string, unknown>;
         if (typeof data.employeeId === "string" && data.employeeId.trim()) {
-          driverEmployeeIds.add(data.employeeId.trim().toLowerCase());
+          driverEmpIds.add(data.employeeId.trim().toLowerCase());
         }
         if (typeof data.teacherId === "string" && data.teacherId.trim()) {
           driverIds.add(data.teacherId.trim());
@@ -74,35 +62,135 @@ export async function GET(req: Request) {
           driverUids.add(data.uid.trim());
         }
         if (typeof data.employeeId === "string" && data.employeeId.trim()) {
-          driverEmployeeIds.add(data.employeeId.trim().toLowerCase());
+          driverEmpIds.add(data.employeeId.trim().toLowerCase());
         }
       });
-    }
 
-    const teachers = snapshot.docs
-      .slice(0, limit)
-      .map(serializeTeacherDoc)
-      .filter((teacher) => {
-        if (excludeDrivers) {
-          const empLower = String(teacher.employeeId ?? "").trim().toLowerCase();
-          if (
-            !isTeachingStaff(teacher) ||
-            (teacher.uid && driverUids.has(teacher.uid)) ||
-            driverIds.has(teacher.id) ||
-            (empLower && driverEmployeeIds.has(empLower))
-          ) {
-            return false;
-          }
-        }
+      const masterDocs = teachersSnap.docs.map(serializeTeacherDoc);
+      const userByUid = new Map<string, Record<string, unknown>>();
+      const userByEmpLower = new Map<string, Record<string, unknown>>();
+
+      (teacherUsersSnap?.docs ?? []).forEach((doc) => {
+        const data: Record<string, unknown> = {
+          ...(doc.data() as Record<string, unknown>),
+          uid: doc.id
+        };
+        userByUid.set(doc.id, data);
+        const emp = typeof data.employeeId === "string" ? data.employeeId.trim().toLowerCase() : "";
+        if (emp) userByEmpLower.set(emp, data);
+      });
+
+      const seenUids = new Set<string>();
+      const seenEmpLower = new Set<string>();
+      const seenTeacherIds = new Set<string>();
+
+      const enrichedMaster = masterDocs.map((teacher) => {
+        if (teacher.uid) seenUids.add(teacher.uid);
+        seenTeacherIds.add(teacher.id);
+        const empLower = String(teacher.employeeId ?? "").trim().toLowerCase();
+        if (empLower) seenEmpLower.add(empLower);
+        const linkedUser =
+          (teacher.uid ? userByUid.get(teacher.uid) : undefined) ??
+          (empLower ? userByEmpLower.get(empLower) : undefined);
+        const isDriver =
+          (teacher.uid && driverUids.has(teacher.uid)) ||
+          driverIds.has(teacher.id) ||
+          (empLower && driverEmpIds.has(empLower));
+        return {
+          ...teacher,
+          loginLinked: Boolean(linkedUser || teacher.uid),
+          linkedAccountEmail:
+            typeof linkedUser?.email === "string" ? linkedUser.email : teacher.email,
+          linkedAccountUid: (linkedUser?.uid as string | undefined) ?? teacher.uid,
+          missingTeacherProfile: false,
+          _isDriver: Boolean(isDriver)
+        };
+      });
+
+      // Unlinked user accounts with role === "teacher" lacking a `teachers` doc
+      const unlinkedAccounts = (teacherUsersSnap?.docs ?? [])
+        .map((doc): Record<string, unknown> & { uid: string } => ({
+          ...(doc.data() as Record<string, unknown>),
+          uid: doc.id
+        }))
+        .filter((u) => {
+          const tId = typeof u.teacherId === "string" ? u.teacherId.trim() : "";
+          const emp = typeof u.employeeId === "string" ? u.employeeId.trim().toLowerCase() : "";
+          return !seenUids.has(u.uid) && (!tId || !seenTeacherIds.has(tId)) && (!emp || !seenEmpLower.has(emp));
+        })
+        .map((u) => ({
+          id: `user_${u.uid}`,
+          uid: u.uid,
+          fullName: String(u.displayName || u.fullName || u.employeeId || u.email || "Teacher Account"),
+          employeeId: String(u.employeeId || ""),
+          subject: String(u.subject || "Unassigned"),
+          phone: String(u.phone || ""),
+          email: String(u.email || ""),
+          internalEmail: String(u.internalEmail || ""),
+          biometricUserId: String(u.biometricUserId || ""),
+          baseSalary: 0,
+          joiningDate: "",
+          status: u.status === "inactive" ? ("inactive" as const) : ("active" as const),
+          employmentType: "full_time" as const,
+          allowedCLPerMonth: 3,
+          lateDeductionRule: "after_3_lates_one_day" as const,
+          casualLeaveBalance: 3,
+          casualLeaveUsedThisMonth: 0,
+          lateEntriesThisMonth: 0,
+          absentDaysThisMonth: 0,
+          createdAt: "",
+          updatedAt: "",
+          loginLinked: true,
+          linkedAccountUid: u.uid,
+          linkedAccountEmail: String(u.email || u.internalEmail || ""),
+          missingTeacherProfile: true,
+          _isDriver: false
+        }));
+
+      return { enrichedMaster, unlinkedAccounts };
+    });
+
+    const merged = [
+      ...dataset.enrichedMaster.filter((t) => {
+        if (excludeDrivers && t._isDriver) return false;
+        if (!includeNonTeaching && !isTeachingStaff(t)) return false;
+        return true;
+      }),
+      ...(includeLinked ? dataset.unlinkedAccounts : [])
+    ]
+      .filter((t) => {
         if (!query) return true;
-        // Range scan matches name prefixes; also accept employee/subject hits.
-        return `${teacher.fullName} ${teacher.employeeId} ${teacher.subject}`.toLowerCase().includes(query);
-      });
+        const haystack = [
+          t.fullName,
+          t.employeeId,
+          t.subject,
+          t.phone,
+          t.biometricUserId,
+          t.email,
+          t.internalEmail,
+          t.linkedAccountEmail,
+          t.uid
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(query);
+      })
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
-    const hasMore = snapshot.docs.length > limit;
-    const nextCursor = hasMore ? snapshot.docs[limit - 1]?.id ?? null : null;
+    const teachers = merged.slice(0, limit);
+    const hasMore = merged.length > limit;
+    const nextCursor = null;
 
-    return json({ ok: true, teachers, count: teachers.length, limit, hasMore, nextCursor });
+    return json({
+      ok: true,
+      teachers,
+      count: teachers.length,
+      linkedUnprofiledCount: dataset.unlinkedAccounts.length,
+      limit,
+      hasMore,
+      nextCursor
+    });
   } catch (error) {
     return firestoreErrorResponse(error, "Unable to load teachers", 400);
   }
@@ -165,6 +253,9 @@ export async function POST(req: Request) {
       createdAt: timestamp,
       updatedAt: timestamp
     });
+
+    invalidateServerCache("admin:teachers-directory");
+    invalidateServerCache("admin:staff-directory");
 
     return json({
       ok: true,

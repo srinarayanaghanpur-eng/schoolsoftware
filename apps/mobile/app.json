@@ -3,11 +3,11 @@
     "name": "NarayanaOS",
     "slug": "sri-narayana-school-erp",
     "scheme": "sna",
-    "version": "1.0.1",
+    "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "runtimeVersion": "1.0.1",
+    "runtimeVersion": "1.0.4",
     "updates": {
       "url": "https://u.expo.dev/39b21e76-f36a-41eb-9681-5b457c64f2fc",
       "enabled": true,
@@ -28,7 +28,12 @@
       [
         "expo-notifications",
         {
-          "color": "#3033a1"
+          "color": "#3033a1",
+          "defaultChannel": "updates_v2",
+          "sounds": [
+            "./assets/sounds/alert_chime.wav",
+            "./assets/sounds/update_chime.wav"
+          ]
         }
       ],
       [
@@ -68,11 +73,14 @@
       "bundleIdentifier": "com.srinarayana.attendance",
       "buildNumber": "1",
       "infoPlist": {
-        "NSCameraUsageDescription": "Allow NarayanaOS to use the camera for teacher face attendance."
+        "NSCameraUsageDescription": "Allow NarayanaOS to use the camera for teacher face attendance.",
+        "NSLocationWhenInUseUsageDescription": "Allow NarayanaOS to access precise GPS location for attendance and bus tracking.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow NarayanaOS to track the school bus with precise location even when the screen is off.",
+        "UIBackgroundModes": ["location"]
       }
     },
     "android": {
-      "versionCode": 8,
+      "versionCode": 11,
       "package": "com.srinarayana.attendance",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {

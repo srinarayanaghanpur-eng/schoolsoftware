@@ -108,7 +108,7 @@ export function AppShell({
       <View style={[styles.root, { backgroundColor: t.bg }]}>
         {header}
         {offline ? (
-          <View style={[styles.offline, { paddingTop: insets.top + space.xs }]}>
+          <View style={[styles.offline, { paddingTop: header ? space.xs : insets.top + space.xs }]}>
             <Icon name="cloud-off" size={14} tint="#FFFFFF" />
             <Text style={styles.offlineText}>Offline — changes will sync automatically</Text>
           </View>

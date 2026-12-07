@@ -80,9 +80,9 @@ export function SwipeToStart({
     setWidth(event.nativeEvent.layout.width);
   };
 
-  const fillWidth = pan.interpolate({
+  const fillTranslate = pan.interpolate({
     inputRange: [0, Math.max(1, max)],
-    outputRange: [64, Math.max(64, max + 64)],
+    outputRange: [-Math.max(1, max), 0],
     extrapolate: "clamp"
   });
 
@@ -115,7 +115,8 @@ export function SwipeToStart({
           left: 0,
           top: 0,
           bottom: 0,
-          width: fillWidth,
+          right: 0,
+          transform: [{ translateX: fillTranslate }],
           backgroundColor: disabled ? t.faint : accent,
           borderRadius: radius.pill
         }}
@@ -160,7 +161,7 @@ export function SwipeToStart({
           elevation: disabled ? 0 : 5
         }}
       >
-        <Icon name="arrow-forward" size={25} tint={t.card} />
+        <Icon name="arrow-forward" size={25} tint="#FFFFFF" />
       </Animated.View>
     </View>
   );
