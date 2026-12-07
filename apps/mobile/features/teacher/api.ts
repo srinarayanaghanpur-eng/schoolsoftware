@@ -167,7 +167,7 @@ export async function getClassSectionsMap(): Promise<Record<string, string[]>> {
   return res.sections ?? {};
 }
 
-export type StudentAttendanceStatusValue = "present" | "absent" | "late" | "excused";
+export type StudentAttendanceStatusValue = "present" | "absent" | "late" | "leave" | "half_day" | "holiday";
 
 export type StudentAttendanceRow = {
   studentId: string;
@@ -177,6 +177,7 @@ export type StudentAttendanceRow = {
   status: StudentAttendanceStatusValue | "";
   remark: string;
   markedBy?: string;
+  markedByName?: string;
 };
 
 export async function getStudentAttendanceRoster(params: {
@@ -184,8 +185,11 @@ export async function getStudentAttendanceRoster(params: {
   className: string;
   section: string;
 }): Promise<{
+  locked: boolean;
+  submittedByName?: string;
+  submittedAt?: string;
   students: StudentAttendanceRow[];
-  summary: { present: number; absent: number; late: number; excused: number; unmarked: number };
+  summary: { present: number; absent: number; late: number; leave?: number; half_day?: number; unmarked: number };
 }> {
   const qs = new URLSearchParams({
     date: params.date,
@@ -193,12 +197,18 @@ export async function getStudentAttendanceRoster(params: {
     section: params.section
   });
   const res = await teacherGet<{
+    locked?: boolean;
+    submittedByName?: string;
+    submittedAt?: string;
     students?: StudentAttendanceRow[];
-    summary?: { present: number; absent: number; late: number; excused: number; unmarked: number };
+    summary?: { present: number; absent: number; late: number; leave?: number; half_day?: number; unmarked: number };
   }>(`/api/admin/student-attendance?${qs.toString()}`);
   return {
+    locked: Boolean(res.locked),
+    submittedByName: res.submittedByName,
+    submittedAt: res.submittedAt,
     students: res.students ?? [],
-    summary: res.summary ?? { present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 }
+    summary: res.summary ?? { present: 0, absent: 0, late: 0, leave: 0, unmarked: 0 }
   };
 }
 

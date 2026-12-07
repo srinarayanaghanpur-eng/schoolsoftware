@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
+import { normalizeAttendanceWindows } from "@sri-narayana/shared";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { errorMessage, json, requirePermission, resolveRole } from "@/lib/apiUtils";
 import { normalizePortalConfig } from "@/lib/portalConfig";
@@ -14,6 +15,21 @@ const COLLECTION = "settings";
 const DOC_ID = "portals";
 
 const boolMapSchema = z.record(z.boolean()).optional();
+const clockSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Invalid time format (HH:MM)");
+const windowSlotSchema = z.object({
+  checkInStart: clockSchema,
+  checkInEnd: clockSchema,
+  lateAfter: clockSchema,
+  checkOutStart: clockSchema,
+  checkOutEnd: clockSchema
+});
+const attendanceWindowsSchema = z
+  .object({
+    full_time: windowSlotSchema,
+    part_time_morning: windowSlotSchema,
+    part_time_afternoon: windowSlotSchema
+  })
+  .optional();
 
 const portalConfigSchema = z.object({
   portals: boolMapSchema,
@@ -21,7 +37,8 @@ const portalConfigSchema = z.object({
   teacherTabs: boolMapSchema,
   modules: boolMapSchema,
   attendanceSources: boolMapSchema,
-  payrollPages: boolMapSchema
+  payrollPages: boolMapSchema,
+  attendanceWindows: attendanceWindowsSchema
 });
 
 export async function GET(req: Request) {
@@ -40,16 +57,21 @@ export async function GET(req: Request) {
       getFaceAttendanceSettings(),
       getSchoolSettings()
     ]);
-    // Single source of truth: mirror school.faceAttendance.enabled and school.requireGeofence.
+    // Single source of truth: mirror school.faceAttendance.enabled, requireGeofence, requireTimeWindow.
     const syncedConfig = normalizePortalConfig({
       ...config,
       attendanceSources: {
         ...config.attendanceSources,
         faceAttendance: faceSettings.enabled,
-        requireGeofence: schoolSettings.requireGeofence === true
+        requireGeofence: schoolSettings.requireGeofence === true,
+        requireTimeWindow: schoolSettings.requireTimeWindow !== false
       }
     });
-    return json({ ok: true, config: syncedConfig });
+    return json({
+      ok: true,
+      config: syncedConfig,
+      attendanceWindows: normalizeAttendanceWindows(schoolSettings.attendanceWindows)
+    });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to load portal settings") }, { status: 500 });
   }
@@ -62,10 +84,11 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const [parsed, existingConfig, actorRole] = await Promise.all([
+    const [parsed, existingConfig, actorRole, schoolSettings] = await Promise.all([
       portalConfigSchema.parseAsync(await req.json()),
       getPortalConfigServer(),
-      resolveRole(auth)
+      resolveRole(auth),
+      getSchoolSettings()
     ]);
     const requested = normalizePortalConfig(parsed);
     const isSettingsManager = actorRole === "settings_manager";
@@ -83,6 +106,10 @@ export async function PUT(req: Request) {
       },
       payrollPages: isSettingsManager ? requested.payrollPages : existingConfig.payrollPages
     });
+
+    const nextAttendanceWindows = parsed.attendanceWindows
+      ? normalizeAttendanceWindows(parsed.attendanceWindows)
+      : normalizeAttendanceWindows(schoolSettings.attendanceWindows);
 
     const db = adminDb();
     const faceSettings = await getFaceAttendanceSettings();
@@ -102,13 +129,15 @@ export async function PUT(req: Request) {
           },
           { merge: true }
         ),
-      // Keep school.faceAttendance.enabled and school.requireGeofence synchronized as one toggle source of truth.
+      // Keep school attendance switches & time windows synchronized as one source of truth.
       db
         .collection(COLLECTION)
         .doc("school")
         .set(
           {
             requireGeofence: nextConfig.attendanceSources.requireGeofence,
+            requireTimeWindow: nextConfig.attendanceSources.requireTimeWindow,
+            attendanceWindows: nextAttendanceWindows,
             faceAttendance: {
               ...faceSettings,
               enabled: nextFaceEnabled
@@ -119,7 +148,7 @@ export async function PUT(req: Request) {
     ]);
     invalidateSchoolSettingsCache();
     setPortalConfigServerCache(nextConfig);
-    return json({ ok: true, config: nextConfig });
+    return json({ ok: true, config: nextConfig, attendanceWindows: nextAttendanceWindows });
   } catch (error) {
     return json({ ok: false, error: errorMessage(error, "Unable to save portal settings") }, { status: 400 });
   }

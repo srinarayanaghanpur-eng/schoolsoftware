@@ -233,9 +233,10 @@ export async function POST(req: Request) {
 
     let attendance: ReturnType<typeof mergeAttendanceEvent> | undefined;
     let dedupedInTxn = false;
+    let conflictError: { status: number; message: string } | null = null;
 
-    // Transactional idempotency + attendance merge + CL balance update so
-    // concurrent identical retries never double-deduct lateEntries/CL.
+    // Transactional idempotency + strict once-per-day checkin/checkout guard +
+    // single-count CL balance update so duplicate taps never corrupt attendance or CL.
     await db.runTransaction(async (transaction) => {
       const [teacherSnap, attendanceSnap, idemSnap] = await Promise.all([
         transaction.get(teacherRef),
@@ -250,6 +251,24 @@ export async function POST(req: Request) {
       }
 
       const existing = attendanceSnap.exists ? (attendanceSnap.data() as Parameters<typeof mergeAttendanceEvent>[0]) : undefined;
+      if (payload.eventType === "checkin" && existing?.checkInTime) {
+        attendance = existing as ReturnType<typeof mergeAttendanceEvent>;
+        conflictError = { status: 409, message: "Already checked in today. Duplicate check-in is not allowed." };
+        return;
+      }
+      if (payload.eventType === "checkout") {
+        if (!existing?.checkInTime) {
+          attendance = existing as ReturnType<typeof mergeAttendanceEvent> | undefined;
+          conflictError = { status: 400, message: "Please check in first before checking out." };
+          return;
+        }
+        if (existing?.checkOutTime) {
+          attendance = existing as ReturnType<typeof mergeAttendanceEvent>;
+          conflictError = { status: 409, message: "Already checked out today. Duplicate check-out is not allowed." };
+          return;
+        }
+      }
+
       attendance = mergeAttendanceEvent(
         existing,
         {
@@ -293,15 +312,21 @@ export async function POST(req: Request) {
       }
 
       const clUpdate: Record<string, unknown> = { updatedAt: nowIso() };
+      const newlyLateOnCheckin = payload.eventType === "checkin" && !existing?.isLate && attendance.isLate;
+      const newlyShortHoursOnCheckout =
+        payload.eventType === "checkout" &&
+        existing?.status !== "short_hours" &&
+        attendance.status === "short_hours" &&
+        !existing?.isLate;
 
-      if (attendance.status === "late" || attendance.status === "short_hours") {
+      if (newlyLateOnCheckin || newlyShortHoursOnCheckout) {
         const newLateCount = (latest.lateEntriesThisMonth ?? 0) + 1;
         clUpdate.lateEntriesThisMonth = newLateCount;
         // Every 3 lates = 1 CL deducted
         if (newLateCount % 3 === 0) {
           clUpdate.casualLeaveBalance = Math.max(0, (latest.casualLeaveBalance ?? 3) - 1);
         }
-      } else if (attendance.status === "absent") {
+      } else if (attendance.status === "absent" && existing?.status !== "absent") {
         clUpdate.absentDaysThisMonth = (latest.absentDaysThisMonth ?? 0) + 1;
         clUpdate.casualLeaveBalance = Math.max(0, (latest.casualLeaveBalance ?? 3) - 1);
         clUpdate.casualLeaveUsedThisMonth = (latest.casualLeaveUsedThisMonth ?? 0) + 1;
@@ -317,6 +342,13 @@ export async function POST(req: Request) {
 
     if (dedupedInTxn) {
       return NextResponse.json({ ok: true, attendance, gpsRequired, deduped: true });
+    }
+    if (conflictError !== null) {
+      const err = conflictError as { status: number; message: string };
+      return NextResponse.json(
+        { ok: false, error: err.message, duplicate: err.status === 409, attendance },
+        { status: err.status }
+      );
     }
 
     // Best-effort attendance log outside the transaction (no critical data)

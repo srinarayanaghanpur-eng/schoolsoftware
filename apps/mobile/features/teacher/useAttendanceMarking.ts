@@ -14,7 +14,9 @@ import {
   ATTENDANCE_BYPASS_GPS_AND_TIME,
   DEFAULT_SETTINGS,
   getDistanceFromCampus,
-  isInsideCampus
+  isInsideCampus,
+  normalizeAttendanceWindows,
+  type AttendanceWindowsConfig
 } from "@sri-narayana/shared";
 import { AttendanceSubmitError, getAttendanceConfig, postAttendance } from "@/lib/api";
 import { deleteAttendanceSelfie, uploadAttendanceSelfie } from "@/lib/attendanceSelfie";
@@ -107,6 +109,11 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
   const [state, setState] = useState<MarkingState>(INITIAL);
   const [requireSelfie, setRequireSelfie] = useState(false);
   const [requireGeofence, setRequireGeofence] = useState(false);
+  const [requireTimeWindow, setRequireTimeWindow] = useState(true);
+  const [attendanceWindows, setAttendanceWindows] = useState<AttendanceWindowsConfig>(() =>
+    normalizeAttendanceWindows(DEFAULT_SETTINGS.attendanceWindows)
+  );
+  const [timezone, setTimezone] = useState(DEFAULT_SETTINGS.timezone);
   const requireGeofenceRef = useRef(false);
   const [allowedRadius, setAllowedRadius] = useState(DEFAULT_SETTINGS.geofenceRadiusMeters);
   const onSyncedRef = useRef(onSynced);
@@ -195,6 +202,9 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
         requireGeofenceRef.current = geofenceActive;
         setRequireGeofence(geofenceActive);
         setRequireSelfie(Boolean(config.requireSelfie));
+        setRequireTimeWindow(!ATTENDANCE_BYPASS_GPS_AND_TIME && config.requireTimeWindow !== false);
+        setAttendanceWindows(normalizeAttendanceWindows(config.attendanceWindows));
+        if (config.timezone) setTimezone(config.timezone);
         geoRef.current = {
           ...DEFAULT_SETTINGS,
           campusLatitude: config.campusLatitude ?? DEFAULT_SETTINGS.campusLatitude,
@@ -397,6 +407,9 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
     allowedRadius,
     requireSelfie,
     requireGeofence,
+    requireTimeWindow,
+    attendanceWindows,
+    timezone,
     refreshLocation: locate,
     retryPending,
     mark

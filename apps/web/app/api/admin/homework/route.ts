@@ -2,8 +2,9 @@ import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { homeworkCreateSchema } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { enforceBodyLimit, requirePermission, serializeDoc, json } from "@/lib/apiUtils";
+import { enforceBodyLimit, requirePermission, resolveRole, serializeDoc, json } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { getTeacherAssignedClasses, isClassAssignedToTeacher } from "@/lib/teacherAssignmentsServer";
 import { getParentUidsForClass, sendPushToUsers } from "@/lib/push/sendPush";
 import { docCursor, logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 
@@ -106,6 +107,22 @@ export async function POST(req: Request) {
 
   try {
     const parsed = homeworkCreateSchema.parse(await req.json());
+    const role = await resolveRole(token);
+    if (role === "teacher") {
+      const assignments = await getTeacherAssignedClasses(token.uid, token.teacherId);
+      if (assignments.length === 0) {
+        return json(
+          { ok: false, error: "No class is assigned to your profile. Contact the school office." },
+          { status: 403 }
+        );
+      }
+      if (!isClassAssignedToTeacher(assignments, parsed.className, parsed.section ?? "")) {
+        return json(
+          { ok: false, error: `You can only post homework for your assigned classes.` },
+          { status: 403 }
+        );
+      }
+    }
     const now = FieldValue.serverTimestamp();
     const ref = await adminDb().collection(COLLECTION).add({
       ...parsed,

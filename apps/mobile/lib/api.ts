@@ -1,5 +1,10 @@
 import { Platform } from "react-native";
-import { DEFAULT_SETTINGS, type AppLockSettings } from "@sri-narayana/shared";
+import {
+  DEFAULT_SETTINGS,
+  normalizeAttendanceWindows,
+  type AppLockSettings,
+  type AttendanceWindowsConfig
+} from "@sri-narayana/shared";
 import { deduped } from "./fetchDedupe";
 import { auth } from "./firebase";
 
@@ -260,6 +265,9 @@ export async function getAppLockConfig(force = false): Promise<AppLockConfig> {
 export type AttendanceConfig = {
   requireSelfie: boolean;
   requireGeofence: boolean;
+  requireTimeWindow?: boolean;
+  attendanceWindows?: AttendanceWindowsConfig;
+  timezone?: string;
   campusLatitude?: number;
   campusLongitude?: number;
   geofenceRadiusMeters?: number;
@@ -285,7 +293,13 @@ export async function getAttendanceConfig(force = false): Promise<AttendanceConf
     return attendanceConfigCache;
   }
   if (!API_REQUESTS_AVAILABLE) {
-    return { requireSelfie: false, requireGeofence: false };
+    return {
+      requireSelfie: false,
+      requireGeofence: false,
+      requireTimeWindow: true,
+      attendanceWindows: normalizeAttendanceWindows(DEFAULT_SETTINGS.attendanceWindows),
+      timezone: DEFAULT_SETTINGS.timezone
+    };
   }
   return deduped("GET /api/attendance/config", async () => {
     const token = await getValidToken();
@@ -301,6 +315,9 @@ export async function getAttendanceConfig(force = false): Promise<AttendanceConf
     attendanceConfigCache = {
       requireSelfie: Boolean(result.requireSelfie),
       requireGeofence: result.requireGeofence === true,
+      requireTimeWindow: result.requireTimeWindow !== false,
+      attendanceWindows: normalizeAttendanceWindows(result.attendanceWindows),
+      timezone: typeof result.timezone === "string" ? result.timezone : DEFAULT_SETTINGS.timezone,
       campusLatitude: typeof result.campusLatitude === "number" ? result.campusLatitude : undefined,
       campusLongitude: typeof result.campusLongitude === "number" ? result.campusLongitude : undefined,
       geofenceRadiusMeters:

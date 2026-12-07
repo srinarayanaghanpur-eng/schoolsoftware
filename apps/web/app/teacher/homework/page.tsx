@@ -1,7 +1,7 @@
 "use client";
 
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
-import { CLASS_LABELS, CLASS_SELECTOR_CLASSES } from "@/lib/studentClasses";
+import { CLASS_LABELS } from "@/lib/studentClasses";
 import { useClassSections } from "@/lib/useClassSections";
 import { auth } from "@sri-narayana/shared/firebase/client";
 import {
@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Lock,
   Plus,
   Send,
   X
@@ -17,6 +18,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type AcademicYearOption = { id?: string; name: string; isActive: boolean };
 type SubjectOption = { id: string; name: string; className?: string };
+type TeacherAssignment = { id: string; kind: string; className: string; section?: string; subjectName?: string };
 type HomeworkItem = {
   id: string;
   title: string;
@@ -47,6 +49,8 @@ export default function TeacherHomeworkPage() {
   const [years, setYears] = useState<AcademicYearOption[]>([]);
   const [yearId, setYearId] = useState("");
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
+  const [assignmentsLoaded, setAssignmentsLoaded] = useState(false);
   const [homework, setHomework] = useState<HomeworkItem[]>([]);
   const [uid, setUid] = useState("");
   const [loading, setLoading] = useState(true);
@@ -96,12 +100,27 @@ export default function TeacherHomeworkPage() {
     const params = new URLSearchParams({ academicYearId: yearId, pageSize: "50" });
     void Promise.all([
       adminApiRequest<{ homework: HomeworkItem[] }>(`/api/admin/homework?${params}`),
-      adminApiRequest<{ subjects: SubjectOption[] }>("/api/admin/subjects")
+      adminApiRequest<{ subjects: SubjectOption[] }>("/api/admin/subjects"),
+      adminApiRequest<{ assignments?: TeacherAssignment[] }>("/api/teacher/assignments").catch(() => ({
+        assignments: [] as TeacherAssignment[]
+      }))
     ])
-      .then(([homeworkData, subjectData]) => {
+      .then(([homeworkData, subjectData, assignData]) => {
         if (!active) return;
         setHomework(homeworkData.homework ?? []);
         setSubjects(subjectData.subjects ?? []);
+        const list = assignData.assignments ?? [];
+        setAssignments(list);
+        setAssignmentsLoaded(true);
+        const primary = list.find((a) => a.kind === "class_teacher") ?? list[0];
+        if (primary?.className) {
+          setForm((prev) => ({
+            ...prev,
+            className: prev.className || primary.className,
+            section: prev.section || primary.section || "",
+            subject: prev.subject || primary.subjectName || ""
+          }));
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -161,7 +180,18 @@ export default function TeacherHomeworkPage() {
     }
   };
 
-  const sectionOptions = form.className ? sectionsFor(form.className) : [];
+  const assignedClasses = useMemo(
+    () => Array.from(new Set(assignments.map((a) => a.className.trim()).filter(Boolean))),
+    [assignments]
+  );
+
+  const sectionOptions = useMemo(() => {
+    if (!form.className) return [];
+    const matching = assignments.filter((a) => a.className.trim() === form.className);
+    if (matching.some((a) => !a.section?.trim())) return sectionsFor(form.className);
+    const explicit = Array.from(new Set(matching.map((a) => (a.section ?? "").trim()).filter(Boolean)));
+    return explicit.length > 0 ? explicit : sectionsFor(form.className);
+  }, [assignments, form.className, sectionsFor]);
 
   return (
     <main className="min-h-screen bg-[#f5f6fd] text-[#1b1d32]">
@@ -178,12 +208,18 @@ export default function TeacherHomeworkPage() {
             type="button"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3033a1] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#26287f] disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => setShowForm((value) => !value)}
-            disabled={!yearId}
+            disabled={!yearId || (assignmentsLoaded && assignedClasses.length === 0)}
           >
             {showForm ? <X size={16} /> : <Plus size={16} />}
             {showForm ? "Close" : "Assign homework"}
           </button>
         </header>
+
+        {assignmentsLoaded && assignedClasses.length === 0 && (
+          <div className="flex items-center gap-2 rounded-2xl border border-[#ffe1a6] bg-[#fff8e8] p-4 text-sm font-semibold text-[#a76e08]">
+            <Lock size={16} /> No class assigned yet. Ask the school office to assign your class before posting homework.
+          </div>
+        )}
 
         {error && (
           <div className="rounded-2xl border border-[#ffd7da] bg-[#fff7f7] p-4 text-sm font-semibold text-[#bf3345]">
@@ -241,9 +277,9 @@ export default function TeacherHomeworkPage() {
                 onChange={(event) => setForm({ ...form, className: event.target.value, section: "" })}
               >
                 <option value="">Select class</option>
-                {CLASS_SELECTOR_CLASSES.map((classItem) => (
-                  <option key={classItem.id} value={classItem.id}>
-                    {classItem.label}
+                {assignedClasses.map((classId) => (
+                  <option key={classId} value={classId}>
+                    {CLASS_LABELS[classId] ?? classId}
                   </option>
                 ))}
               </select>

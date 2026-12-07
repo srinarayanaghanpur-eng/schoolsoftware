@@ -295,8 +295,8 @@ function DriverHome() {
                 <Icon name="verified-user" size={23} tint={t.ok} />
               </TonalTile>
               <View style={{ flex: 1, gap: 2 }}>
-                <DSText variant="bodyMedium">Face attendance marked</DSText>
-                <DSText variant="caption">At {attendance.at} · on-device check</DSText>
+                <DSText variant="bodyMedium">Attendance marked</DSText>
+                <DSText variant="caption">At {attendance.at} · saved to school server</DSText>
               </View>
             </View>
           ) : (
@@ -527,9 +527,10 @@ function DriverHome() {
       <FaceCheckModal
         visible={faceOpen}
         onClose={() => setFaceOpen(false)}
-        onVerified={() => {
-          markAttendance();
-          toast.show("Face attendance marked");
+        onVerified={async () => {
+          const ok = await markAttendance();
+          if (ok) toast.show("Driver attendance saved ✓");
+          return ok;
         }}
       />
       <LocationTutorialModal visible={tutorialOpen} onClose={() => setTutorialOpen(false)} />

@@ -6,8 +6,17 @@ import { useAdminSession } from "@/components/AdminSessionContext";
 import { AdminApiError, adminApiRequest } from "@/lib/adminApiClient";
 import { DEFAULT_PORTAL_CONFIG, normalizePortalConfig, type PortalConfig } from "@/lib/portalConfig";
 import { PORTALS_UPDATED_EVENT } from "@/lib/usePortalConfig";
-import { DEFAULT_SETTINGS, type SalaryRules } from "@sri-narayana/shared";
-import { Banknote, Loader2, Lock, RotateCcw, Save, ScanFace, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import {
+  ATTENDANCE_WINDOWS,
+  DEFAULT_SETTINGS,
+  EMPLOYMENT_TYPE_LABELS,
+  normalizeAttendanceWindows,
+  type AttendanceWindowSlot,
+  type AttendanceWindowsConfig,
+  type EmploymentType,
+  type SalaryRules
+} from "@sri-narayana/shared";
+import { Banknote, Clock3, Loader2, Lock, RotateCcw, Save, ScanFace, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type SwitchOption<G extends keyof PortalConfig> = {
@@ -64,7 +73,22 @@ const ATTENDANCE_SOURCE_SWITCHES: SwitchOption<"attendanceSources">[] = [
     key: "requireGeofence",
     label: "Campus GPS Geofence Lock",
     description: "ON: require staff inside campus radius (150m). OFF: mark attendance without GPS distance check."
+  },
+  {
+    key: "requireTimeWindow",
+    label: "Check-In / Check-Out Time Lock",
+    description: "ON: allow check-in/out only within configured shift hours. OFF: teachers can mark anytime."
   }
+];
+
+const SHIFT_TYPES: EmploymentType[] = ["full_time", "part_time_morning", "part_time_afternoon"];
+
+const TIME_FIELDS: Array<{ key: keyof AttendanceWindowSlot; label: string }> = [
+  { key: "checkInStart", label: "Check-In Open" },
+  { key: "lateAfter", label: "Late After" },
+  { key: "checkInEnd", label: "Check-In Close" },
+  { key: "checkOutStart", label: "Check-Out Open" },
+  { key: "checkOutEnd", label: "Check-Out Close" }
 ];
 
 const PAYROLL_PAGE_SWITCHES: SwitchOption<"payrollPages">[] = [
@@ -162,6 +186,9 @@ export default function PortalPage() {
   const isSettingsManager = role === "settings_manager";
 
   const [config, setConfig] = useState<PortalConfig>(DEFAULT_PORTAL_CONFIG);
+  const [attendanceWindows, setAttendanceWindows] = useState<AttendanceWindowsConfig>(() =>
+    normalizeAttendanceWindows(ATTENDANCE_WINDOWS)
+  );
   const [salaryRules, setSalaryRules] = useState<SalaryRules>({ ...DEFAULT_SETTINGS.salaryRules });
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -170,13 +197,20 @@ export default function PortalPage() {
 
   useEffect(() => {
     Promise.all([
-      adminApiRequest<{ ok: boolean; config: PortalConfig }>("/api/settings/portals", undefined, { fresh: true }),
+      adminApiRequest<{ ok: boolean; config: PortalConfig; attendanceWindows?: AttendanceWindowsConfig }>(
+        "/api/settings/portals",
+        undefined,
+        { fresh: true }
+      ),
       adminApiRequest<{ ok: boolean; salaryRules: SalaryRules }>("/api/settings/payroll", undefined, { fresh: true }).catch(() => null)
     ])
       .then(([res, payRes]) => {
         if (res?.config) {
           setConfig(normalizePortalConfig(res.config));
           setLoadFailed(false);
+        }
+        if (res?.attendanceWindows) {
+          setAttendanceWindows(normalizeAttendanceWindows(res.attendanceWindows));
         }
         if (payRes?.salaryRules) {
           setSalaryRules({ ...DEFAULT_SETTINGS.salaryRules, ...payRes.salaryRules });
@@ -222,17 +256,37 @@ export default function PortalPage() {
     }));
   };
 
+  const updateWindowField = (
+    shift: EmploymentType,
+    field: keyof AttendanceWindowSlot,
+    value: string
+  ) => {
+    if (!canEdit) return;
+    setAttendanceWindows((cur) => ({
+      ...cur,
+      [shift]: {
+        ...cur[shift],
+        [field]: value
+      }
+    }));
+  };
+
   const save = async () => {
     if (!canEdit || loadFailed) return;
     setSaving(true);
     try {
-      const res = await adminApiRequest<{ ok: boolean; config: PortalConfig }>("/api/settings/portals", {
+      const res = await adminApiRequest<{
+        ok: boolean;
+        config: PortalConfig;
+        attendanceWindows?: AttendanceWindowsConfig;
+      }>("/api/settings/portals", {
         method: "PUT",
-        body: JSON.stringify(config)
+        body: JSON.stringify({ ...config, attendanceWindows })
       });
       if (res?.config) setConfig(normalizePortalConfig(res.config));
+      if (res?.attendanceWindows) setAttendanceWindows(normalizeAttendanceWindows(res.attendanceWindows));
       window.dispatchEvent(new Event(PORTALS_UPDATED_EVENT));
-      popup.success("Saved", "Portal and module switches updated.");
+      popup.success("Saved", "Portal switches and attendance time windows updated.");
     } catch (error) {
       popup.error("Save failed", error instanceof AdminApiError ? error.message : "Could not save portal settings.");
     } finally {
@@ -266,6 +320,7 @@ export default function PortalPage() {
   const resetDefaults = () => {
     if (!canEdit) return;
     setConfig(DEFAULT_PORTAL_CONFIG);
+    setAttendanceWindows(normalizeAttendanceWindows(ATTENDANCE_WINDOWS));
   };
 
   return (
@@ -340,7 +395,7 @@ export default function PortalPage() {
                   Both eSSL Biometric &amp; Face Attendance can remain ON together
                 </span>
               </div>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
                 {ATTENDANCE_SOURCE_SWITCHES.map((item) => (
                   <ToggleSwitch
                     key={String(item.key)}
@@ -351,6 +406,64 @@ export default function PortalPage() {
                     onToggle={() => toggle("attendanceSources", item.key)}
                   />
                 ))}
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                      <Clock3 size={18} />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-foreground">
+                        Check-In &amp; Check-Out Time Windows ({config.attendanceSources.requireTimeWindow ? "Enforced" : "Off — Any Time Allowed"})
+                      </h3>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Configure shift hours in 24-hour format (IST). Applies immediately to Mobile GPS, Web Check-In, and Face Kiosk.
+                      </p>
+                    </div>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="btn-primary inline-flex items-center gap-1.5 text-xs"
+                      disabled={saving || loading}
+                      onClick={() => void save()}
+                    >
+                      {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                      Save Timings
+                    </button>
+                  )}
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  {SHIFT_TYPES.map((shift) => (
+                    <div
+                      key={shift}
+                      className={`rounded-xl border border-border bg-muted/20 p-3 transition-opacity ${
+                        config.attendanceSources.requireTimeWindow ? "" : "opacity-65"
+                      }`}
+                    >
+                      <p className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+                        {EMPLOYMENT_TYPE_LABELS[shift]}
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                        {TIME_FIELDS.map((field) => (
+                          <label key={field.key} className="text-[11px] font-bold text-muted-foreground">
+                            {field.label}
+                            <input
+                              type="time"
+                              value={attendanceWindows[shift][field.key]}
+                              disabled={!canEdit || saving}
+                              onChange={(e) => updateWindowField(shift, field.key, e.target.value)}
+                              className="field mt-1 w-full py-1.5 text-xs font-semibold text-foreground"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 

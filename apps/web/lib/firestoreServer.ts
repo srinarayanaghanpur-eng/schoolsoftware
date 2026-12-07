@@ -1,6 +1,7 @@
 import {
   DEFAULT_SETTINGS,
   findHolidayForDate,
+  normalizeAttendanceWindows,
   type AttendanceRecord,
   type Holiday,
   type SchoolSettings,
@@ -23,6 +24,8 @@ export async function getSchoolSettings(): Promise<SchoolSettings> {
       : undefined;
     return {
       ...settings,
+      requireTimeWindow: settings.requireTimeWindow !== false,
+      attendanceWindows: normalizeAttendanceWindows(settings.attendanceWindows),
       biometricApiSecret: storedSecret || process.env.BIOMETRIC_API_SECRET
     };
   });

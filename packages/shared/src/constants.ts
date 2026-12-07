@@ -1,4 +1,4 @@
-import type { EmploymentType, SchoolSettings } from "./types/models";
+import type { AttendanceWindowsConfig, EmploymentType, SchoolSettings } from "./types/models";
 import { ROLES } from "./types/rbac";
 
 /**
@@ -98,6 +98,12 @@ export const DEFAULT_SETTINGS: SchoolSettings = {
   timezone: "Asia/Kolkata",
   requireSelfie: false,
   requireGeofence: false,
+  requireTimeWindow: true,
+  attendanceWindows: {
+    full_time: { ...ATTENDANCE_WINDOWS.full_time },
+    part_time_morning: { ...ATTENDANCE_WINDOWS.part_time_morning },
+    part_time_afternoon: { ...ATTENDANCE_WINDOWS.part_time_afternoon }
+  } satisfies AttendanceWindowsConfig,
   appLock: {
     enabled: false,
     lockOnStartup: true,

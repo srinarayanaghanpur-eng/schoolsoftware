@@ -20,7 +20,7 @@ export function FaceCheckModal({
 }: {
   visible: boolean;
   onClose: () => void;
-  onVerified: () => void;
+  onVerified: () => Promise<boolean> | boolean | void;
 }) {
   const { t } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
@@ -80,20 +80,22 @@ export function FaceCheckModal({
     try {
       await cameraRef.current?.takePictureAsync({ quality: 0.4 });
       setScanning(true);
-      const verifyTimer = setTimeout(() => {
-        setScanning(false);
-        setSuccess(true);
-        setBusy(false);
-        const doneTimer = setTimeout(() => {
-          onVerified();
-          onClose();
-        }, 850);
-        timers.current.push(doneTimer);
-      }, 1600);
-      timers.current.push(verifyTimer);
-    } catch {
+      const verified = await Promise.resolve(onVerified());
+      setScanning(false);
       setBusy(false);
-      setError("Could not capture your face. Hold the phone steady and try again.");
+      if (verified === false) {
+        setError("Could not save attendance to server. Check connection or holiday status and try again.");
+        return;
+      }
+      setSuccess(true);
+      const doneTimer = setTimeout(() => {
+        onClose();
+      }, 650);
+      timers.current.push(doneTimer);
+    } catch (err) {
+      setScanning(false);
+      setBusy(false);
+      setError(err instanceof Error ? err.message : "Could not capture your face. Hold the phone steady and try again.");
     }
   };
 

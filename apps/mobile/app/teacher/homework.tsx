@@ -16,11 +16,11 @@ import {
   fetchAcademicYears, fetchPostedHomework, postHomework,
   type HomeworkItem
 } from "@/features/admin/api";
+import { getTeacherAssignments, type TeacherAssignmentItem } from "@/features/teacher/api";
 import { asText } from "@/lib/text";
 import { localDateKey } from "@/features/teacher/hooks";
 
-const CLASSES = ["Nur", "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
-const SECTIONS = ["A", "B", "C", "D", "E"];
+const DEFAULT_SECTIONS = ["A", "B", "C", "D", "E"];
 
 function todayKey(): string {
   return localDateKey();
@@ -55,9 +55,48 @@ function TeacherHomework() {
   const [yearName, setYearName] = useState("");
   const [posting, setPosting] = useState(false);
 
+  const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>([]);
+  const [assignmentsLoaded, setAssignmentsLoaded] = useState(false);
   const [posted, setPosted] = useState<HomeworkItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getTeacherAssignments()
+      .then((res) => {
+        if (!active) return;
+        setAssignments(res.assignments);
+        setAssignmentsLoaded(true);
+        const primary = res.assignments.find((a) => a.kind === "class_teacher") ?? res.assignments[0];
+        if (primary?.className) {
+          setClassName((prev) => prev || primary.className);
+          if (primary.section) setSection((prev) => prev || primary.section || "");
+          if (primary.subjectName) setSubject((prev) => prev || primary.subjectName || "");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setAssignments([]);
+        setAssignmentsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const assignedClasses = useMemo(
+    () => Array.from(new Set(assignments.map((a) => a.className.trim()).filter(Boolean))),
+    [assignments]
+  );
+
+  const availableSections = useMemo(() => {
+    if (!className) return DEFAULT_SECTIONS;
+    const matching = assignments.filter((a) => a.className.trim() === className);
+    if (matching.some((a) => !a.section?.trim())) return DEFAULT_SECTIONS;
+    const explicit = Array.from(new Set(matching.map((a) => (a.section ?? "").trim()).filter(Boolean)));
+    return explicit.length > 0 ? explicit : DEFAULT_SECTIONS;
+  }, [assignments, className]);
 
   // Default subject from the teacher's profile; active academic year.
   useEffect(() => {
@@ -165,46 +204,55 @@ function TeacherHomework() {
           <PageTitle>Homework</PageTitle>
 
           <SectionCard heading="POST HOMEWORK">
-            <DSText variant="label" tint={t.mute}>
-              {yearName ? `Academic year ${yearName} · ` : ""}Parents of the class are notified automatically.
-            </DSText>
-            <TextField
-              value={subject}
-              onChangeText={setSubject}
-              placeholder="Subject"
-              accessibilityLabel="Subject"
-            />
-            <DSText variant="overline">CLASS</DSText>
-            <FilterChips options={CLASSES} value={className} onChange={setClassName} />
-            <DSText variant="overline">SECTION (OPTIONAL)</DSText>
-            <FilterChips options={SECTIONS} value={section} onChange={(v) => setSection(v === section ? "" : v)} />
-            <TextField
-              value={title}
-              onChangeText={setTitle}
-              placeholder="Title — e.g. Exercise 4.2, Q1–Q10"
-              accessibilityLabel="Homework title"
-            />
-            <TextField
-              value={description}
-              onChangeText={setDescription}
-              placeholder="Description"
-              multiline
-              accessibilityLabel="Homework description"
-            />
-            <TextField
-              value={dueDate}
-              onChangeText={setDueDate}
-              placeholder="Due date YYYY-MM-DD"
-              accessibilityLabel="Due date"
-            />
-            <PillButton
-              label={posting ? "Posting…" : "Post homework"}
-              block
-              bg={t.blue}
-              fg="#FFFFFF"
-              icon="send"
-              onPress={() => void submit()}
-            />
+            {assignmentsLoaded && assignedClasses.length === 0 ? (
+              <EmptyState
+                icon="lock"
+                label="No class assigned yet. Ask the school office to assign your class before posting homework."
+              />
+            ) : (
+              <>
+                <DSText variant="label" tint={t.mute}>
+                  {yearName ? `Academic year ${yearName} · ` : ""}Assigned classes only · Parents are notified automatically.
+                </DSText>
+                <TextField
+                  value={subject}
+                  onChangeText={setSubject}
+                  placeholder="Subject"
+                  accessibilityLabel="Subject"
+                />
+                <DSText variant="overline">ASSIGNED CLASS</DSText>
+                <FilterChips options={assignedClasses} value={className} onChange={(v) => { setClassName(v); setSection(""); }} />
+                <DSText variant="overline">SECTION</DSText>
+                <FilterChips options={availableSections} value={section} onChange={(v) => setSection(v === section ? "" : v)} />
+                <TextField
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder="Title — e.g. Exercise 4.2, Q1–Q10"
+                  accessibilityLabel="Homework title"
+                />
+                <TextField
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="Description"
+                  multiline
+                  accessibilityLabel="Homework description"
+                />
+                <TextField
+                  value={dueDate}
+                  onChangeText={setDueDate}
+                  placeholder="Due date YYYY-MM-DD"
+                  accessibilityLabel="Due date"
+                />
+                <PillButton
+                  label={posting ? "Posting…" : "Post homework"}
+                  block
+                  bg={t.blue}
+                  fg="#FFFFFF"
+                  icon="send"
+                  onPress={() => void submit()}
+                />
+              </>
+            )}
           </SectionCard>
 
           <DSText variant="overline">RECENTLY POSTED</DSText>

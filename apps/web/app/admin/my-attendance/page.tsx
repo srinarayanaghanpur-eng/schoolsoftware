@@ -63,7 +63,12 @@ export default function MyAttendancePage() {
           <div className="card p-8 text-center text-sm font-semibold text-[#7d86a8]">Loading your attendance…</div>
         ) : teacher ? (
           <>
-            <TeacherAttendancePanel teacherId={teacher.id} employmentType={teacher.employmentType} />
+            <TeacherAttendancePanel
+              teacherId={teacher.id}
+              employmentType={teacher.employmentType}
+              todayCheckInTime={today?.checkInTime}
+              todayCheckOutTime={today?.checkOutTime}
+            />
 
             <div className="grid gap-4 sm:grid-cols-3">
               <article className="rounded-2xl border border-[#e3e6f0] bg-white p-5 shadow-[0_2px_4px_rgba(36,42,94,0.03)]">

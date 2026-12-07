@@ -96,7 +96,7 @@ function TeacherAcademics() {
         (a) => a.className === entry.className && (!a.section || !entry.section || a.section === entry.section)
       );
     });
-    return (filtered.length > 0 ? filtered : timetable).slice(0, 8);
+    return filtered.slice(0, 8);
   }, [assignments, teacher?.fullName, teacher?.id, timetable]);
 
   const myPlans = useMemo(

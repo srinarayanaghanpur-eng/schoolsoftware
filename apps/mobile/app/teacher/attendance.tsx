@@ -18,7 +18,14 @@ import { TeacherShell } from "@/features/teacher/shell";
 import { useAttendanceMarking, type AttendanceEvent } from "@/features/teacher/useAttendanceMarking";
 import { SelfieCaptureModal } from "@/features/teacher/SelfieCaptureModal";
 import { proximityState } from "@/features/teacher/proximity";
-import { ATTENDANCE_BYPASS_GPS_AND_TIME } from "@sri-narayana/shared";
+import {
+  ATTENDANCE_BYPASS_GPS_AND_TIME,
+  DEFAULT_SETTINGS,
+  getAttendanceWindow,
+  isWithinCheckInWindow,
+  isWithinCheckOutWindow,
+  type SchoolSettings
+} from "@sri-narayana/shared";
 import {
   dateLabel, formatTime, greeting, statusTone, useAttendanceSummary
 } from "@/features/teacher/hooks";
@@ -43,13 +50,15 @@ function TeacherAttendance() {
 
   // Plain-language location state. Raw metres/accuracy stay in the request
   // payload and server record — they are never rendered here.
-  const bypass = ATTENDANCE_BYPASS_GPS_AND_TIME;
+  const bypass = ATTENDANCE_BYPASS_GPS_AND_TIME || !marking.requireGeofence;
   const denied = !bypass && marking.permission === "denied";
   const firstFix = !bypass && marking.locating && marking.distance === null && !marking.error && !denied;
   const state = bypass
     ? {
         kind: "ok" as const,
-        text: "Location and time checks are temporarily off. You can mark attendance any time."
+        text: marking.requireTimeWindow
+          ? "Campus GPS lock is OFF. Mark within your school time window."
+          : "GPS and time checks are OFF. You can mark attendance anytime."
       }
     : denied || marking.distance === null
       ? null
@@ -64,8 +73,41 @@ function TeacherAttendance() {
             marking.allowedRadius
           );
 
+  const effectiveSettings: SchoolSettings = useMemo(
+    () => ({
+      ...DEFAULT_SETTINGS,
+      timezone: marking.timezone || DEFAULT_SETTINGS.timezone,
+      requireGeofence: marking.requireGeofence,
+      requireTimeWindow: marking.requireTimeWindow,
+      attendanceWindows: marking.attendanceWindows
+    }),
+    [marking.attendanceWindows, marking.requireGeofence, marking.requireTimeWindow, marking.timezone]
+  );
+
+  const empType = teacher?.employmentType ?? "full_time";
+  const activeWindow = getAttendanceWindow(empType, effectiveSettings);
+  const nowCheck = new Date();
+  const inCheckInWindow = isWithinCheckInWindow(nowCheck, effectiveSettings, empType);
+  const inCheckOutWindow = isWithinCheckOutWindow(nowCheck, effectiveSettings, empType);
+  const alreadyCheckedIn = Boolean(summary.today?.checkInTime);
+  const alreadyCheckedOut = Boolean(summary.today?.checkOutTime);
+
   const canCheckIn =
-    !denied && !firstFix && !marking.submitting && (bypass || state?.kind === "ok");
+    !alreadyCheckedIn &&
+    inCheckInWindow &&
+    !denied &&
+    !firstFix &&
+    !marking.submitting &&
+    (bypass || state?.kind === "ok");
+
+  const canCheckOut =
+    alreadyCheckedIn &&
+    !alreadyCheckedOut &&
+    inCheckOutWindow &&
+    !denied &&
+    !firstFix &&
+    !marking.submitting &&
+    (bypass || state?.kind === "ok");
   const showProximity =
     !bypass &&
     state !== null &&
@@ -82,7 +124,9 @@ function TeacherAttendance() {
         tileBg: t.okBg,
         tint: t.ok,
         icon: "verified-user" as const,
-        text: "Location and time checks are temporarily off. You can mark attendance any time."
+        text: marking.requireTimeWindow
+          ? "Campus GPS lock is OFF. Mark within your school time window."
+          : "GPS and time checks are OFF. You can mark attendance anytime."
       }
     : firstFix || state === null
       ? {
@@ -255,8 +299,13 @@ function TeacherAttendance() {
         </Card>
       ) : null}
 
-      {/* actions — check in needs a fresh on-campus fix, check out unchanged */}
+      {/* actions — prevent duplicate check-in/out & respect live time windows */}
       <View style={styles.actions}>
+        <DSText variant="caption" style={{ textAlign: "center" }}>
+          {marking.requireTimeWindow
+            ? `In ${activeWindow.checkInStart}–${activeWindow.checkInEnd} · Out ${activeWindow.checkOutStart}–${activeWindow.checkOutEnd}`
+            : "Time window lock OFF · Check-in & Check-out open anytime"}
+        </DSText>
         {canCheckIn ? (
           <PillButton
             label={marking.submitting ? "Saving…" : "Check in"}
@@ -269,24 +318,52 @@ function TeacherAttendance() {
         ) : (
           <View
             accessibilityRole="button"
-            accessibilityLabel="Check in (unavailable)"
+            accessibilityLabel={alreadyCheckedIn ? "Already checked in" : "Check in (unavailable)"}
             accessibilityState={{ disabled: true }}
             style={[styles.disabledBtn, { backgroundColor: t.line }]}
           >
-            <Icon name="fingerprint" size={17} tint={t.mute} />
-            <Text style={[styles.disabledBtnText, { color: t.mute }]}>
-              {marking.submitting ? "Saving…" : "Check in"}
+            <Icon name={alreadyCheckedIn ? "check-circle" : "fingerprint"} size={17} tint={alreadyCheckedIn ? t.ok : t.mute} />
+            <Text style={[styles.disabledBtnText, { color: alreadyCheckedIn ? t.ok : t.mute }]}>
+              {marking.submitting
+                ? "Saving…"
+                : alreadyCheckedIn
+                  ? `Checked in at ${formatTime(summary.today?.checkInTime)}`
+                  : !inCheckInWindow
+                    ? `Check-in closed (${activeWindow.checkInStart}–${activeWindow.checkInEnd})`
+                    : "Check in"}
             </Text>
           </View>
         )}
-        <PillButton
-          label="Check out"
-          block
-          icon="logout"
-          bg={t.card}
-          fg={t.blue}
-          onPress={() => { if (!marking.submitting) void handle("checkout"); }}
-        />
+        {canCheckOut ? (
+          <PillButton
+            label={marking.submitting ? "Saving…" : "Check out"}
+            block
+            icon="logout"
+            bg={t.card}
+            fg={t.blue}
+            onPress={() => { if (!marking.submitting) void handle("checkout"); }}
+          />
+        ) : (
+          <View
+            accessibilityRole="button"
+            accessibilityLabel={alreadyCheckedOut ? "Already checked out" : "Check out (unavailable)"}
+            accessibilityState={{ disabled: true }}
+            style={[styles.disabledBtn, { backgroundColor: t.line }]}
+          >
+            <Icon name={alreadyCheckedOut ? "check-circle" : "logout"} size={17} tint={alreadyCheckedOut ? t.ok : t.mute} />
+            <Text style={[styles.disabledBtnText, { color: alreadyCheckedOut ? t.ok : t.mute }]}>
+              {marking.submitting
+                ? "Saving…"
+                : alreadyCheckedOut
+                  ? `Checked out at ${formatTime(summary.today?.checkOutTime)}`
+                  : !alreadyCheckedIn
+                    ? "Check in first"
+                    : !inCheckOutWindow
+                      ? `Check-out closed (${activeWindow.checkOutStart}–${activeWindow.checkOutEnd})`
+                      : "Check out"}
+            </Text>
+          </View>
+        )}
       </View>
 
       {!bypass ? (

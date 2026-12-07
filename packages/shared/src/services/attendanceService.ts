@@ -4,6 +4,8 @@ import type {
   AttendanceRecord,
   AttendanceSource,
   AttendanceStatus,
+  AttendanceWindowSlot,
+  AttendanceWindowsConfig,
   EmploymentType,
   GpsPoint,
   SchoolSettings
@@ -54,8 +56,41 @@ export function isInsideCampus(current: GpsPoint, settings: SchoolSettings = DEF
   return getDistanceFromCampus(current, settings) <= settings.geofenceRadiusMeters;
 }
 
-export function getAttendanceWindow(employmentType: EmploymentType = "full_time") {
-  return ATTENDANCE_WINDOWS[employmentType] ?? ATTENDANCE_WINDOWS.full_time;
+const CLOCK_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function normalizeWindowSlot(
+  raw: unknown,
+  fallback: AttendanceWindowSlot
+): AttendanceWindowSlot {
+  const src = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const pick = (key: keyof AttendanceWindowSlot) =>
+    typeof src[key] === "string" && CLOCK_RE.test(src[key] as string)
+      ? (src[key] as string)
+      : fallback[key];
+  return {
+    checkInStart: pick("checkInStart"),
+    checkInEnd: pick("checkInEnd"),
+    lateAfter: pick("lateAfter"),
+    checkOutStart: pick("checkOutStart"),
+    checkOutEnd: pick("checkOutEnd")
+  };
+}
+
+export function normalizeAttendanceWindows(raw: unknown): AttendanceWindowsConfig {
+  const src = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    full_time: normalizeWindowSlot(src.full_time, ATTENDANCE_WINDOWS.full_time),
+    part_time_morning: normalizeWindowSlot(src.part_time_morning, ATTENDANCE_WINDOWS.part_time_morning),
+    part_time_afternoon: normalizeWindowSlot(src.part_time_afternoon, ATTENDANCE_WINDOWS.part_time_afternoon)
+  };
+}
+
+export function getAttendanceWindow(
+  employmentType: EmploymentType = "full_time",
+  settings: SchoolSettings = DEFAULT_SETTINGS
+) {
+  const fallback = ATTENDANCE_WINDOWS[employmentType] ?? ATTENDANCE_WINDOWS.full_time;
+  return normalizeWindowSlot(settings.attendanceWindows?.[employmentType], fallback);
 }
 
 function minutesInZone(timestamp: string | Date, settings: SchoolSettings) {
@@ -63,24 +98,26 @@ function minutesInZone(timestamp: string | Date, settings: SchoolSettings) {
   return time.hour * 60 + time.minute;
 }
 
-/** True if the check-in timestamp falls inside this employment type's check-in window. */
+/** True if the check-in timestamp falls inside this employment type's check-in window (or time lock is OFF). */
 export function isWithinCheckInWindow(
   timestamp: string | Date,
   settings: SchoolSettings = DEFAULT_SETTINGS,
   employmentType: EmploymentType = "full_time"
 ) {
-  const window = getAttendanceWindow(employmentType);
+  if (settings.requireTimeWindow === false) return true;
+  const window = getAttendanceWindow(employmentType, settings);
   const now = minutesInZone(timestamp, settings);
   return now >= minutesFromClock(window.checkInStart) && now <= minutesFromClock(window.checkInEnd);
 }
 
-/** True if the check-out timestamp falls inside this employment type's check-out window. */
+/** True if the check-out timestamp falls inside this employment type's check-out window (or time lock is OFF). */
 export function isWithinCheckOutWindow(
   timestamp: string | Date,
   settings: SchoolSettings = DEFAULT_SETTINGS,
   employmentType: EmploymentType = "full_time"
 ) {
-  const window = getAttendanceWindow(employmentType);
+  if (settings.requireTimeWindow === false) return true;
+  const window = getAttendanceWindow(employmentType, settings);
   const now = minutesInZone(timestamp, settings);
   return now >= minutesFromClock(window.checkOutStart) && now <= minutesFromClock(window.checkOutEnd);
 }
@@ -90,7 +127,7 @@ export function getAttendanceStatus(
   settings: SchoolSettings = DEFAULT_SETTINGS,
   employmentType: EmploymentType = "full_time"
 ) {
-  const window = getAttendanceWindow(employmentType);
+  const window = getAttendanceWindow(employmentType, settings);
   const checkInMinutes = minutesInZone(checkInTime, settings);
   const allowedMinutes = minutesFromClock(window.lateAfter);
   const lateMinutes = Math.max(0, checkInMinutes - allowedMinutes);

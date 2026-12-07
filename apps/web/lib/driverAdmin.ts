@@ -63,6 +63,30 @@ export async function loadDriverById(id: string): Promise<DriverRecord | null> {
   return withId(snap.id, snap.data() as Driver);
 }
 
+/**
+ * Resolves the staff attendance document key for a driver account
+ * (`users/{uid}.teacherId` -> `teachers.uid` -> `teachers.employeeId` -> `driverId`).
+ */
+export async function resolveDriverStaffDocId(
+  uid: string,
+  driverId: string,
+  employeeId?: string
+): Promise<string> {
+  const db = adminDb();
+  const userSnap = await db.collection("users").doc(uid).get().catch(() => null);
+  const userData = userSnap?.exists ? (userSnap.data() as Record<string, unknown>) : undefined;
+  if (typeof userData?.teacherId === "string" && userData.teacherId.trim()) {
+    return userData.teacherId.trim();
+  }
+  const byUid = await db.collection("teachers").where("uid", "==", uid).limit(1).get().catch(() => null);
+  if (byUid && !byUid.empty) return byUid.docs[0].id;
+  if (employeeId?.trim()) {
+    const byEmp = await db.collection("teachers").where("employeeId", "==", employeeId.trim()).limit(1).get().catch(() => null);
+    if (byEmp && !byEmp.empty) return byEmp.docs[0].id;
+  }
+  return driverId;
+}
+
 export async function loadBaseline(routeId: string): Promise<BaselineRecord | null> {
   if (!routeId) return null;
   const snap = await adminDb().collection("transport_baselines").doc(routeId).get();

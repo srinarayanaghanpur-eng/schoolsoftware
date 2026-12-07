@@ -30,6 +30,10 @@ export type DriverAssignment = {
   };
   autoTracking?: AutoBusTrackingSettings;
   isHolidayToday?: boolean;
+  todayAttendance?: {
+    marked: boolean;
+    checkInTime: string | null;
+  };
 };
 
 export type DriverTrip = {
@@ -134,6 +138,17 @@ export async function saveDriverStop(params: {
 
 export async function completeDriverTrip(tripId: string): Promise<void> {
   await request(`/api/driver/trips/${tripId}/complete`, { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function markDriverAttendance(input?: {
+  latitude?: number;
+  longitude?: number;
+  accuracyMeters?: number;
+}): Promise<{ checkInTime: string; alreadyMarked: boolean }> {
+  return request<{ ok: boolean; checkInTime: string; alreadyMarked: boolean }>("/api/driver/attendance", {
+    method: "POST",
+    body: JSON.stringify(input ?? {})
+  });
 }
 
 export type DriverLocationPing = {

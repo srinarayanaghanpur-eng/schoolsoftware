@@ -1,11 +1,17 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
+import { toDateKey } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { enforceBodyLimit, errorMessage, json, requirePermission } from "@/lib/apiUtils";
+import { enforceBodyLimit, errorMessage, json, requirePermission, resolveRole } from "@/lib/apiUtils";
 import { checkRateLimit } from "@/lib/quota/rateLimiter";
+import { getSchoolSettings } from "@/lib/firestoreServer";
 import { getSchoolId } from "@/lib/schoolScope";
 import { logFirestoreRead, readLimit } from "@/lib/firestoreReadLogger";
 import { getParentUidsForStudents, sendPushToUsers } from "@/lib/push/sendPush";
+import {
+  getTeacherAssignedClasses,
+  isClassAssignedToTeacher
+} from "@/lib/teacherAssignmentsServer";
 import {
   STUDENT_ATTENDANCE_STATUSES,
   isStudentAttendanceStatus,
@@ -44,13 +50,32 @@ export async function GET(req: Request) {
   const auth = await requirePermission(req, "students.view");
   if (!auth) return json({ ok: false, error: "Access denied" }, { status: 403 });
 
+  const role = await resolveRole(auth);
   const { searchParams } = new URL(req.url);
   const studentId = String(searchParams.get("studentId") || "").trim();
   const academicYearId = String(searchParams.get("academicYearId") || "").trim();
 
+  const teacherAssignments =
+    role === "teacher" ? await getTeacherAssignedClasses(auth.uid, auth.teacherId) : null;
+
   if (studentId) {
     try {
       const db = adminDb();
+      if (role === "teacher") {
+        const studentDoc = await db.collection(STUDENTS).doc(studentId).get();
+        const studentData = studentDoc.exists ? (studentDoc.data() as Record<string, unknown>) : null;
+        if (
+          !studentData ||
+          !teacherAssignments ||
+          !isClassAssignedToTeacher(
+            teacherAssignments,
+            String(studentData.class || ""),
+            String(studentData.section || "")
+          )
+        ) {
+          return json({ ok: false, error: "You can only view students in your assigned classes." }, { status: 403 });
+        }
+      }
       const limit = readLimit(searchParams.get("limit"), 90, 200);
       const snap = await db.collection(COLLECTION).where("studentId", "==", studentId).limit(limit).get();
       logFirestoreRead("StudentAttendanceAPI", COLLECTION, snap, { studentId, academicYearId });
@@ -85,6 +110,24 @@ export async function GET(req: Request) {
   if (!DATE_RE.test(date)) return json({ ok: false, error: "date must be YYYY-MM-DD" }, { status: 400 });
   if (!className || !section) return json({ ok: false, error: "class and section are required" }, { status: 400 });
 
+  if (role === "teacher") {
+    if (!teacherAssignments || teacherAssignments.length === 0) {
+      return json(
+        {
+          ok: false,
+          error: "No class is assigned to your profile. Only teachers with assigned classes can view or mark student attendance."
+        },
+        { status: 403 }
+      );
+    }
+    if (!isClassAssignedToTeacher(teacherAssignments, className, section)) {
+      return json(
+        { ok: false, error: `Class ${className}-${section} is not assigned to you.` },
+        { status: 403 }
+      );
+    }
+  }
+
   try {
     const db = adminDb();
 
@@ -109,9 +152,13 @@ export async function GET(req: Request) {
     logFirestoreRead("StudentAttendanceAPI", COLLECTION, markedSnap, { date, className, section });
 
     const marked = new Map<string, Record<string, unknown>>();
+    let submittedByName = "";
+    let submittedAt = "";
     for (const doc of markedSnap.docs) {
       const data = doc.data() as Record<string, unknown>;
       marked.set(String(data.studentId || doc.id.replace(`${date}_`, "")), data);
+      if (!submittedByName && typeof data.markedByName === "string") submittedByName = data.markedByName;
+      if (!submittedAt) submittedAt = toIsoString(data.updatedAt);
     }
 
     const students = rosterSnap.docs
@@ -128,11 +175,14 @@ export async function GET(req: Request) {
           status: isStudentAttendanceStatus(rawStatus) ? rawStatus : "",
           remark: String(record?.remark || ""),
           markedBy: String(record?.markedBy || ""),
+          markedByName: String(record?.markedByName || ""),
           updatedAt: toIsoString(record?.updatedAt)
         };
       })
       .filter((student) => !student.archived)
       .sort((a, b) => a.studentName.localeCompare(b.studentName));
+
+    const locked = students.some((student) => student.status !== "") || markedSnap.size > 0;
 
     return json({
       ok: true,
@@ -140,6 +190,9 @@ export async function GET(req: Request) {
       class: className,
       section,
       academicYearId,
+      locked,
+      submittedByName,
+      submittedAt,
       truncated: rosterSnap.size >= limit,
       summary: summarizeStudentAttendance(students.map((student) => student.status)),
       students
@@ -151,15 +204,17 @@ export async function GET(req: Request) {
 
 /**
  * POST /api/admin/student-attendance
- * Upserts only the records the client sends (send just the changed rows).
- * Writes: 1 per record; the document id is deterministic (`date_studentId`) so
- * repeated saves are idempotent and never create duplicates.
+ * Upserts only the records the client sends. Teachers can only mark attendance
+ * for their assigned class(es), only for today, and only once per day; admins
+ * retain full edit access for corrections.
  */
 export async function POST(req: Request) {
   const auth =
     (await requirePermission(req, "students.edit")) ||
     (await requirePermission(req, "attendance.edit"));
   if (!auth) return json({ ok: false, error: "Access denied" }, { status: 403 });
+
+  const role = await resolveRole(auth);
 
   const limit = await checkRateLimit({ key: `student-attendance:${auth.uid}`, maxRequests: 40, windowMinutes: 1 });
   if (!limit.allowed) return json({ ok: false, error: "Too many requests" }, { status: 429 });
@@ -174,6 +229,38 @@ export async function POST(req: Request) {
     return json({ ok: false, error: errorMessage(error, "Invalid attendance payload") }, { status: 400 });
   }
 
+  if (role === "teacher") {
+    const [teacherAssignments, schoolSettings] = await Promise.all([
+      getTeacherAssignedClasses(auth.uid, auth.teacherId),
+      getSchoolSettings()
+    ]);
+    if (teacherAssignments.length === 0) {
+      return json(
+        {
+          ok: false,
+          error: "No class is assigned to your profile. Only teachers with assigned classes can mark student attendance."
+        },
+        { status: 403 }
+      );
+    }
+    if (!isClassAssignedToTeacher(teacherAssignments, parsed.class, parsed.section)) {
+      return json(
+        { ok: false, error: `Class ${parsed.class}-${parsed.section} is not assigned to you.` },
+        { status: 403 }
+      );
+    }
+    const todayDate = toDateKey(new Date(), schoolSettings.timezone);
+    if (parsed.date !== todayDate) {
+      return json(
+        {
+          ok: false,
+          error: `Teachers can only submit today's student attendance (${todayDate}). Contact Admin for past/future dates.`
+        },
+        { status: 403 }
+      );
+    }
+  }
+
   const schoolId = getSchoolId(auth);
   const month = parsed.date.slice(0, 7);
   const now = FieldValue.serverTimestamp();
@@ -181,7 +268,41 @@ export async function POST(req: Request) {
 
   try {
     const studentIds = Array.from(new Set(parsed.records.map((record) => record.studentId)));
-    const studentSnaps = await Promise.all(studentIds.map((id) => db.collection(STUDENTS).doc(id).get()));
+    const studentRefs = studentIds.map((id) => db.collection(STUDENTS).doc(id));
+    const attendanceRefs = studentIds.map((id) =>
+      db.collection(COLLECTION).doc(studentAttendanceDocId(parsed.date, id))
+    );
+
+    const [studentSnaps, existingAttendanceSnaps, existingClassSnap] = await Promise.all([
+      Promise.all(studentRefs.map((ref) => ref.get())),
+      role === "teacher" ? Promise.all(attendanceRefs.map((ref) => ref.get())) : Promise.resolve([]),
+      role === "teacher"
+        ? db
+            .collection(COLLECTION)
+            .where("date", "==", parsed.date)
+            .where("class", "==", parsed.class)
+            .where("section", "==", parsed.section)
+            .limit(1)
+            .get()
+        : Promise.resolve(null)
+    ]);
+
+    if (role === "teacher") {
+      const alreadyMarked =
+        (existingClassSnap && !existingClassSnap.empty) ||
+        existingAttendanceSnaps.some((snap) => snap.exists);
+      if (alreadyMarked) {
+        return json(
+          {
+            ok: false,
+            locked: true,
+            error: `Student attendance for Class ${parsed.class}-${parsed.section} on ${parsed.date} has already been submitted and locked for today. Contact Admin for corrections.`
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const studentById = new Map<string, Record<string, unknown>>();
     for (const snap of studentSnaps) {
       if (snap.exists) studentById.set(snap.id, snap.data() as Record<string, unknown>);
@@ -194,6 +315,9 @@ export async function POST(req: Request) {
       const student = studentById.get(record.studentId);
       if (!student) continue;
       if (student.status === "archived") continue;
+      if (String(student.class || "").trim() !== parsed.class || String(student.section || "").trim() !== parsed.section) {
+        continue;
+      }
 
       const ref = db.collection(COLLECTION).doc(studentAttendanceDocId(parsed.date, record.studentId));
       batch.set(

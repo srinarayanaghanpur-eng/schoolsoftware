@@ -257,6 +257,16 @@ export type SalaryRules = {
   lateDeductionEnabled?: boolean;
 };
 
+export type AttendanceWindowSlot = {
+  checkInStart: string;
+  checkInEnd: string;
+  lateAfter: string;
+  checkOutStart: string;
+  checkOutEnd: string;
+};
+
+export type AttendanceWindowsConfig = Record<EmploymentType, AttendanceWindowSlot>;
+
 export type SchoolSettings = {
   schoolName: string;
   campusLatitude: number;
@@ -273,6 +283,10 @@ export type SchoolSettings = {
   requireSelfie?: boolean;
   /** Enforce campus GPS geofence radius when marking attendance (default false while temporarily disabled). */
   requireGeofence?: boolean;
+  /** Enforce check-in / check-out time windows when marking attendance (default true). */
+  requireTimeWindow?: boolean;
+  /** Configurable check-in / check-out windows per employment type (24h HH:MM). */
+  attendanceWindows?: AttendanceWindowsConfig;
   /** Optional device biometric lock for the mobile app. */
   appLock?: AppLockSettings;
   /** Teacher face check-in/check-out on approved shared devices. */

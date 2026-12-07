@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { toMonthKey } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { getSchoolSettings } from "@/lib/firestoreServer";
 import { authorizePortalRequest, verifyStudentLinked } from "@/lib/portalHelpers";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 
@@ -16,9 +18,10 @@ export async function GET(req: Request) {
   }
   const { token } = access;
 
+  const settings = await getSchoolSettings();
   const { searchParams } = new URL(req.url);
   const studentId = searchParams.get("studentId");
-  const defaultMonth = new Date().toISOString().slice(0, 7);
+  const defaultMonth = toMonthKey(new Date(), settings.timezone);
   const monthRaw = searchParams.get("month") || defaultMonth;
   // The month flows into a Firestore equality filter — accept only YYYY-MM.
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthRaw) ? monthRaw : defaultMonth;
@@ -57,13 +60,17 @@ export async function GET(req: Request) {
   const present = attendance.filter((a) => a.status === "present").length;
   const absent = attendance.filter((a) => a.status === "absent").length;
   const late = attendance.filter((a) => a.status === "late").length;
-  const total = attendance.length;
-  const percentage = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+  const half_day = attendance.filter((a) => a.status === "half_day").length;
+  const leave = attendance.filter((a) => a.status === "leave").length;
+  const holiday = attendance.filter((a) => a.status === "holiday").length;
+  const workingDays = attendance.length - holiday;
+  const attendedCredits = present + late + leave + half_day * 0.5;
+  const percentage = workingDays > 0 ? Math.round((attendedCredits / workingDays) * 100) : 0;
 
   return NextResponse.json({
     ok: true,
     student: { id: studentId, name: studentName, className, section },
-    summary: { present, absent, late, total, percentage },
+    summary: { present, absent, late, half_day, leave, holiday, total: workingDays, percentage },
     attendance,
   }, {
     headers: {

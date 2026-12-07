@@ -55,6 +55,7 @@ export type PortalConfig = {
     faceAttendance: boolean;
     gpsCheckIn: boolean;
     requireGeofence: boolean;
+    requireTimeWindow: boolean;
   };
   payrollPages: {
     salaryGeneration: boolean;
@@ -120,7 +121,8 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
     esslBiometric: true,
     faceAttendance: false,
     gpsCheckIn: true,
-    requireGeofence: false
+    requireGeofence: false,
+    requireTimeWindow: true
   },
   payrollPages: {
     salaryGeneration: true,

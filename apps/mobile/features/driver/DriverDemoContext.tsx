@@ -36,6 +36,7 @@ import {
   getActiveDriverTrip,
   getDriverAssignment,
   getDriverTripDetail,
+  markDriverAttendance,
   reportDriverGpsStatus,
   saveDriverStop,
   sendDriverLocation,
@@ -430,7 +431,7 @@ type DriverContextValue = {
   totalStudents: number;
   autoTracking: AutoBusTrackingSettings;
   isHolidayToday: boolean;
-  markAttendance: () => void;
+  markAttendance: () => Promise<boolean>;
   startJourney: (mode: JourneyMode) => Promise<boolean>;
   endJourney: () => Promise<boolean>;
   completeStop: (stopId: string, count: number) => Promise<boolean>;
@@ -584,6 +585,16 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
     setMode(assignment.mode);
     if (assignment.autoTracking) setAutoTracking(assignment.autoTracking);
     setIsHolidayToday(assignment.isHolidayToday === true);
+    if (assignment.todayAttendance?.marked && assignment.todayAttendance.checkInTime) {
+      const parsed = new Date(assignment.todayAttendance.checkInTime);
+      setAttendance({
+        marked: true,
+        at: Number.isNaN(parsed.getTime())
+          ? assignment.todayAttendance.checkInTime
+          : parsed.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+        confidence: null
+      });
+    }
     void saveStoredAutoConfig({
       driverUid: auth.currentUser?.uid,
       schoolCampus: assignment.schoolCampus,
@@ -994,14 +1005,32 @@ export function DriverDemoProvider({ children }: { children: React.ReactNode }) 
     };
   }, [journey.status]);
 
-  const markAttendance = useCallback(() => {
-    const at = new Date();
-    setAttendance({
-      marked: true,
-      at: at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
-      confidence: null
-    });
-  }, []);
+  const markAttendance = useCallback(async () => {
+    try {
+      const res = await markDriverAttendance(
+        location.coords
+          ? {
+              latitude: location.coords.latitude,
+              longitude: location.coords.longitude,
+              accuracyMeters: location.accuracy ?? undefined
+            }
+          : undefined
+      );
+      const at = res.checkInTime ? new Date(res.checkInTime) : new Date();
+      setAttendance({
+        marked: true,
+        at: Number.isNaN(at.getTime())
+          ? new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+          : at.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+        confidence: null
+      });
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark driver attendance.");
+      return false;
+    }
+  }, [location.accuracy, location.coords]);
 
   const startJourney = useCallback(async (nextMode: JourneyMode) => {
     setError(null);

@@ -72,7 +72,7 @@ function TeacherHome() {
         const mine = entries.filter(
           (e) => (teacherId && e.teacherId === teacherId) || (tName && String(e.teacherName ?? "").trim().toLowerCase() === tName)
         );
-        setTodayClasses((mine.length > 0 ? mine : entries).slice(0, 3));
+        setTodayClasses(mine.slice(0, 3));
       })
       .catch(() => undefined);
     return () => {

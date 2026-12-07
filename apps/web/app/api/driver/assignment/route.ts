@@ -1,12 +1,13 @@
-import { toDateKey } from "@sri-narayana/shared";
+import { createAttendanceDocumentId, toDateKey } from "@sri-narayana/shared";
 import { errorMessage, json, requireDriver } from "@/lib/apiUtils";
 import { normalizeAutoBusTracking } from "@/lib/autoBusTracking";
-import { getSchoolSettings, isHolidayDate } from "@/lib/firestoreServer";
+import { getAttendanceRecord, getSchoolSettings, isHolidayDate } from "@/lib/firestoreServer";
 import { requirePortalFeature } from "@/lib/portalConfigServer";
 import {
   DriverAssignmentError,
   loadBaseline,
   resolveDriverAssignment,
+  resolveDriverStaffDocId,
   routeStops
 } from "@/lib/driverAdmin";
 
@@ -21,10 +22,12 @@ export async function GET(req: Request) {
       resolveDriverAssignment(token.uid),
       getSchoolSettings()
     ]);
+    const staffId = await resolveDriverStaffDocId(token.uid, driver.id, driver.employeeId);
     const todayKey = toDateKey(new Date(), settings.timezone || "Asia/Kolkata");
-    const [baseline, holidayToday] = await Promise.all([
+    const [baseline, holidayToday, todayRecord] = await Promise.all([
       loadBaseline(route.id),
-      isHolidayDate(todayKey)
+      isHolidayDate(todayKey),
+      getAttendanceRecord(createAttendanceDocumentId(staffId, todayKey)).catch(() => null)
     ]);
     const routeKm = route.km ?? route.totalKm;
 
@@ -53,7 +56,11 @@ export async function GET(req: Request) {
           timezone: settings.timezone || "Asia/Kolkata"
         },
         autoTracking: normalizeAutoBusTracking(settings.autoBusTracking),
-        isHolidayToday: holidayToday
+        isHolidayToday: holidayToday,
+        todayAttendance: {
+          marked: Boolean(todayRecord?.checkInTime),
+          checkInTime: todayRecord?.checkInTime ?? null
+        }
       }
     });
   } catch (error) {
