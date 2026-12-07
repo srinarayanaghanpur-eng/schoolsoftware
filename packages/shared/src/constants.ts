@@ -97,6 +97,7 @@ export const DEFAULT_SETTINGS: SchoolSettings = {
   },
   timezone: "Asia/Kolkata",
   requireSelfie: false,
+  requireGeofence: false,
   appLock: {
     enabled: false,
     lockOnStartup: true,

@@ -12,6 +12,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true,
     requireSelfie: settings.requireSelfie === true,
+    requireGeofence: settings.requireGeofence === true,
     campusLatitude: settings.campusLatitude,
     campusLongitude: settings.campusLongitude,
     geofenceRadiusMeters: settings.geofenceRadiusMeters

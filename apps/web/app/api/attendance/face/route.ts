@@ -42,7 +42,10 @@ function getEffectiveGpsSettings(
   settings: Awaited<ReturnType<typeof getSchoolSettings>>
 ) {
   return {
-    gpsRequired: !ATTENDANCE_BYPASS_GPS_AND_TIME,
+    gpsRequired:
+      !ATTENDANCE_BYPASS_GPS_AND_TIME &&
+      settings.requireGeofence === true &&
+      teacher.gpsEnabled !== false,
     settings: {
       ...settings,
       campusLatitude: teacher.gpsLatitude ?? settings.campusLatitude,

@@ -106,6 +106,8 @@ function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
 export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) {
   const [state, setState] = useState<MarkingState>(INITIAL);
   const [requireSelfie, setRequireSelfie] = useState(false);
+  const [requireGeofence, setRequireGeofence] = useState(false);
+  const requireGeofenceRef = useRef(false);
   const [allowedRadius, setAllowedRadius] = useState(DEFAULT_SETTINGS.geofenceRadiusMeters);
   const onSyncedRef = useRef(onSynced);
   onSyncedRef.current = onSynced;
@@ -120,7 +122,7 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
   const locate = useCallback(async () => {
     // TEMPORARY: the school asked to switch off GPS until further notice.
     // Marking still goes through the authenticated server endpoint.
-    if (ATTENDANCE_BYPASS_GPS_AND_TIME) {
+    if (ATTENDANCE_BYPASS_GPS_AND_TIME || !requireGeofenceRef.current) {
       setState((s) => ({
         ...s,
         locating: false,
@@ -189,6 +191,9 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
     void getAttendanceConfig()
       .then((config) => {
         if (cancelled) return;
+        const geofenceActive = !ATTENDANCE_BYPASS_GPS_AND_TIME && config.requireGeofence === true;
+        requireGeofenceRef.current = geofenceActive;
+        setRequireGeofence(geofenceActive);
         setRequireSelfie(Boolean(config.requireSelfie));
         geoRef.current = {
           ...DEFAULT_SETTINGS,
@@ -197,9 +202,8 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
           geofenceRadiusMeters: config.geofenceRadiusMeters ?? DEFAULT_SETTINGS.geofenceRadiusMeters
         };
         setAllowedRadius(geoRef.current.geofenceRadiusMeters);
-        // The initial locate() may have used the compiled defaults; refresh
-        // with the school's real campus once they are known.
-        if (!ATTENDANCE_BYPASS_GPS_AND_TIME) void locate();
+        // Refresh locate() with updated geofence requirement.
+        void locate();
       })
       .catch(() => {});
     return () => {
@@ -313,8 +317,9 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
       }
       submittingRef.current = true;
 
-      const fix = ATTENDANCE_BYPASS_GPS_AND_TIME ? null : await locate();
-      if (!ATTENDANCE_BYPASS_GPS_AND_TIME && !fix) {
+      const geofenceActive = !ATTENDANCE_BYPASS_GPS_AND_TIME && requireGeofenceRef.current;
+      const fix = !geofenceActive ? null : await locate();
+      if (geofenceActive && !fix) {
         submittingRef.current = false;
         return { ok: false as const, message: "Location unavailable" };
       }
@@ -391,6 +396,7 @@ export function useAttendanceMarking(teacherId?: string, onSynced?: () => void) 
     pendingCount: state.pending,
     allowedRadius,
     requireSelfie,
+    requireGeofence,
     refreshLocation: locate,
     retryPending,
     mark

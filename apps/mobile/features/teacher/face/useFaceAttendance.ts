@@ -8,7 +8,8 @@ import {
   type FaceAttendanceSettings
 } from "@sri-narayana/shared";
 import {
-  AttendanceSubmitError
+  AttendanceSubmitError,
+  getAttendanceConfig
 } from "@/lib/api";
 import {
   getFaceAttendanceSettings,
@@ -265,6 +266,8 @@ export function useFaceAttendance() {
 
   const getFix = useCallback(async () => {
     if (ATTENDANCE_BYPASS_GPS_AND_TIME) return { ok: true as const, fix: null };
+    const cfg = await getAttendanceConfig().catch(() => ({ requireGeofence: false }));
+    if (!cfg.requireGeofence) return { ok: true as const, fix: null };
     const permission = await Location.requestForegroundPermissionsAsync();
     if (permission.status !== "granted") {
       return { ok: false as const, message: "Location permission is required for face attendance." };

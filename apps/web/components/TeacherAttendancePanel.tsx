@@ -34,6 +34,7 @@ export function TeacherAttendancePanel({
   const isManagementHoliday = todayHoliday?.type === "management_declared";
   const [loading, setLoading] = useState<AttendanceEventType | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [requireGeofence, setRequireGeofence] = useState(false);
   const [lastGps, setLastGps] = useState<{ latitude: number; longitude: number; accuracy?: number; distance?: number } | null>(null);
   const [now, setNow] = useState(() => new Date());
 
@@ -41,6 +42,25 @@ export function TeacherAttendancePanel({
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    auth.currentUser?.getIdToken()
+      .then((token) =>
+        token
+          ? fetch("/api/attendance/config", { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json())
+          : null
+      )
+      .then((res) => {
+        if (active && res && typeof res.requireGeofence === "boolean") {
+          setRequireGeofence(res.requireGeofence);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
 
   const window = getAttendanceWindow(employmentType);
@@ -113,9 +133,15 @@ export function TeacherAttendancePanel({
         <div>
           <p className="flex items-center gap-2 text-sm font-semibold text-[#d7dcff]"><ShieldCheck size={17} className="text-[#ffd35b]" /> Secure attendance</p>
           <h2 className="mt-2 text-xl font-extrabold tracking-tight">Record your workday</h2>
-          <p className="mt-2 max-w-lg text-sm font-medium leading-6 text-[#d7dcff]">We’ll verify your location before saving your attendance. Please allow browser location access when prompted.</p>
+          <p className="mt-2 max-w-lg text-sm font-medium leading-6 text-[#d7dcff]">
+            {requireGeofence
+              ? "We’ll verify your location before saving your attendance. Please allow browser location access when prompted."
+              : "Campus geofence lock is currently OFF — you can record attendance cleanly without distance restriction."}
+          </p>
         </div>
-        <span className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-[#e3e6ff]"><MapPin size={15} className="text-[#ffd35b]" /> Campus check</span>
+        <span className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-[#e3e6ff]">
+          <MapPin size={15} className="text-[#ffd35b]" /> {requireGeofence ? "Campus check" : "Geofence OFF"}
+        </span>
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold text-[#e3e6ff]">

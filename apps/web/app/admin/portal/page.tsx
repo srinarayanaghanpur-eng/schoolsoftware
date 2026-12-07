@@ -58,7 +58,12 @@ const ATTENDANCE_SOURCE_SWITCHES: SwitchOption<"attendanceSources">[] = [
   {
     key: "gpsCheckIn",
     label: "Mobile GPS & Selfie Check-In",
-    description: "Allow teacher/staff attendance via campus geofence on mobile & web."
+    description: "Allow teacher/staff attendance via campus check-in on mobile & web."
+  },
+  {
+    key: "requireGeofence",
+    label: "Campus GPS Geofence Lock",
+    description: "ON: require staff inside campus radius (150m). OFF: mark attendance without GPS distance check."
   }
 ];
 
@@ -335,7 +340,7 @@ export default function PortalPage() {
                   Both eSSL Biometric &amp; Face Attendance can remain ON together
                 </span>
               </div>
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 {ATTENDANCE_SOURCE_SWITCHES.map((item) => (
                   <ToggleSwitch
                     key={String(item.key)}

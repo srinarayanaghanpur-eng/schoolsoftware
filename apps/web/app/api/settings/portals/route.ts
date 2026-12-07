@@ -5,7 +5,7 @@ import { errorMessage, json, requirePermission, resolveRole } from "@/lib/apiUti
 import { normalizePortalConfig } from "@/lib/portalConfig";
 import { getPortalConfigServer, setPortalConfigServerCache } from "@/lib/portalConfigServer";
 import { getFaceAttendanceSettings } from "@/lib/faceAttendance";
-import { invalidateSchoolSettingsCache } from "@/lib/firestoreServer";
+import { getSchoolSettings, invalidateSchoolSettingsCache } from "@/lib/firestoreServer";
 import { getSchoolId } from "@/lib/schoolScope";
 
 export const dynamic = "force-dynamic";
@@ -35,16 +35,18 @@ export async function GET(req: Request) {
   }
 
   try {
-    const [config, faceSettings] = await Promise.all([
+    const [config, faceSettings, schoolSettings] = await Promise.all([
       getPortalConfigServer(),
-      getFaceAttendanceSettings()
+      getFaceAttendanceSettings(),
+      getSchoolSettings()
     ]);
-    // Single source of truth: always mirror faceAttendance.enabled into attendanceSources.faceAttendance.
+    // Single source of truth: mirror school.faceAttendance.enabled and school.requireGeofence.
     const syncedConfig = normalizePortalConfig({
       ...config,
       attendanceSources: {
         ...config.attendanceSources,
-        faceAttendance: faceSettings.enabled
+        faceAttendance: faceSettings.enabled,
+        requireGeofence: schoolSettings.requireGeofence === true
       }
     });
     return json({ ok: true, config: syncedConfig });
@@ -100,12 +102,13 @@ export async function PUT(req: Request) {
           },
           { merge: true }
         ),
-      // Keep school.faceAttendance.enabled synchronized as one single toggle source of truth.
+      // Keep school.faceAttendance.enabled and school.requireGeofence synchronized as one toggle source of truth.
       db
         .collection(COLLECTION)
         .doc("school")
         .set(
           {
+            requireGeofence: nextConfig.attendanceSources.requireGeofence,
             faceAttendance: {
               ...faceSettings,
               enabled: nextFaceEnabled

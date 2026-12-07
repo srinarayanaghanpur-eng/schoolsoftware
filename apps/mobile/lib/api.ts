@@ -259,6 +259,7 @@ export async function getAppLockConfig(force = false): Promise<AppLockConfig> {
 
 export type AttendanceConfig = {
   requireSelfie: boolean;
+  requireGeofence: boolean;
   campusLatitude?: number;
   campusLongitude?: number;
   geofenceRadiusMeters?: number;
@@ -284,7 +285,7 @@ export async function getAttendanceConfig(force = false): Promise<AttendanceConf
     return attendanceConfigCache;
   }
   if (!API_REQUESTS_AVAILABLE) {
-    return { requireSelfie: false };
+    return { requireSelfie: false, requireGeofence: false };
   }
   return deduped("GET /api/attendance/config", async () => {
     const token = await getValidToken();
@@ -299,6 +300,7 @@ export async function getAttendanceConfig(force = false): Promise<AttendanceConf
     const result = await readJson<AttendanceConfig>(response);
     attendanceConfigCache = {
       requireSelfie: Boolean(result.requireSelfie),
+      requireGeofence: result.requireGeofence === true,
       campusLatitude: typeof result.campusLatitude === "number" ? result.campusLatitude : undefined,
       campusLongitude: typeof result.campusLongitude === "number" ? result.campusLongitude : undefined,
       geofenceRadiusMeters:

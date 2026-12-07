@@ -271,6 +271,8 @@ export type SchoolSettings = {
   supportPhone?: string;
   /** Require a camera selfie when a teacher marks attendance (default false). */
   requireSelfie?: boolean;
+  /** Enforce campus GPS geofence radius when marking attendance (default false while temporarily disabled). */
+  requireGeofence?: boolean;
   /** Optional device biometric lock for the mobile app. */
   appLock?: AppLockSettings;
   /** Teacher face check-in/check-out on approved shared devices. */
