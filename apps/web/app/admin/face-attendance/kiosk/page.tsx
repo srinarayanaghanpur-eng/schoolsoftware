@@ -115,6 +115,7 @@ export default function FaceAttendanceKioskPage() {
   const [gallery, setGallery] = useState<GalleryResponse | null>(null);
   const [disabledOff, setDisabledOff] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [approvingDevice, setApprovingDevice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
   const [startingCamera, setStartingCamera] = useState(false);
@@ -151,9 +152,10 @@ export default function FaceAttendanceKioskPage() {
         body: JSON.stringify({
           deviceId: devId,
           name: `Office Web Biometric Kiosk (${navigator.platform || "Browser"})`,
-          platform: "web"
+          platform: "web",
+          appVersion: "web-1.0"
         })
-      }).catch(() => undefined);
+      });
 
       const res = await adminApiRequest<GalleryResponse>(
         `/api/attendance/face/gallery?deviceId=${encodeURIComponent(devId)}`,
@@ -173,6 +175,24 @@ export default function FaceAttendanceKioskPage() {
       setLoading(false);
     }
   }, []);
+
+  const approveThisKiosk = async () => {
+    if (!deviceId || approvingDevice) return;
+    setApprovingDevice(true);
+    setError(null);
+    try {
+      await adminApiRequest("/api/admin/face-attendance/devices", {
+        method: "POST",
+        body: JSON.stringify({ deviceId, action: "approve" })
+      });
+      toast.success("Kiosk device approved", "Loading all enrolled staff profiles now.");
+      await loadGallery(deviceId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not approve this kiosk device.");
+    } finally {
+      setApprovingDevice(false);
+    }
+  };
 
   useEffect(() => {
     const id = getOrCreateKioskDeviceId();
@@ -404,7 +424,16 @@ export default function FaceAttendanceKioskPage() {
               box.xCenter > 0.22 && box.xCenter < 0.78 && box.yCenter > 0.18 && box.yCenter < 0.82;
             const bigEnough = box.width >= 0.15 && box.height >= 0.18;
 
-            if (!centered || !bigEnough) {
+            if ((gallery?.candidates.length ?? 0) === 0) {
+              steadyFramesRef.current = 0;
+              motionSamplesRef.current = [];
+              setLockProgress(0);
+              setLiveHint(
+                gallery?.deviceStatus !== "approved"
+                  ? "Device pending approval — approve kiosk above to load staff faces"
+                  : "0 enrolled profiles — enroll staff faces first"
+              );
+            } else if (!centered || !bigEnough) {
               steadyFramesRef.current = 0;
               setLockProgress(0);
               setLiveHint(!bigEnough ? "Step slightly closer to the camera" : "Center your face inside the oval");
@@ -441,7 +470,7 @@ export default function FaceAttendanceKioskPage() {
         rafRef.current = null;
       }
     };
-  }, [autoMode, cameraOn, flash, performScanWithDetection]);
+  }, [autoMode, cameraOn, flash, gallery?.candidates.length, gallery?.deviceStatus, performScanWithDetection]);
 
   const startCamera = async () => {
     if (startingCamera || cameraOn || !gallery?.enabled) return;
@@ -488,6 +517,8 @@ export default function FaceAttendanceKioskPage() {
     void performScanWithDetection(faceRef.current, eventType);
   };
 
+  const hasEnrolledProfiles = (gallery?.candidates.length ?? 0) > 0;
+
   return (
     <>
       <PageHeader
@@ -495,6 +526,9 @@ export default function FaceAttendanceKioskPage() {
         description="Hands-free continuous face detection & attendance terminal synced with Payroll (works alongside eSSL biometric sync)."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <Link className="btn-secondary" href="/admin/biometric">
+              Biometric Logs &amp; Devices
+            </Link>
             <Link className="btn-secondary" href="/admin/portal">
               Portal &amp; Module Switches
             </Link>
@@ -554,6 +588,17 @@ export default function FaceAttendanceKioskPage() {
                   <span className="font-semibold text-muted-foreground">
                     {gallery.candidates.length} enrolled profile{gallery.candidates.length === 1 ? "" : "s"}
                   </span>
+                  {gallery.deviceStatus !== "approved" && (
+                    <button
+                      type="button"
+                      disabled={approvingDevice}
+                      onClick={() => void approveThisKiosk()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#3033a1] px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#242685] disabled:opacity-60"
+                    >
+                      {approvingDevice ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                      {approvingDevice ? "Approving…" : "Approve This Kiosk & Load Staff Faces"}
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -653,6 +698,37 @@ export default function FaceAttendanceKioskPage() {
                     </div>
                   )}
 
+                  {/* Amber banner when 0 profiles are loaded or device is still pending */}
+                  {!hasEnrolledProfiles && (
+                    <div className="pointer-events-auto absolute inset-x-4 bottom-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-amber-950/90 px-4 py-2.5 text-xs text-amber-100 backdrop-blur">
+                      <div className="flex items-center gap-2 font-semibold">
+                        <AlertTriangle size={16} className="shrink-0 text-amber-300" />
+                        <span>
+                          {gallery?.deviceStatus !== "approved"
+                            ? "Device is PENDING approval — approve this kiosk to load all enrolled staff faces."
+                            : "No face profiles enrolled — go to Face Settings to enroll staff faces first."}
+                        </span>
+                      </div>
+                      {gallery?.deviceStatus !== "approved" ? (
+                        <button
+                          type="button"
+                          disabled={approvingDevice}
+                          onClick={() => void approveThisKiosk()}
+                          className="rounded-lg bg-amber-400 px-3 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+                        >
+                          {approvingDevice ? "Approving…" : "Approve Kiosk"}
+                        </button>
+                      ) : (
+                        <Link
+                          href="/admin/face-attendance/enroll"
+                          className="rounded-lg bg-amber-400 px-3 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300"
+                        >
+                          Enroll Staff Faces
+                        </Link>
+                      )}
+                    </div>
+                  )}
+
                   {!cameraOn && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-300">
                       <Camera size={36} className="opacity-70" />
@@ -661,7 +737,7 @@ export default function FaceAttendanceKioskPage() {
                   )}
                 </div>
 
-                {cameraOn && autoMode && (
+                {cameraOn && autoMode && hasEnrolledProfiles && (
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] font-bold text-muted-foreground">
                       <span>Hands-free lock-on</span>
@@ -676,7 +752,7 @@ export default function FaceAttendanceKioskPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {!cameraOn ? (
                     <button type="button" className="btn-primary" disabled={startingCamera || !gallery?.enabled} onClick={() => void startCamera()}>
                       {startingCamera ? <Loader2 size={15} className="animate-spin" /> : <ScanFace size={15} />}
@@ -686,8 +762,8 @@ export default function FaceAttendanceKioskPage() {
                     <>
                       <button
                         type="button"
-                        className="btn-primary !bg-emerald-600 hover:!bg-emerald-700"
-                        disabled={scanning}
+                        className="btn-primary !bg-emerald-600 hover:!bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45"
+                        disabled={scanning || !hasEnrolledProfiles || !liveBox}
                         onClick={() => handleManualScan("checkin")}
                       >
                         {scanning ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}
@@ -695,8 +771,8 @@ export default function FaceAttendanceKioskPage() {
                       </button>
                       <button
                         type="button"
-                        className="btn-secondary"
-                        disabled={scanning}
+                        className="btn-secondary disabled:cursor-not-allowed disabled:opacity-45"
+                        disabled={scanning || !hasEnrolledProfiles || !liveBox}
                         onClick={() => handleManualScan("checkout")}
                       >
                         <LogOut size={15} /> Manual Check Out
@@ -707,6 +783,13 @@ export default function FaceAttendanceKioskPage() {
                     </>
                   )}
                 </div>
+                {cameraOn && (!hasEnrolledProfiles || !liveBox) && (
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    {!hasEnrolledProfiles
+                      ? "Check-in & Check-out buttons stay disabled until enrolled staff profiles are loaded."
+                      : "Frame one staff face inside the oval to enable Manual Check In / Check Out."}
+                  </p>
+                )}
               </div>
 
               <div className="card space-y-3 p-5">

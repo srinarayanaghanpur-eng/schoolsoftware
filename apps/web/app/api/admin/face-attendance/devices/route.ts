@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { faceDeviceActionSchema, type FaceDeviceStatus } from "@sri-narayana/shared";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { enforceBodyLimit, requireAdmin } from "@/lib/apiUtils";
+import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 
 export async function POST(req: Request) {
   const token = await requireAdmin(req);
@@ -23,12 +24,12 @@ export async function POST(req: Request) {
       input.action === "approve" ? "approved" : input.action === "reject" ? "rejected" : "revoked";
     const now = new Date().toISOString();
     await ref.set(
-      {
+      removeUndefinedFields({
         status,
         approvedByUid: input.action === "approve" ? token.uid : snapshot.data()?.approvedByUid,
         approvedAt: input.action === "approve" ? now : snapshot.data()?.approvedAt,
         updatedAt: now
-      },
+      }),
       { merge: true }
     );
 

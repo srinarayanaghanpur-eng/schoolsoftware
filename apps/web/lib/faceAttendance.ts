@@ -77,14 +77,25 @@ export async function getActiveTeachers(): Promise<Teacher[]> {
 }
 
 export async function getTeacherByUid(uid: string): Promise<Teacher | null> {
-  const snapshot = await adminDb()
+  const db = adminDb();
+  const snapshot = await db
     .collection("teachers")
     .where("uid", "==", uid)
     .limit(1)
     .get()
     .catch(() => null);
   const doc = snapshot?.docs[0];
-  return doc ? ({ id: doc.id, ...(doc.data() as Omit<Teacher, "id">) } as Teacher) : null;
+  if (doc) {
+    const teacher = { id: doc.id, ...(doc.data() as Omit<Teacher, "id">) } as Teacher;
+    if (teacher.status === "active") return teacher;
+  }
+  const userSnap = await db.collection("users").doc(uid).get().catch(() => null);
+  const teacherId = typeof userSnap?.data()?.teacherId === "string" ? String(userSnap.data()?.teacherId).trim() : "";
+  if (!teacherId) return null;
+  const fallbackSnap = await db.collection("teachers").doc(teacherId).get().catch(() => null);
+  if (!fallbackSnap?.exists) return null;
+  const fallbackTeacher = { id: fallbackSnap.id, ...(fallbackSnap.data() as Omit<Teacher, "id">) } as Teacher;
+  return fallbackTeacher.status === "active" ? fallbackTeacher : null;
 }
 
 /**

@@ -318,7 +318,7 @@ export default function FaceAttendancePage() {
               {devices.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center text-sm font-medium text-[#7d86a8]">
-                    No face devices have opened the app yet. Open the mobile app and tap Face once.
+                    No face devices registered yet. Open the mobile app Face screen or click Launch Web Face Kiosk once.
                   </td>
                 </tr>
               ) : (

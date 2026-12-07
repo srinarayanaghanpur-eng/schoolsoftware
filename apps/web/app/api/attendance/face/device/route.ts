@@ -3,6 +3,7 @@ import { faceDeviceRegisterSchema } from "@sri-narayana/shared";
 import { adminDb, verifyBearerToken } from "@/lib/firebaseAdmin";
 import { enforceBodyLimit, resolveRole } from "@/lib/apiUtils";
 import { getFaceAttendanceSettings } from "@/lib/faceAttendance";
+import { removeUndefinedFields } from "@/lib/firestoreSanitize";
 import { getSchoolId } from "@/lib/schoolScope";
 
 function nowIso() {
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });
   }
   const role = await resolveRole(decodedToken);
-  if (!role || !["super_admin", "admin", "principal", "teacher"].includes(role)) {
+  if (!role || !["super_admin", "admin", "settings_manager", "principal", "teacher"].includes(role)) {
     return NextResponse.json({ ok: false, error: "Staff access required to register a face device." }, { status: 403 });
   }
   const tooLarge = enforceBodyLimit(req, 8192);
@@ -38,17 +39,19 @@ export async function POST(req: Request) {
     const schoolId = getSchoolId(decodedToken);
 
     if (!existing.exists) {
-      await ref.set({
-        name: input.name,
-        platform: input.platform,
-        appVersion: input.appVersion,
-        status: "pending",
-        schoolId,
-        requestedByUid: decodedToken.uid,
-        lastSeenAt: now,
-        createdAt: now,
-        updatedAt: now
-      });
+      await ref.set(
+        removeUndefinedFields({
+          name: input.name,
+          platform: input.platform,
+          appVersion: input.appVersion ?? (input.platform === "web" ? "web-1.0" : undefined),
+          status: "pending",
+          schoolId,
+          requestedByUid: decodedToken.uid,
+          lastSeenAt: now,
+          createdAt: now,
+          updatedAt: now
+        })
+      );
     } else {
       const current = existing.data() as { schoolId?: string; status?: string };
       if (current.schoolId && current.schoolId !== schoolId) {
@@ -58,13 +61,13 @@ export async function POST(req: Request) {
         );
       }
       await ref.set(
-        {
+        removeUndefinedFields({
           name: input.name,
           platform: input.platform,
-          appVersion: input.appVersion,
+          appVersion: input.appVersion ?? (input.platform === "web" ? "web-1.0" : undefined),
           lastSeenAt: now,
           updatedAt: now
-        },
+        }),
         { merge: true }
       );
     }

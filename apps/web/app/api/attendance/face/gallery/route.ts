@@ -10,7 +10,7 @@ import {
   getTeacherFace
 } from "@/lib/faceAttendance";
 
-const ALLOWED_FACE_ROLES = new Set(["super_admin", "admin", "principal", "teacher"]);
+const ALLOWED_FACE_ROLES = new Set(["super_admin", "admin", "settings_manager", "principal", "teacher"]);
 
 export async function GET(req: Request) {
   const decodedToken = await verifyBearerToken(req);

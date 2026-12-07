@@ -145,6 +145,7 @@ export function FaceAttendanceScreen() {
     modelReady &&
     !marking.loading &&
     marking.gallery !== null &&
+    (marking.gallery.candidates?.length ?? 0) > 0 &&
     marking.deviceStatus !== "rejected" &&
     marking.deviceStatus !== "revoked" &&
     (!requireLiveness || livenessPassed(liveness));
